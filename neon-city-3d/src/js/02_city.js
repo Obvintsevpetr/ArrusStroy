@@ -329,7 +329,7 @@ for (let bx = 0; bx < 5; bx++) for (let by = 0; by < 5; by++) {
       for (let i = 0; i < 12; i++) { const rib = rot ? new THREE.BoxGeometry(2.46, 2.5, 0.06) : new THREE.BoxGeometry(0.06, 2.5, 2.46); rib.translate(cx + (rot ? 0 : 0.25 + i * 0.5), 1.3, cz + (rot ? 0.25 + i * 0.5 : 0)); pB.add(rib, new THREE.Color(col).multiplyScalar(0.8).getHex()); }
       if (rot) cgFill(cx - 1.2, cz, cx + 1.2, cz + 6, 1, 2.6); else cgFill(cx, cz - 1.2, cx + 6, cz + 1.2, 1, 2.6);
     }
-    for (let i = 0; i < 7; i++) { const x = R(r.x0 + 3, r.x1 - 3), z = R(r.z0 + 21, r.z1 - 14); pB.box(x, 0.5, z, 1, 1, 1, 0x9a7040); pB.box(x, 1.05, z, 1.05, 0.1, 0.4, 0x7a5030); cgFill(x - 0.5, z - 0.5, x + 0.5, z + 0.5, 1, 1); }
+    for (let i = 0; i < 7; i++) { const x = i % 2 ? R(r.x0 + 2, r.x0 + 7) : R(r.x1 - 7, r.x1 - 2), z = R(r.z0 + 21, r.z1 - 14); pB.box(x, 0.5, z, 1, 1, 1, 0x9a7040); pB.box(x, 1.05, z, 1.05, 0.1, 0.4, 0x7a5030); cgFill(x - 0.5, z - 0.5, x + 0.5, z + 0.5, 1, 1); }
     footprints.push({ x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, h: 0, kind: 'yardlot' });
     POIS.push({ x: YARD_C.x, z: r.z0 - 2, icon: '📦', name: 'Склад №7', col: '#ffd84f' });
   }

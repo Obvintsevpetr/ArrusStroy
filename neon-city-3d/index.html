@@ -703,7 +703,7 @@ for (let bx = 0; bx < 5; bx++) for (let by = 0; by < 5; by++) {
       for (let i = 0; i < 12; i++) { const rib = rot ? new THREE.BoxGeometry(2.46, 2.5, 0.06) : new THREE.BoxGeometry(0.06, 2.5, 2.46); rib.translate(cx + (rot ? 0 : 0.25 + i * 0.5), 1.3, cz + (rot ? 0.25 + i * 0.5 : 0)); pB.add(rib, new THREE.Color(col).multiplyScalar(0.8).getHex()); }
       if (rot) cgFill(cx - 1.2, cz, cx + 1.2, cz + 6, 1, 2.6); else cgFill(cx, cz - 1.2, cx + 6, cz + 1.2, 1, 2.6);
     }
-    for (let i = 0; i < 7; i++) { const x = R(r.x0 + 3, r.x1 - 3), z = R(r.z0 + 21, r.z1 - 14); pB.box(x, 0.5, z, 1, 1, 1, 0x9a7040); pB.box(x, 1.05, z, 1.05, 0.1, 0.4, 0x7a5030); cgFill(x - 0.5, z - 0.5, x + 0.5, z + 0.5, 1, 1); }
+    for (let i = 0; i < 7; i++) { const x = i % 2 ? R(r.x0 + 2, r.x0 + 7) : R(r.x1 - 7, r.x1 - 2), z = R(r.z0 + 21, r.z1 - 14); pB.box(x, 0.5, z, 1, 1, 1, 0x9a7040); pB.box(x, 1.05, z, 1.05, 0.1, 0.4, 0x7a5030); cgFill(x - 0.5, z - 0.5, x + 0.5, z + 0.5, 1, 1); }
     footprints.push({ x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, h: 0, kind: 'yardlot' });
     POIS.push({ x: YARD_C.x, z: r.z0 - 2, icon: '📦', name: 'Склад №7', col: '#ffd84f' });
   }
@@ -1958,12 +1958,12 @@ const MISSIONS = [
     } },
   { title: 'Склад №7', start() {
       story.targets = [];
-      const spots = [[204, 268], [228, 268], [210, 278], [222, 280], [216, 264], [205, 284], [227, 284]];
+      const spots = [[204, 268], [228, 268], [209, 276], [221, 276], [216, 264], [206, 279.5], [220, 279.5]];
       for (const [x, z] of spots) story.targets.push(newPed(x, z, { gang: true, armed: Math.random() < 0.5 ? 'rifle' : 'pistol', look: { female: false, shirt: 0x222222, pants: 0x111111, jacket: 0x1a1a1a, hairStyle: pick(['buzz', 'bald', 'short']), glasses: true, longSleeve: true }, keep: true, state: 'guard', hp: 110, accuracy: 0.26 }));
       const v = npc.viktor; v.m.g.visible = false; v.dead = true; v.hidden = true;
-      const boss = newPed(216, 280, { gang: true, armed: 'pistol', look: { female: false, shirt: 0xf4f4f4, pants: 0xf4f4f4, jacket: 0xf0f0f0, hair: 0x111111, hairStyle: 'short', glasses: true, skin: 0xe0ac69, longSleeve: true }, keep: true, state: 'guard', hp: 380, accuracy: 0.32, name: 'Виктор' });
+      const boss = newPed(216, 277.5, { gang: true, armed: 'pistol', look: { female: false, shirt: 0xf4f4f4, pants: 0xf4f4f4, jacket: 0xf0f0f0, hair: 0x111111, hairStyle: 'short', glasses: true, skin: 0xe0ac69, longSleeve: true }, keep: true, state: 'guard', hp: 380, accuracy: 0.32, name: 'Виктор' });
       boss.boss = true; story.targets.push(boss);
-      story.lexa = newPed(216, 283.5, { story: 'lexa', keep: true, state: 'idle', idleKind: 'cross', look: { female: false, shirt: 0x3a4a6a, hair: 0x2c1b0e, hairStyle: 'short', beard: true }, name: 'Лёха' }); story.lexa.a = -Math.PI / 2;
+      story.lexa = newPed(216, 280.6, { story: 'lexa', keep: true, state: 'idle', idleKind: 'cross', look: { female: false, shirt: 0x3a4a6a, hair: 0x2c1b0e, hairStyle: 'short', beard: true }, name: 'Лёха' }); story.lexa.a = -Math.PI / 2;
       setObj('Приезжай на склад №7 на южной окраине', { x: 216, z: 258 }); story.s = 0;
     }, update() {
       const left = story.targets.filter(p => !p.dead).length;
@@ -2011,6 +2011,7 @@ function onLayout() { try { if (bm.open) { sizeBigMap(); drawBigMap(); } } catch
 // ---------------- peds ----------------
 let pedIdx = 0;
 function newPed(x, z, o = {}) {
+  if (circleBlocked(x, z, 0.3)) { search: for (let r = 0.5; r < 6; r += 0.5) for (let a = 0; a < 6.28; a += 0.5) { const nx = x + Math.cos(a) * r, nz = z + Math.sin(a) * r; if (!circleBlocked(nx, nz, 0.3)) { x = nx; z = nz; break search; } } }
   const look = randLook(o.look || {});
   const m = makePerson(Object.assign({}, look, { armed: o.armed }));
   const p = { m, idx: pedIdx++, x, z, a: o.a ?? R(0, 7), ta: 0, spd: R(1.1, 1.5), state: o.state || 'walk', t: R(2, 6), dead: false, deadT: 0, hp: o.hp || 100, ph: R(0, 7), fx: 0, fz: 0, gang: o.gang, cop: o.cop, story: o.story, keep: o.keep, name: o.name, armed: o.armed, accuracy: o.accuracy || 0.3, idleKind: o.idleKind || pick(['stand', 'phone', 'cross', 'pockets']), club: o.club, flinch: 0, sayCd: R(0, 5), aimedT: 0, shootCd: R(1, 2), speed: 0, wound: 0, seedv: R(-1, 1), dance: Math.floor(R(0, 4)) };
@@ -2609,7 +2610,7 @@ const interiorLight = new THREE.PointLight(0xfff2e0, 0, 16, 1.4); scene.add(inte
 function updateInteriorLight() {
   const sh = inShop(player.x, player.z);
   if (sh && !player.car) { interiorLight.position.set((sh.x0 + sh.x1) / 2, 4, (sh.z0 + sh.z1) / 2); interiorLight.distance = 22; interiorLight.intensity = 2.2; }
-  else if (player.car && camMode == 0) { const p = player.car.m.body.localToWorld(new THREE.Vector3(player.car.m.eye.x + 0.3, player.car.m.eye.y + 0.1, 0)); interiorLight.position.copy(p); interiorLight.distance = 2.2; interiorLight.intensity = 0.25 + envNight * 0.5; }
+  else if (player.car && camMode == 0) { const p = player.car.m.body.localToWorld(new THREE.Vector3(player.car.m.eye.x + 0.3, player.car.m.eye.y + 0.1, 0)); interiorLight.position.copy(p); interiorLight.distance = 2.2; interiorLight.intensity = envNight * 0.6; }
   else interiorLight.intensity = 0;
 }
 function envUpdate() {

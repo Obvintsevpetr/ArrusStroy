@@ -64,12 +64,12 @@ const MISSIONS = [
     } },
   { title: 'Склад №7', start() {
       story.targets = [];
-      const spots = [[204, 268], [228, 268], [210, 278], [222, 280], [216, 264], [205, 284], [227, 284]];
+      const spots = [[204, 268], [228, 268], [209, 276], [221, 276], [216, 264], [206, 279.5], [220, 279.5]];
       for (const [x, z] of spots) story.targets.push(newPed(x, z, { gang: true, armed: Math.random() < 0.5 ? 'rifle' : 'pistol', look: { female: false, shirt: 0x222222, pants: 0x111111, jacket: 0x1a1a1a, hairStyle: pick(['buzz', 'bald', 'short']), glasses: true, longSleeve: true }, keep: true, state: 'guard', hp: 110, accuracy: 0.26 }));
       const v = npc.viktor; v.m.g.visible = false; v.dead = true; v.hidden = true;
-      const boss = newPed(216, 280, { gang: true, armed: 'pistol', look: { female: false, shirt: 0xf4f4f4, pants: 0xf4f4f4, jacket: 0xf0f0f0, hair: 0x111111, hairStyle: 'short', glasses: true, skin: 0xe0ac69, longSleeve: true }, keep: true, state: 'guard', hp: 380, accuracy: 0.32, name: 'Виктор' });
+      const boss = newPed(216, 277.5, { gang: true, armed: 'pistol', look: { female: false, shirt: 0xf4f4f4, pants: 0xf4f4f4, jacket: 0xf0f0f0, hair: 0x111111, hairStyle: 'short', glasses: true, skin: 0xe0ac69, longSleeve: true }, keep: true, state: 'guard', hp: 380, accuracy: 0.32, name: 'Виктор' });
       boss.boss = true; story.targets.push(boss);
-      story.lexa = newPed(216, 283.5, { story: 'lexa', keep: true, state: 'idle', idleKind: 'cross', look: { female: false, shirt: 0x3a4a6a, hair: 0x2c1b0e, hairStyle: 'short', beard: true }, name: 'Лёха' }); story.lexa.a = -Math.PI / 2;
+      story.lexa = newPed(216, 280.6, { story: 'lexa', keep: true, state: 'idle', idleKind: 'cross', look: { female: false, shirt: 0x3a4a6a, hair: 0x2c1b0e, hairStyle: 'short', beard: true }, name: 'Лёха' }); story.lexa.a = -Math.PI / 2;
       setObj('Приезжай на склад №7 на южной окраине', { x: 216, z: 258 }); story.s = 0;
     }, update() {
       const left = story.targets.filter(p => !p.dead).length;

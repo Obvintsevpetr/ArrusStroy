@@ -11,6 +11,7 @@ function onLayout() { try { if (bm.open) { sizeBigMap(); drawBigMap(); } } catch
 // ---------------- peds ----------------
 let pedIdx = 0;
 function newPed(x, z, o = {}) {
+  if (circleBlocked(x, z, 0.3)) { search: for (let r = 0.5; r < 6; r += 0.5) for (let a = 0; a < 6.28; a += 0.5) { const nx = x + Math.cos(a) * r, nz = z + Math.sin(a) * r; if (!circleBlocked(nx, nz, 0.3)) { x = nx; z = nz; break search; } } }
   const look = randLook(o.look || {});
   const m = makePerson(Object.assign({}, look, { armed: o.armed }));
   const p = { m, idx: pedIdx++, x, z, a: o.a ?? R(0, 7), ta: 0, spd: R(1.1, 1.5), state: o.state || 'walk', t: R(2, 6), dead: false, deadT: 0, hp: o.hp || 100, ph: R(0, 7), fx: 0, fz: 0, gang: o.gang, cop: o.cop, story: o.story, keep: o.keep, name: o.name, armed: o.armed, accuracy: o.accuracy || 0.3, idleKind: o.idleKind || pick(['stand', 'phone', 'cross', 'pockets']), club: o.club, flinch: 0, sayCd: R(0, 5), aimedT: 0, shootCd: R(1, 2), speed: 0, wound: 0, seedv: R(-1, 1), dance: Math.floor(R(0, 4)) };
@@ -609,7 +610,7 @@ const interiorLight = new THREE.PointLight(0xfff2e0, 0, 16, 1.4); scene.add(inte
 function updateInteriorLight() {
   const sh = inShop(player.x, player.z);
   if (sh && !player.car) { interiorLight.position.set((sh.x0 + sh.x1) / 2, 4, (sh.z0 + sh.z1) / 2); interiorLight.distance = 22; interiorLight.intensity = 2.2; }
-  else if (player.car && camMode == 0) { const p = player.car.m.body.localToWorld(new THREE.Vector3(player.car.m.eye.x + 0.3, player.car.m.eye.y + 0.1, 0)); interiorLight.position.copy(p); interiorLight.distance = 2.2; interiorLight.intensity = 0.25 + envNight * 0.5; }
+  else if (player.car && camMode == 0) { const p = player.car.m.body.localToWorld(new THREE.Vector3(player.car.m.eye.x + 0.3, player.car.m.eye.y + 0.1, 0)); interiorLight.position.copy(p); interiorLight.distance = 2.2; interiorLight.intensity = envNight * 0.6; }
   else interiorLight.intensity = 0;
 }
 function envUpdate() {
