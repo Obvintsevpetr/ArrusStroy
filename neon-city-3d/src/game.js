@@ -60,14 +60,27 @@ const inClub = (x, z) => x > CLUB.x0 + 0.8 && x < CLUB.x1 - 0.8 && z > CLUB.z0 +
 // =====================================================================
 const renderer = new THREE.WebGLRenderer({ antialias: !isTouch, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.25 : 1.5));
-renderer.setSize(innerWidth, innerHeight);
-document.body.prepend(renderer.domElement);
+const appEl = $('app');
+appEl.prepend(renderer.domElement);
+let portrait = false;
+// Game area is always landscape 16:9. In portrait the whole app is rotated 90deg.
+function layout() {
+  const vw = innerWidth, vh = innerHeight; portrait = vh > vw;
+  const LW = portrait ? vh : vw, LH = portrait ? vw : vh;
+  const AW = Math.floor(Math.min(LW, LH * 16 / 9)), AH = Math.floor(AW * 9 / 16);
+  appEl.style.width = AW + 'px'; appEl.style.height = AH + 'px';
+  appEl.style.transform = 'translate(-50%,-50%)' + (portrait ? ' rotate(90deg)' : '');
+  renderer.setSize(AW, AH); appEl.classList.toggle('small', AH < 520);
+  camera.aspect = AW / AH; camera.updateProjectionMatrix();
+}
+// screen point -> app-local point (relative to app centre)
+function toApp(x, y) { const dx = x - innerWidth / 2, dy = y - innerHeight / 2; return portrait ? { x: dy, y: -dx } : { x: dx, y: dy }; }
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.08, 1000);
+const camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.08, 1000);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 scene.fog = new THREE.Fog(0x88aacc, 50, 380);
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+layout(); addEventListener('resize', () => setTimeout(layout, 50)); addEventListener('orientationchange', () => setTimeout(layout, 200));
 const MAXANI = renderer.capabilities.getMaxAnisotropy();
 
 const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x404030, 0.7); scene.add(hemi);
@@ -951,11 +964,11 @@ function onPress(code) {
 if (isTouch) {
   $('touch').style.display = 'block';
   const jEl = $('joy'), knob = $('knob'); let jid = null, lid = null, lx = 0, ly = 0;
-  const jm = t => { const r = jEl.getBoundingClientRect(); let dx = t.clientX - (r.left + 65), dy = t.clientY - (r.top + 65); const m = Math.hypot(dx, dy); if (m > 50) { dx *= 50 / m; dy *= 50 / m; } joy.x = dx / 50; joy.y = dy / 50; knob.style.left = (40 + dx) + 'px'; knob.style.top = (40 + dy) + 'px'; };
+  const jm = t => { const r = jEl.getBoundingClientRect(), c = toApp(r.left + r.width / 2, r.top + r.height / 2), q = toApp(t.clientX, t.clientY); let dx = q.x - c.x, dy = q.y - c.y; const m = Math.hypot(dx, dy); if (m > 50) { dx *= 50 / m; dy *= 50 / m; } joy.x = dx / 50; joy.y = dy / 50; const k0 = (jEl.offsetWidth - 50) / 2; knob.style.left = (k0 + dx) + 'px'; knob.style.top = (k0 + dy) + 'px'; };
   jEl.addEventListener('touchstart', e => { e.preventDefault(); const t = e.changedTouches[0]; jid = t.identifier; joy.on = true; jm(t); }, { passive: false });
-  $('look').addEventListener('touchstart', e => { e.preventDefault(); if (inDialog()) { nextLine(); return; } const t = e.changedTouches[0]; lid = t.identifier; lx = t.clientX; ly = t.clientY; }, { passive: false });
-  addEventListener('touchmove', e => { for (const t of e.changedTouches) { if (t.identifier === jid) jm(t); if (t.identifier === lid) { look(t.clientX - lx, t.clientY - ly, 0.006); lx = t.clientX; ly = t.clientY; } } }, { passive: false });
-  addEventListener('touchend', e => { for (const t of e.changedTouches) { if (t.identifier === jid) { jid = null; joy.on = false; joy.x = joy.y = 0; knob.style.left = '40px'; knob.style.top = '40px'; } if (t.identifier === lid) lid = null; } });
+  $('look').addEventListener('touchstart', e => { e.preventDefault(); if (inDialog()) { nextLine(); return; } const t = e.changedTouches[0]; lid = t.identifier; const q = toApp(t.clientX, t.clientY); lx = q.x; ly = q.y; }, { passive: false });
+  addEventListener('touchmove', e => { for (const t of e.changedTouches) { if (t.identifier === jid) jm(t); if (t.identifier === lid) { const q = toApp(t.clientX, t.clientY); look(q.x - lx, q.y - ly, 0.006); lx = q.x; ly = q.y; } } }, { passive: false });
+  addEventListener('touchend', e => { for (const t of e.changedTouches) { if (t.identifier === jid) { jid = null; joy.on = false; joy.x = joy.y = 0; knob.style.left = ''; knob.style.top = ''; } if (t.identifier === lid) lid = null; } });
   const bind = (id, fn, up) => { const el = $(id); el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); el.classList.add('on'); fn(); }, { passive: false }); el.addEventListener('touchend', e => { e.preventDefault(); el.classList.remove('on'); if (up) up(); }, { passive: false }); };
   bind('tE', () => onPress('KeyE')); bind('tF', () => onPress('KeyF')); bind('tR', () => onPress('KeyR')); bind('tV', () => onPress('KeyV')); bind('tP', () => pauseGame());
   bind('tJ', () => { tJump = true; }, () => { tJump = false; }); bind('tFire', () => { if (inDialog()) nextLine(); tFire = true; }, () => tFire = false);
@@ -1431,7 +1444,17 @@ function populate() {
   [[104, 125, 0, 0xff2fb8, 'sport'], [88, 125, 0, 0x111111, 'sedan'], [244, 133, Math.PI / 2, 0xf9a825, 'sedan'], [281, 160, Math.PI / 2, 0x2e7d32, 'van'], [183, 50, Math.PI / 2, 0xc62828, 'sedan'], [40, 183, 0, 0x00838f, 'sport'], [222, 241, 0, 0xffffff, 'van']].forEach(([x, z, a, c, t]) => newCar(x, z, a, null, c, t));
   setupStatic(); setupDancers();
 }
+function goLandscape() {
+  if (!isTouch) return;
+  try {
+    const el = document.documentElement, rf = el.requestFullscreen || el.webkitRequestFullscreen;
+    const p = rf ? rf.call(el) : null;
+    const lock = () => { try { const r = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (r && r.catch) r.catch(() => { }); } catch (e) { } setTimeout(layout, 300); };
+    if (p && p.then) p.then(lock).catch(lock); else lock();
+  } catch (e) { }
+}
 function startGame(cont) {
+  goLandscape();
   initAudio(); if (AC && AC.state == 'suspended') AC.resume();
   $('start').classList.add('hide'); $('hud').classList.remove('hide'); state = 'play';
   const sv = cont ? load() : null;
