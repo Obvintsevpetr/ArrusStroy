@@ -8,76 +8,127 @@
 html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;font-family:system-ui,"Segoe UI",Arial,sans-serif;user-select:none;-webkit-user-select:none;color:#fff}
 canvas{display:block}
 #app{position:fixed;left:50%;top:50%;width:100vw;height:100vh;transform:translate(-50%,-50%);overflow:hidden;background:#000}
-html,body{background:#000}
 .hide{display:none!important}
-#hud{position:fixed;inset:0;pointer-events:none;z-index:3}
-#stats{position:absolute;left:12px;top:12px;background:rgba(0,0,0,.5);border-radius:10px;padding:8px 12px;min-width:190px}
-#money{font-size:26px;font-weight:800;color:#7dff8a;text-shadow:0 2px 0 #000}
-#hpbar{height:10px;background:#400;border:1px solid #fff;margin:6px 0;position:relative}
-#hpfill{height:100%;background:#e33;width:100%}
-#stars{font-size:22px;letter-spacing:2px;color:rgba(255,255,255,.2)}
+#hud{position:absolute;inset:0;pointer-events:none;z-index:3}
+#stats{position:absolute;left:14px;top:12px;background:linear-gradient(90deg,rgba(0,0,0,.65),rgba(0,0,0,.25));border-radius:10px;padding:8px 14px 8px 12px;min-width:200px}
+#money{font-size:26px;font-weight:800;color:#7dff8a;text-shadow:0 2px 0 #000;letter-spacing:.5px}
+.bar{height:8px;background:rgba(80,0,0,.8);border:1px solid rgba(255,255,255,.7);margin:5px 0;border-radius:4px;overflow:hidden}
+.bar.arm{background:rgba(0,20,60,.8)}
+#hpfill{height:100%;background:#e33;width:100%;transition:width .2s}
+#armfill{height:100%;background:#3aa0ff;width:0}
+#stars{font-size:21px;letter-spacing:2px;color:rgba(255,255,255,.18)}
 #stars b{color:#ffd84f;text-shadow:0 0 6px #ffd84f}
-#ammo{font-size:13px;color:#ddd;margin-top:2px}
-#obj{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(0,0,0,.55);border-left:4px solid #ff3fd0;padding:8px 14px;border-radius:6px;font-size:15px;max-width:min(560px,60vw);text-align:center}
-#obj small{display:block;color:#ff9cf0;font-size:11px;letter-spacing:2px;text-transform:uppercase}
-#mini{position:absolute;right:12px;top:12px;border:2px solid rgba(255,255,255,.8);border-radius:8px;background:#000}
-#speed{position:absolute;right:16px;top:190px;font-size:24px;font-weight:800;text-shadow:0 2px 0 #000}
-#cross{position:absolute;left:50%;top:50%;width:20px;height:20px;transform:translate(-50%,-50%)}
-#cross:before,#cross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px #000}
-#cross:before{left:9px;top:0;width:2px;height:20px}#cross:after{top:9px;left:0;height:2px;width:20px}
-#cross.hit:before,#cross.hit:after{background:#f33}
-#hint{position:absolute;left:50%;top:60%;transform:translateX(-50%);background:rgba(0,0,0,.6);padding:6px 12px;border-radius:6px;font-weight:600}
-#toast{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:8px 16px;border-radius:8px;font-weight:600;max-width:80vw;text-align:center}
-#big{position:absolute;left:0;right:0;top:32%;text-align:center;font-size:clamp(34px,7vw,72px);font-weight:900;font-style:italic;text-shadow:0 4px 0 #000,0 0 30px rgba(0,0,0,.8)}
+#weap{position:absolute;right:16px;bottom:14px;text-align:right;background:linear-gradient(270deg,rgba(0,0,0,.6),rgba(0,0,0,0));padding:6px 14px;border-radius:8px}
+#wname{display:block;font-size:14px;color:#ddd}
+#wammo{font-size:24px;font-weight:800}
+#obj{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(0,0,0,.55);border-left:4px solid #d070ff;padding:7px 14px;border-radius:6px;font-size:15px;max-width:min(520px,52%);text-align:center}
+#obj small{display:block;color:#e0a0ff;font-size:11px;letter-spacing:2px;text-transform:uppercase}
+#mmwrap{position:absolute;left:14px;bottom:14px;width:200px;text-align:center}
+#mini{width:200px;height:200px;border-radius:50%;box-shadow:0 0 0 3px rgba(0,0,0,.5),0 4px 14px rgba(0,0,0,.6);display:block}
+#street{margin-top:4px;font-size:13px;font-weight:700;text-shadow:0 1px 3px #000}
+#clock{position:absolute;right:4px;top:0;font-size:12px;background:rgba(0,0,0,.6);padding:2px 6px;border-radius:6px}
+#navtip{position:absolute;left:226px;bottom:40px;background:rgba(40,0,60,.75);border:1px solid #d070ff;padding:6px 12px;border-radius:8px;font-size:18px;font-weight:800}
+#speed{position:absolute;right:18px;bottom:80px;font-size:34px;font-weight:900;text-align:right;text-shadow:0 2px 4px #000}
+#speed small{font-size:14px}#speed span{font-size:12px;font-weight:600;opacity:.8}
+#cross{position:absolute;left:50%;top:50%;width:0;height:0;--g:6px}
+#cross i{position:absolute;background:#fff;box-shadow:0 0 2px #000}
+#cross i:nth-child(1){width:2px;height:8px;left:-1px;bottom:var(--g)}#cross i:nth-child(2){width:2px;height:8px;left:-1px;top:var(--g)}
+#cross i:nth-child(3){height:2px;width:8px;top:-1px;right:var(--g)}#cross i:nth-child(4){height:2px;width:8px;top:-1px;left:var(--g)}
+#cross b{position:absolute;width:2px;height:2px;left:-1px;top:-1px;background:#fff}
+#cross.hit i{background:#f33}
+#hint{position:absolute;left:50%;top:62%;transform:translateX(-50%);background:rgba(0,0,0,.6);padding:6px 14px;border-radius:6px;font-weight:600;border:1px solid rgba(255,255,255,.2)}
+#toast{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);background:rgba(0,0,0,.72);padding:8px 16px;border-radius:8px;font-weight:600;max-width:70%;text-align:center}
+#big{position:absolute;left:0;right:0;top:30%;text-align:center;font-size:clamp(34px,7vw,72px);font-weight:900;font-style:italic;text-shadow:0 4px 0 #000,0 0 30px rgba(0,0,0,.8)}
 #big small{display:block;font-size:clamp(14px,2.5vw,22px);font-style:normal;font-weight:600;margin-top:6px}
-#dmg{position:absolute;inset:0;box-shadow:inset 0 0 120px rgba(255,0,0,.8);opacity:0;transition:opacity .2s}
-#bite{position:absolute;left:50%;top:38%;transform:translateX(-50%);font-size:64px;font-weight:900;color:#ff0;text-shadow:0 0 20px #f80}
-#dlg{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:min(720px,calc(100% - 32px));background:rgba(8,0,16,.88);border:2px solid #ff3fd0;border-radius:12px;padding:14px 18px;z-index:6;box-sizing:border-box;cursor:pointer}
-#dlg .who{color:#ff9cf0;font-weight:800;margin-bottom:4px;font-size:16px}
+#dmg{position:absolute;inset:0;box-shadow:inset 0 0 140px rgba(200,0,0,.85);opacity:0;transition:opacity .15s}
+#bite{position:absolute;left:50%;top:36%;transform:translateX(-50%);font-size:64px;font-weight:900;color:#ff0;text-shadow:0 0 20px #f80;animation:pulse .3s infinite alternate}
+@keyframes pulse{to{transform:translateX(-50%) scale(1.25)}}
+#dlg{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);width:min(720px,calc(100% - 32px));background:rgba(8,0,16,.9);border:2px solid #d070ff;border-radius:12px;padding:14px 18px;z-index:6;box-sizing:border-box;cursor:pointer}
+#dlg .who{color:#e0a0ff;font-weight:800;margin-bottom:4px;font-size:16px}
 #dlg .txt{font-size:17px;line-height:1.4}
 #dlg .nx{text-align:right;font-size:12px;color:#aaa;margin-top:6px}
-.screen{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,rgba(58,10,74,.96),rgba(7,2,12,.98) 70%);text-align:center;padding:16px;box-sizing:border-box;overflow:auto}
-.screen h1{font-size:clamp(40px,10vw,96px);margin:0;letter-spacing:4px;color:#ff4fd8;text-shadow:0 0 12px #ff4fd8,0 0 40px #b000ff;font-style:italic;line-height:1}
+.screen{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,rgba(58,10,74,.93),rgba(7,2,12,.97) 70%);text-align:center;padding:16px;box-sizing:border-box;overflow:auto}
+.screen h1{font-size:clamp(40px,9vw,90px);margin:0;letter-spacing:4px;color:#ff4fd8;text-shadow:0 0 12px #ff4fd8,0 0 40px #b000ff;font-style:italic;line-height:1}
 .screen h1 span{font-size:.45em;color:#3fdcff;text-shadow:0 0 12px #3fdcff;display:block;letter-spacing:12px}
-.screen p{margin:6px 0;color:#d9c9ff;max-width:600px;line-height:1.5;font-size:15px}
-.keys{display:grid;grid-template-columns:auto auto;gap:3px 14px;text-align:left;margin:12px 0;font-size:14px;color:#cfe}
+.screen p{margin:6px 0;color:#d9c9ff;max-width:640px;line-height:1.5;font-size:15px}
+.keys{display:grid;grid-template-columns:auto auto auto auto;gap:3px 14px;text-align:left;margin:10px 0;font-size:13px;color:#cfe}
 .keys b{color:#ffd84f}
 .btn{background:#ff2fb8;color:#fff;border:0;border-radius:10px;padding:13px 30px;font-size:19px;font-weight:700;cursor:pointer;box-shadow:0 0 20px #ff2fb8;margin:6px}
 .btn.alt{background:#2a1a3a;box-shadow:none;border:2px solid #ff2fb8}
-#touch{position:fixed;inset:0;z-index:4;display:none}
-#look{position:absolute;right:0;top:0;width:55%;height:100%}
-#joy{position:absolute;left:28px;bottom:28px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.25)}
-#knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.35)}
-#tb{position:absolute;right:16px;bottom:22px;display:grid;grid-template-columns:repeat(3,62px);gap:9px}
-#tb div{width:62px;height:62px;border-radius:50%;background:rgba(255,255,255,.13);border:2px solid rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800}
-#tb div.on{background:rgba(255,79,216,.55)}
-#tb #tFire{grid-column:span 3;width:100%;border-radius:31px}
-#app.small #mini{width:112px;height:105px}
-#app.small #speed{top:126px;font-size:18px}
-#app.small #tb{grid-template-columns:repeat(3,48px);gap:7px;bottom:12px;right:12px}
-#app.small #tb div{width:48px;height:48px;font-size:18px}
-#app.small #tb #tFire{width:100%;height:44px}
-#app.small #joy{left:18px;bottom:16px;width:116px;height:116px}
-#app.small #knob{left:33px;top:33px}
-#app.small #stats{transform:scale(.8);transform-origin:0 0}
-#app.small #obj{font-size:12px;padding:5px 10px;max-width:46%}
-#app.small #dlg{bottom:10px;padding:10px 14px}
-#app.small #dlg .txt{font-size:14px}
+#bigmap{position:absolute;inset:0;z-index:8;background:#123}
+#bmc{position:absolute;inset:0;touch-action:none;cursor:grab}
+#bmhead{position:absolute;left:14px;top:12px;font-weight:900;font-size:20px;letter-spacing:2px;text-shadow:0 2px 4px #000;pointer-events:none}
+#bmhead span{display:block;font-size:13px;font-weight:600;letter-spacing:0;color:#e0c0ff}
+#bmlegend{position:absolute;left:14px;bottom:12px;background:rgba(0,0,0,.65);padding:8px 12px;border-radius:8px;font-size:12px;line-height:1.6;pointer-events:none}
+#bmzoom{position:absolute;right:14px;bottom:14px;display:flex;flex-direction:column;gap:8px}
+#bmzoom button,#bmClose{width:46px;height:46px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(0,0,0,.6);color:#fff;font-size:22px;font-weight:800;cursor:pointer}
+#bmClose{position:absolute;right:14px;top:12px}
+#shop{position:absolute;inset:0;z-index:9;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center}
+#shop .box{background:linear-gradient(#1c1424,#0e0a14);border:2px solid #d070ff;border-radius:14px;padding:16px 18px;width:min(560px,92%);max-height:88%;overflow:auto;box-sizing:border-box}
+#shop h2{margin:0 0 2px;font-size:22px}
+#shopMoney{color:#7dff8a;font-weight:800;margin-bottom:10px}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.srow small{display:block;color:#bbb;font-size:12px;margin-top:2px}
+.srow button,#shopClose{background:#ff2fb8;border:0;color:#fff;font-weight:800;border-radius:8px;padding:9px 14px;cursor:pointer;white-space:nowrap;font-size:14px}
+.srow button:disabled{background:#444;color:#999}
+#shopClose{margin-top:12px;background:#333;width:100%}
+#touch{position:absolute;inset:0;z-index:4;display:none;pointer-events:none}
+#look{position:absolute;right:0;top:0;width:58%;height:100%;pointer-events:auto}
+#joy{position:absolute;left:26px;bottom:26px;width:150px;height:150px;border-radius:50%;background:radial-gradient(rgba(255,255,255,.06),rgba(255,255,255,.12));border:2px solid rgba(255,255,255,.25);pointer-events:auto}
+#knob{position:absolute;left:47px;top:47px;width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.38);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.tb{position:absolute;width:64px;height:64px;border-radius:50%;background:rgba(20,20,30,.45);border:2px solid rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;pointer-events:auto;box-sizing:border-box;backdrop-filter:blur(2px)}
+.tb.on{background:rgba(255,79,216,.6)}
+#tFire{right:26px;bottom:34px;width:92px;height:92px;font-size:34px;background:rgba(200,30,30,.45);border-color:rgba(255,120,120,.7)}
+#tJump{right:132px;bottom:26px}
+#tReload{right:132px;bottom:100px;font-size:20px}
+#tWeap{right:40px;bottom:142px}
+#tCam{right:132px;bottom:100px}
+#tBrake{right:132px;bottom:26px;font-size:20px}
+#tHorn{right:206px;bottom:26px;font-size:20px}
+#tAct{right:110px;bottom:186px;width:auto;min-width:64px;height:50px;border-radius:25px;padding:0 16px;font-size:16px;background:rgba(120,40,160,.6);border-color:#e0a0ff;white-space:nowrap}
+#tFish{right:26px;bottom:220px;width:auto;min-width:64px;height:50px;border-radius:25px;padding:0 14px;font-size:16px;background:rgba(30,100,160,.6);white-space:nowrap}
+#tMap{right:72px;top:10px;width:46px;height:46px;font-size:20px}
+#tPause{right:14px;top:10px;width:46px;height:46px;font-size:18px}
+#app.small #stats{transform:scale(.78);transform-origin:0 0}
+#app.small #mmwrap{transform:scale(.62);transform-origin:0 100%;left:8px;bottom:8px}
+#app.small #navtip{left:140px;bottom:16px;font-size:14px;padding:4px 9px}
+#app.small #weap{transform:scale(.8);transform-origin:100% 100%}
+#app.small #obj{font-size:12px;padding:5px 10px;max-width:44%}
+#app.small #dlg{bottom:10px;padding:9px 13px}#app.small #dlg .txt{font-size:14px}
 #app.small #big{font-size:34px}
-#app.small .screen h1{font-size:44px}
-#app.small .screen p,#app.small .keys{font-size:12px;margin:3px 0}
+#app.small .screen h1{font-size:44px}#app.small .screen p,#app.small .keys{font-size:11px;margin:3px 0}
 #app.small .btn{padding:9px 22px;font-size:16px}
+#app.small #speed{font-size:24px;bottom:60px}
+#app.small .tb{transform:scale(.78)}
+#app.small #tFire{right:14px;bottom:18px;transform-origin:100% 100%}
+#app.small #tJump,#app.small #tBrake{right:92px;bottom:10px;transform-origin:100% 100%}
+#app.small #tReload,#app.small #tCam{right:92px;bottom:66px;transform-origin:100% 100%}
+#app.small #tWeap{right:20px;bottom:104px;transform-origin:100% 100%}
+#app.small #tHorn{right:150px;bottom:10px;transform-origin:100% 100%}
+#app.small #tAct{right:84px;bottom:130px;transform-origin:100% 100%}
+#app.small #tFish{right:14px;bottom:158px;transform-origin:100% 100%}
+#app.small #tMap,#app.small #tPause{transform-origin:100% 0}
+#app.small #tMap{right:56px}
+#app.small #joy{left:14px;bottom:14px;width:118px;height:118px}
+#app.small #knob{left:35px;top:35px;width:46px;height:46px}
+#app.small #toast{bottom:70px;font-size:13px}
+#app.small #hint{font-size:13px}
+#app.small #weap{bottom:auto;top:60px;right:8px;transform-origin:100% 0}
+#app.small #speed{right:auto;left:50%;transform:translateX(-50%);bottom:4px;text-align:center;font-size:22px}
+#app.small #speed span{display:none}
 </style>
 </head>
 <body>
 <div id="app">
 <div id="hud" class="hide">
   <div id="dmg"></div>
-  <div id="stats"><div id="money">$0</div><div id="hpbar"><div id="hpfill"></div></div><div id="stars"></div><div id="ammo"></div></div>
+  <div id="stats"><div id="money">$0</div><div class="bar"><div id="hpfill"></div></div><div class="bar arm" style="display:none"><div id="armfill"></div></div><div id="stars"></div></div>
   <div id="obj" class="hide"></div>
-  <canvas id="mini" width="170" height="160"></canvas>
+  <div id="mmwrap"><canvas id="mini" width="200" height="200"></canvas><div id="street"></div><div id="clock"></div></div>
+  <div id="navtip" class="hide"></div>
+  <div id="weap"><span id="wname"></span><b id="wammo"></b></div>
   <div id="speed" class="hide"></div>
-  <div id="cross"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
   <div id="hint" class="hide"></div>
   <div id="bite" class="hide">!</div>
   <div id="toast" class="hide"></div>
@@ -85,22 +136,22 @@ html,body{background:#000}
 </div>
 <div id="dlg" class="hide"><div class="who"></div><div class="txt"></div><div class="nx">E / клик / тап — дальше ▶</div></div>
 
+<div id="bigmap" class="hide"><canvas id="bmc"></canvas><div id="bmhead"></div><div id="bmlegend"></div><div id="bmzoom"><button id="bmIn">+</button><button id="bmOut">−</button><button id="bmMe">◎</button></div><button id="bmClose">✕</button></div>
+<div id="shop" class="hide"><div class="box"><h2 id="shopTitle"></h2><div id="shopMoney"></div><div id="shopList"></div><button id="shopClose">Закрыть</button></div></div>
+
 <div id="start" class="screen">
   <h1>НЕОН-СИТИ<span>3D</span></h1>
-  <p>Макс Северов приезжает в Неон-Сити искать пропавшего брата. Город живёт по своим законам: угоняй машины, отстреливайся от банд и копов, рыбачь на пирсе, отдыхай в ночном клубе «Неон» — и выясни, что случилось с Лёхой.</p>
+  <p>Макс Северов приезжает в Неон-Сити искать пропавшего брата. Угоняй машины, отстреливайся от банд и копов, заходи в магазины, рыбачь на пирсе, отдыхай в клубе «Неон» — и выясни, что случилось с Лёхой.</p>
   <div class="keys">
-    <b>WASD</b><span>ходьба / езда</span>
-    <b>Мышь</b><span>обзор, ЛКМ — стрелять</span>
-    <b>Shift / Пробел</b><span>бег / прыжок (в машине — ручник)</span>
-    <b>E</b><span>сесть / выйти / говорить / действие</span>
-    <b>F</b><span>рыбачить на пирсе</span>
-    <b>R</b><span>перезарядка</span>
-    <b>V</b><span>вид в машине: салон / сзади</span>
-    <b>H</b><span>гудок</span>
-    <b>Esc</b><span>пауза</span>
+    <b>WASD</b><span>ходьба / езда</span><b>Мышь</b><span>обзор, ЛКМ — огонь, ПКМ — прицел</span>
+    <b>Shift</b><span>бег</span><b>Пробел</b><span>прыжок / ручник</span>
+    <b>E</b><span>действие (сесть, говорить, купить)</span><b>F</b><span>рыбалка</span>
+    <b>1–4 / колесо</b><span>выбор оружия</span><b>Q</b><span>убрать / достать оружие</span>
+    <b>R</b><span>перезарядка</span><b>M</b><span>карта (тап — метка)</span>
+    <b>V</b><span>вид в машине</span><b>Esc</b><span>пауза</span>
   </div>
   <div><button class="btn" id="bNew">НОВАЯ ИГРА</button><button class="btn alt hide" id="bCont">ПРОДОЛЖИТЬ</button></div>
-  <p style="font-size:12px;opacity:.6;margin-top:14px">На телефоне: джойстик слева, обзор — свайп справа. Лучше держать горизонтально.</p>
+  <p style="font-size:12px;opacity:.6;margin-top:10px">На телефоне: джойстик слева, обзор — свайп справа. Кнопки появляются, когда нужны.</p>
 </div>
 <div id="pause" class="screen hide">
   <h1>ПАУЗА</h1>
@@ -111,11 +162,17 @@ html,body{background:#000}
 <div id="touch">
   <div id="look"></div>
   <div id="joy"><div id="knob"></div></div>
-  <div id="tb">
-    <div id="tE">E</div><div id="tF">🎣</div><div id="tJ">⤒</div>
-    <div id="tR">R</div><div id="tV">👁</div><div id="tP">⏸</div>
-    <div id="tFire">🔫 ОГОНЬ</div>
-  </div>
+  <div id="tAct" class="tb hide"></div>
+  <div id="tFish" class="tb hide">🎣</div>
+  <div id="tFire" class="tb hide">🔫</div>
+  <div id="tJump" class="tb hide">⤒</div>
+  <div id="tReload" class="tb hide">⟳</div>
+  <div id="tWeap" class="tb hide">✋</div>
+  <div id="tCam" class="tb hide">👁</div>
+  <div id="tBrake" class="tb hide">⛔</div>
+  <div id="tHorn" class="tb hide">📯</div>
+  <div id="tMap" class="tb">🗺</div>
+  <div id="tPause" class="tb">⏸</div>
 </div>
 </div>
 <script>/*THREE*/</script>
