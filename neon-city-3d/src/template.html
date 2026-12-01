@@ -89,6 +89,27 @@ canvas{display:block}
 #tFish{right:26px;bottom:220px;width:auto;min-width:64px;height:50px;border-radius:25px;padding:0 14px;font-size:16px;background:rgba(30,100,160,.6);white-space:nowrap}
 #tMap{right:72px;top:10px;width:46px;height:46px;font-size:20px}
 #tPause{right:14px;top:10px;width:46px;height:46px;font-size:18px}
+.mpb{background:#1a6aff;box-shadow:0 0 20px #1a6aff}
+.mpbox{display:flex;flex-direction:column;gap:8px;align-items:stretch;width:min(340px,90%);margin:8px 0}
+.mpbox label{display:flex;flex-direction:column;text-align:left;font-size:13px;color:#cfe;gap:4px}
+.mpbox input{font-size:18px;padding:9px 12px;border-radius:8px;border:2px solid #d070ff;background:#140a1c;color:#fff;outline:none}
+.mpor{opacity:.6;font-size:13px}
+#mpStatus{min-height:20px;color:#ffd84f;font-weight:700}
+#netbar{position:absolute;left:50%;top:70px;transform:translateX(-50%);background:rgba(10,40,90,.7);border:1px solid #3fa0ff;padding:4px 12px;border-radius:14px;font-size:13px;pointer-events:auto;cursor:pointer;white-space:nowrap}
+#killfeed{position:absolute;right:16px;top:120px;text-align:right;font-size:14px;font-weight:700}
+#killfeed div{background:rgba(0,0,0,.6);padding:3px 10px;border-radius:6px;margin-bottom:4px;display:inline-block;clear:both;float:right}
+#chatlog{position:absolute;left:14px;top:150px;max-width:38%;font-size:14px;transition:opacity .5s}
+#chatlog div{background:rgba(0,0,0,.5);padding:3px 8px;border-radius:6px;margin-bottom:3px;word-break:break-word}
+#chatin{position:absolute;left:50%;bottom:60px;transform:translateX(-50%);display:flex;gap:6px;z-index:7;width:min(560px,90%)}
+#chatin input{flex:1;font-size:16px;padding:9px 12px;border-radius:8px;border:2px solid #3fa0ff;background:rgba(10,10,20,.9);color:#fff;outline:none}
+#chatin button{background:#1a6aff;border:0;color:#fff;font-size:18px;border-radius:8px;padding:0 14px}
+#score{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(8,10,24,.92);border:2px solid #3fa0ff;border-radius:12px;padding:12px 18px;min-width:260px;z-index:7}
+#score h3{margin:0 0 6px;letter-spacing:3px}
+#tChat{right:124px;top:10px;width:46px;height:46px;font-size:20px}
+#app.small #tChat{right:98px;transform-origin:100% 0}
+#app.small #chatlog{top:110px;font-size:12px}
+#app.small #netbar{top:52px;font-size:11px}
+#app.small #killfeed{top:96px;font-size:12px}
 #app.small #stats{transform:scale(.78);transform-origin:0 0}
 #app.small #mmwrap{transform:scale(.62);transform-origin:0 100%;left:8px;bottom:8px}
 #app.small #navtip{left:140px;bottom:16px;font-size:14px;padding:4px 9px}
@@ -133,7 +154,12 @@ canvas{display:block}
   <div id="bite" class="hide">!</div>
   <div id="toast" class="hide"></div>
   <div id="big" class="hide"></div>
+  <div id="netbar" class="hide"></div>
+  <div id="killfeed"></div>
+  <div id="chatlog" class="hide"></div>
 </div>
+<div id="chatin" class="hide"><input id="chatText" maxlength="140" placeholder="Сообщение… (Enter — отправить)"><button id="chatSend">➤</button></div>
+<div id="score" class="hide"><h3>ИГРОКИ</h3><div id="scoreList"></div></div>
 <div id="dlg" class="hide"><div class="who"></div><div class="txt"></div><div class="nx">E / клик / тап — дальше ▶</div></div>
 
 <div id="bigmap" class="hide"><canvas id="bmc"></canvas><div id="bmhead"></div><div id="bmlegend"></div><div id="bmzoom"><button id="bmIn">+</button><button id="bmOut">−</button><button id="bmMe">◎</button></div><button id="bmClose">✕</button></div>
@@ -150,8 +176,22 @@ canvas{display:block}
     <b>R</b><span>перезарядка</span><b>M</b><span>карта (тап — метка)</span>
     <b>V</b><span>вид в машине</span><b>Esc</b><span>пауза</span>
   </div>
-  <div><button class="btn" id="bNew">НОВАЯ ИГРА</button><button class="btn alt hide" id="bCont">ПРОДОЛЖИТЬ</button></div>
+  <div><button class="btn" id="bNew">НОВАЯ ИГРА</button><button class="btn alt hide" id="bCont">ПРОДОЛЖИТЬ</button><button class="btn mpb" id="bMP">🌐 МУЛЬТИПЛЕЕР</button></div>
   <p style="font-size:12px;opacity:.6;margin-top:10px">На телефоне: джойстик слева, обзор — свайп справа. Кнопки появляются, когда нужны.</p>
+</div>
+<div id="mp" class="screen hide">
+  <h1>МУЛЬТИ<span>ПЛЕЕР</span></h1>
+  <p>Играй с друзьями в одном городе. Один создаёт комнату и говорит код, остальные входят по коду.</p>
+  <div class="mpbox">
+    <label>Твоё имя <input id="mpName" maxlength="16" placeholder="Например, Макс"></label>
+    <button class="btn" id="mpHost">Создать комнату</button>
+    <div class="mpor">или</div>
+    <label>Код комнаты <input id="mpCode" inputmode="numeric" maxlength="5" placeholder="12345"></label>
+    <button class="btn alt" id="mpJoin">Войти по коду</button>
+    <div id="mpStatus"></div>
+  </div>
+  <button class="btn alt" id="mpBack" style="font-size:14px;padding:8px 18px">Назад</button>
+  <p style="font-size:12px;opacity:.6">Нужен интернет. Свободная игра без сюжета: видите друг друга, можно ездить вместе и сражаться.</p>
 </div>
 <div id="pause" class="screen hide">
   <h1>ПАУЗА</h1>
@@ -171,11 +211,13 @@ canvas{display:block}
   <div id="tCam" class="tb hide">👁</div>
   <div id="tBrake" class="tb hide">⛔</div>
   <div id="tHorn" class="tb hide">📯</div>
+  <div id="tChat" class="tb hide">💬</div>
   <div id="tMap" class="tb">🗺</div>
   <div id="tPause" class="tb">⏸</div>
 </div>
 </div>
 <script>/*THREE*/</script>
+<script>/*PEER*/</script>
 <script>/*GAME*/</script>
 </body>
 </html>

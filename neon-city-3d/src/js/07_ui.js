@@ -111,6 +111,7 @@ function drawMini() {
   const blip = (x, z, col, r = 3) => { c.fillStyle = col; c.strokeStyle = '#000'; c.lineWidth = 1 / sc; c.beginPath(); c.arc(x, z, r / sc * 1.4, 0, 7); c.fill(); c.stroke(); };
   for (const car of cars) if (car.driver == 'cop') blip(car.x, car.z, Math.floor(time * 6) % 2 ? '#f22' : '#26f', 3);
   for (const p of peds) if ((p.gang || p.boss) && !p.dead) blip(p.x, p.z, '#e33', 2.6);
+  for (const r of remotes.values()) if (!r.dead) blip(r.x, r.z, r.color, 4.2);
   c.restore();
   // icons (unrotated), clamped to edge
   const ico = (x, z, t, col, size = 13, edge) => {
@@ -145,6 +146,7 @@ function drawBigMap() {
   c.textAlign = 'center'; c.textBaseline = 'middle';
   POIS.forEach((p, pi) => { const [x, y] = scr(p.x, p.z); c.fillStyle = 'rgba(0,0,0,.7)'; c.beginPath(); c.arc(x, y, 13, 0, 7); c.fill(); c.strokeStyle = p.col; c.lineWidth = 2; c.stroke(); c.font = '14px system-ui'; c.fillStyle = '#fff'; c.fillText(p.icon, x, y + 1); if (z > 1.6) { const ly = y + (pi % 2 ? -23 : 22); c.font = 'bold 12px system-ui'; c.fillStyle = '#000'; c.fillText(p.name, x + 1, ly + 1); c.fillStyle = '#fff'; c.fillText(p.name, x, ly); } });
   for (const car of cars) if (car.driver == 'cop') { const [x, y] = scr(car.x, car.z); c.fillStyle = '#26f'; c.beginPath(); c.arc(x, y, 5, 0, 7); c.fill(); }
+  for (const r of remotes.values()) { const [x, y] = scr(r.x, r.z); c.fillStyle = r.color; c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); c.strokeStyle = '#000'; c.lineWidth = 2; c.stroke(); c.font = 'bold 12px system-ui'; c.fillStyle = '#000'; c.fillText(r.name, x + 1, y - 13); c.fillStyle = r.color; c.fillText(r.name, x, y - 14); }
   if (story.marker) { const [x, y] = scr(story.marker.x, story.marker.z); c.font = '26px system-ui'; c.fillStyle = '#ffd84f'; c.fillText('★', x, y); }
   if (userWP) { const [x, y] = scr(userWP.x, userWP.z); c.font = '26px system-ui'; c.fillText('📍', x, y - 10); }
   const [px, py] = scr(player.x, player.z), ha = player.car ? player.car.a : player.a;
@@ -227,7 +229,7 @@ function buy(it, price) {
 $('shopClose').onclick = () => closeShop();
 
 // ---------------- context buttons ----------------
-const TB = {}; for (const id of ['tAct', 'tFish', 'tJump', 'tReload', 'tWeap', 'tCam', 'tBrake', 'tFire', 'tMap', 'tPause', 'tHorn']) TB[id] = $(id);
+const TB = {}; for (const id of ['tAct', 'tFish', 'tJump', 'tReload', 'tWeap', 'tCam', 'tBrake', 'tFire', 'tMap', 'tPause', 'tHorn', 'tChat']) TB[id] = $(id);
 let lastCtx = '';
 function applyContext(ctx) {
   const key = JSON.stringify(ctx); if (key == lastCtx) return; lastCtx = key;

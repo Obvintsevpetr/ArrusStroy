@@ -133,6 +133,7 @@ function castRay(o, d, range, ignoreCar) {
   let best = rayWall(o, d, range), hit = null;
   for (const p of peds) { if (p.dead || p.m.g.visible === false && d2(p.x, p.z, o.x, o.z) > 120) continue; if (Math.abs(p.x - o.x) > best + 1 || Math.abs(p.z - o.z) > best + 1) continue; const r = rayPed(o, d, p); if (r && r.t < best) { best = r.t; hit = { p, head: r.head }; } }
   for (const c of cars) { if (c === ignoreCar || c.wreck) continue; if (d2(c.x, c.z, o.x, o.z) > best + 4) continue; const t = rayCar(o, d, c); if (t !== null && t < best && t > 0.3) { best = t; hit = { c }; } }
+  if (NET.active) { const rr = rayRemotes(o, d, best); if (rr.hit) { best = rr.best; hit = rr.hit; } }
   return { t: best, hit };
 }
 // ---------------- fishing rod viewmodel ----------------

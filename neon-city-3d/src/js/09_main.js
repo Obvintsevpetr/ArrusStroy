@@ -83,10 +83,10 @@ function hurt(d) {
   if (player.dead) return;
   if (player.armor > 0) { const a = Math.min(player.armor, d * 0.7); player.armor -= a; d -= a; }
   player.hp -= d; hurtFlash = 0.5; sfx.hit(); kick += 0.02;
-  if (player.hp <= 0) { player.hp = 0; player.dead = true; player.deadT = 0; if (player.car) exitCar(true); fishing = null; big('ВЫ ПОГИБЛИ', '', '#e22', 3.5); if (story.m < MISSIONS.length && story.m >= 1 && !story.next) { story.marker = null; cleanupMission(); story.failT = 0; story.restart = true; } }
+  if (player.hp <= 0) { player.hp = 0; player.dead = true; player.deadT = 0; if (player.car) exitCar(true); fishing = null; big('ВЫ ПОГИБЛИ', '', '#e22', 3.5); if (NET.active) netDied(); if (story.m < MISSIONS.length && story.m >= 1 && !story.next) { story.marker = null; cleanupMission(); story.failT = 0; story.restart = true; } }
 }
 function respawn() {
-  Object.assign(player, { dead: false, hp: 100, x: HOSPITAL.x, z: HOSPITAL.z, a: Math.PI / 2, pitch: 0 }); player.money = Math.floor(player.money * 0.9); heat = 0;
+  Object.assign(player, { dead: false, hp: 100, x: HOSPITAL.x, z: HOSPITAL.z, a: Math.PI / 2, pitch: 0 }); if (NET.active) { const sp = pick([[110, 125], [216, 237], [36, 250], [156, 135], [282, 140], [60, 70]]); player.x = sp[0]; player.z = sp[1]; } player.money = Math.floor(player.money * 0.9); heat = 0;
   for (const c of cars) if (c.driver == 'cop') removeCar(c); cars = cars.filter(c => !c.removed);
   toast('Больница: тебя подлатали за 10% наличных', 4);
   if (story.restart) { story.restart = false; if (story.m < MISSIONS.length) startMission(story.m); }
@@ -118,7 +118,10 @@ function fire() {
     const r = castRay(_o, d, w.range, player.car);
     _e.copy(_o).addScaledVector(d, r.t);
     if (pi < 3) tracer(mz, _e.clone());
-    if (r.hit && r.hit.p) { const p = r.hit.p; damagePed(p, w.dmg * (r.hit.head ? w.head : 1), r.hit.head, d.x, d.z, true); hitAny = true; }
+    if (pi == 0) netShot(mz, _e, k);
+    if (r.hit && r.hit.rp) { netHit(r.hit.rp.id, w.dmg * (r.hit.head ? w.head : 1), r.hit.head); hitAny = true; }
+    else if (r.hit && r.hit.c && r.hit.c.remoteId) { netHit(r.hit.c.remoteId, w.dmg * 0.35, false); spark(_e.x, _e.y, _e.z, 5); }
+    else if (r.hit && r.hit.p) { const p = r.hit.p; damagePed(p, w.dmg * (r.hit.head ? w.head : 1), r.hit.head, d.x, d.z, true); hitAny = true; }
     else if (r.hit && r.hit.c) { const c = r.hit.c; c.hp -= w.dmg * 0.4; spark(_e.x, _e.y, _e.z, 5); if (c.driver == 'cop') crime(0.15); else if (c.driver == 'ai') { crime(0.08); c.panic = 5; } if (c.hp <= 0) destroyCar(c, true); }
     else if (r.t < w.range - 0.5) { if (_e.y < 0.15) dust(_e.x, 0.05, _e.z, 3); else spark(_e.x, _e.y, _e.z, 3); }
   }
@@ -198,7 +201,7 @@ function nearCar() { let best = null, bd = 1e9; for (const c of cars) { if (c.wr
 function context() {
   const ctx = {};
   if (state != 'play' || inDialog() || player.dead) return ctx;
-  ctx.tMap = 1; ctx.tPause = 1;
+  ctx.tMap = 1; ctx.tPause = 1; if (NET.active) ctx.tChat = 1;
   const k = curW();
   if (player.car) {
     if (Math.abs(player.car.v) < 6) ctx.act = { label: '🚪 Выйти', fn: () => exitCar() };
@@ -310,7 +313,7 @@ function onPress(code) {
   if (code == 'KeyQ') toggleHolster();
   if (code == 'KeyM') openMap();
   if (code == 'KeyV' && player.car) { camMode = 1 - camMode; player.look = 0; }
-  if (code == 'KeyH' && player.car) { sfx.horn(); panic(player.x, player.z, 20); }
+  if (code == 'KeyH' && player.car) { sfx.horn(); panic(player.x, player.z, 20); netSend({ t: 'horn' }); }
   const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(code); if (n >= 0 && player.weapons[WORDER[n]]) selectWeapon(WORDER[n]); else if (n >= 0) toast('Это оружие продаётся в «Калибре»');
   if (code == 'Digit0' || code == 'Backquote') { player.holstered = true; sfx.holster(); }
 }
@@ -493,7 +496,7 @@ function update(dt) {
   if (want > 0) { sirenT -= dt; if (sirenT <= 0 && cops.some(c => d2(c.x, c.z, player.x, player.z) < 90)) { sirenT = 0.5; sfx.siren(); } }
   // ---------- cars
   for (const c of cars) {
-    if (c.removed) continue;
+    if (c.removed || c.driver == 'remote') continue;
     const pd = d2(c.x, c.z, player.x, player.z);
     if (c.driver == 'ai') { aiCar(c, dt, pd); if (c.hp <= 0) destroyCar(c, false); }
     else if (c.driver == 'cop') {
@@ -763,11 +766,12 @@ function goLandscape() {
   if (!isTouch) return;
   try { const el = document.documentElement, rf = el.requestFullscreen || el.webkitRequestFullscreen; const p = rf ? rf.call(el) : null; const lock = () => { try { const r = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (r && r.catch) r.catch(() => { }); } catch (e) { } setTimeout(layout, 300); }; if (p && p.then) p.then(lock).catch(lock); else lock(); } catch (e) { }
 }
-function startGame(cont) {
+function startGame(cont, mp) {
   goLandscape(); initAudio(); if (AC && AC.state == 'suspended') AC.resume();
   $('start').classList.add('hide'); $('hud').classList.remove('hide'); state = 'play';
   const sv = cont ? load() : null;
   if (sv) { player.money = sv.money; player.rod = sv.rod; fishCaught = sv.fish || 0; kills = sv.kills || 0; story.m = sv.m; if (sv.weapons) player.weapons = sv.weapons; player.armor = sv.armor || 0; }
+  if (mp) { story.m = MISSIONS.length; player.money = 500; player.holstered = false; player.x = 110 + R(-6, 6); player.z = 125; }
   tryLock();
   startMission(story.m);
 }
@@ -779,9 +783,10 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (state == 'play') update(dt);
+  if (state != 'menu') netTick(dt);
   if (state == 'menu') { time += dt; animDancers(dt); const t = time * 0.05; camera.position.set(96 + Math.cos(t) * 70, 40, 140 + Math.sin(t) * 40); camera.lookAt(96, 5, 96); camera.getWorldPosition(camPos); envUpdate(); updateTrafficLights(time); renderer.render(scene, camera); }
   else render(state == 'play' ? dt : 0);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__game = { step: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); }, ctx: () => { const c = context(); return Object.assign({}, c, { act: c.act && c.act.label }); }, buy: (kind, id) => { openShop(kind); const it = SHOP_ITEMS[kind].find(q => q.id == id); const w = it.weapon ? WEAPONS[it.weapon] : null; buy(it, w ? (player.weapons[it.weapon] ? w.ammo[1] : w.price) : it.price); closeShop(); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, peds: peds.length, cars: cars.length }), setTod: v => tod = v, player, story, cars: () => cars, peds: () => peds, get heat() { return heat; }, set heat(v) { heat = v; }, startMission, enterCar, exitCar, interact, fishPress, npc, fire, completeNow: () => complete(), keys, get fishing() { return fishing; }, nextLine, inDialog, dancers, openMap, closeMap, openShop, closeShop, get route() { return route; }, selectWeapon, toggleHolster, context, get state() { return state; } };
+window.__game = { remotesInfo: () => [...remotes.values()].map(r => ({ id: r.id, n: r.name, x: r.x, z: r.z, car: r.carKey, dead: r.dead })), step: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); }, ctx: () => { const c = context(); return Object.assign({}, c, { act: c.act && c.act.label }); }, buy: (kind, id) => { openShop(kind); const it = SHOP_ITEMS[kind].find(q => q.id == id); const w = it.weapon ? WEAPONS[it.weapon] : null; buy(it, w ? (player.weapons[it.weapon] ? w.ammo[1] : w.price) : it.price); closeShop(); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, peds: peds.length, cars: cars.length }), setTod: v => tod = v, player, story, cars: () => cars, peds: () => peds, get heat() { return heat; }, set heat(v) { heat = v; }, startMission, enterCar, exitCar, interact, fishPress, npc, fire, completeNow: () => complete(), keys, get fishing() { return fishing; }, nextLine, inDialog, dancers, openMap, closeMap, openShop, closeShop, get route() { return route; }, selectWeapon, toggleHolster, context, get state() { return state; } };
