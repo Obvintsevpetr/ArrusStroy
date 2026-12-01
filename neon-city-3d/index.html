@@ -518,6 +518,8 @@ for (let bx = 0; bx < 5; bx++) for (let by = 0; by < 5; by++) {
   const bottleB = new Batch(); for (let s = 0; s < 2; s++) for (let i = 0; i < 26; i++) bottleB.cyl(79.3, 2.5 + s * 0.9, 87 + i * 0.7, 0.07, 0.09, 0.5, 6, pick([0x3fdc6a, 0xd4af37, 0xff5a3f, 0x3fa0ff, 0xffffff, 0x8a3fff]));
   bottleB.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }));
   const djp = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.9), new THREE.MeshBasicMaterial({ map: signTex('DJ ЖЕКА', '#3fdcff') })); djp.position.set(96, 0.75, 80.55); scene.add(djp);
+  const exS = new THREE.Mesh(new THREE.PlaneGeometry(4, 1), new THREE.MeshBasicMaterial({ map: signTex('ВЫХОД ⬇', '#2eff7a') })); exS.position.set(96, 4.2, z1 - 0.85); exS.rotation.y = Math.PI; scene.add(exS);
+  for (let i = 0; i < 4; i++) { const ar = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1, 3), bmat(0x2eff7a)); ar.rotation.x = Math.PI / 2; ar.scale.y = 0.15; ar.position.set(96, 0.06, 104 + i * 2.2); scene.add(ar); }
   const vipS = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.2), new THREE.MeshBasicMaterial({ map: signTex('VIP', '#ffd84f') })); vipS.position.set(113.1, 4, 95); vipS.rotation.y = -Math.PI / 2; scene.add(vipS);
   const barS = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.4), new THREE.MeshBasicMaterial({ map: signTex('БАР', '#ff3fd0') })); barS.position.set(78.9, 5, 96); barS.rotation.y = Math.PI / 2; scene.add(barS);
 }
@@ -1153,6 +1155,7 @@ function interact() {
   if (player.car) { if (Math.abs(player.car.v) < 6) exitCar(); else toast('Сбрось скорость, чтобы выйти'); return; }
   if (fishing) { fishing = null; return; }
   // club actions
+  if (inClub(player.x, player.z) && d2(player.x, player.z, CLUB.door.x, CLUB.door.z) < 7) { exitClub(); return; }
   if (inClub(player.x, player.z)) {
     if (d2(player.x, player.z, 96, 90) < 9.5) {
       if (player.money < 50) { toast('Чаевые — $50. Денег нет. Может, порыбачить?'); return; }
@@ -1181,6 +1184,7 @@ function interact() {
   }
   enterCar(best);
 }
+function exitClub() { player.x = CLUB.door.x; player.z = CLUB.z1 + 2.5; player.a = Math.PI / 2; player.pitch = 0; toast('Ты вышел из клуба'); }
 function enterCar(c) {
   player.car = c; c.driver = 'player'; c.m.drv.visible = false; c.m.inter.visible = true; fishing = null; player.look = 0; player.pitch = 0;
   if (camMode == 0) { c.m.g.add(camera); camera.position.copy(c.m.eye); }
@@ -1263,7 +1267,7 @@ function fishPress() {
   if (!onPier() || !w) { toast('Встань у края пирса или на пляже лицом к воде'); return; }
   fishing = { phase: 'wait', t: R(2.5, 7), x: w.x, z: w.z }; sfx.splash(); toast('Закинул... жди поклёвку', 2);
 }
-const solidFoot = (x, z) => { const c = cg(x, z); return c == 1 || c == 2 || (c == 3 && wanted() > 0); };
+const solidFoot = (x, z) => { const c = cg(x, z); return c == 1 || c == 2 || (c == 3 && wanted() > 0 && player.z > CLUB.z1 + 0.3); };
 const pedSolid = (x, z) => { const c = cg(x, z); return c == 1 || c == 2; };
 
 // =====================================================================
@@ -1312,7 +1316,7 @@ function update(dt) {
         const nx = player.x + vx * dt, nz = player.z + vz * dt, r = 0.35;
         if (!solidFoot(nx + Math.sign(vx) * r, player.z) && !solidFoot(nx + Math.sign(vx) * r, player.z + r * 0.7) && !solidFoot(nx + Math.sign(vx) * r, player.z - r * 0.7)) player.x = nx;
         if (!solidFoot(player.x, nz + Math.sign(vz) * r) && !solidFoot(player.x + r * 0.7, nz + Math.sign(vz) * r) && !solidFoot(player.x - r * 0.7, nz + Math.sign(vz) * r)) player.z = nz;
-        if (cg(player.x, player.z) == 3 && wanted() > 0) { player.z += 1.2; toast('Охранник: «С копами на хвосте не пущу!»'); }
+        if (cg(player.x, player.z) == 3 && wanted() > 0 && player.z > CLUB.z1 - 0.2) { player.z = CLUB.z1 + 1.2; toast('Охранник: «С копами на хвосте не пущу!»'); }
         player.bob += sp * dt * 1.8; stepT -= dt * sp; if (stepT <= 0 && player.grounded) { stepT = 2.6; sfx.step(); }
         if (fishing) { fishing = null; toast('Рыбалка прервана'); }
       }
@@ -1549,6 +1553,7 @@ function render(dt) {
   let hint = '';
   if (!player.dead && !inDialog()) {
     if (player.car) { if (Math.abs(player.car.v) < 6) hint = (isTouch ? 'E' : 'E') + ' — выйти'; }
+    else if (inClub(player.x, player.z) && d2(player.x, player.z, CLUB.door.x, CLUB.door.z) < 7) hint = 'E — выйти из клуба';
     else if (inClub(player.x, player.z) && d2(player.x, player.z, 96, 90) < 9.5) hint = 'E — дать чаевые танцовщице ($50)';
     else if (inClub(player.x, player.z) && d2(player.x, player.z, 83.5, 96) < 4) hint = 'E — заказать коктейль ($20)';
     else if (npc.mihalych && d2(player.x, player.z, npc.mihalych.x, npc.mihalych.z) < 3) hint = 'E — поговорить с Михалычем';
