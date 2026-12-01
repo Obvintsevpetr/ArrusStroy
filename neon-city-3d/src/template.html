@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Неон-Сити 3D</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;font-family:system-ui,"Segoe UI",Arial,sans-serif;user-select:none;-webkit-user-select:none;color:#fff}
+canvas{display:block}
+.hide{display:none!important}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:3}
+#stats{position:absolute;left:12px;top:12px;background:rgba(0,0,0,.5);border-radius:10px;padding:8px 12px;min-width:190px}
+#money{font-size:26px;font-weight:800;color:#7dff8a;text-shadow:0 2px 0 #000}
+#hpbar{height:10px;background:#400;border:1px solid #fff;margin:6px 0;position:relative}
+#hpfill{height:100%;background:#e33;width:100%}
+#stars{font-size:22px;letter-spacing:2px;color:rgba(255,255,255,.2)}
+#stars b{color:#ffd84f;text-shadow:0 0 6px #ffd84f}
+#ammo{font-size:13px;color:#ddd;margin-top:2px}
+#obj{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(0,0,0,.55);border-left:4px solid #ff3fd0;padding:8px 14px;border-radius:6px;font-size:15px;max-width:min(560px,60vw);text-align:center}
+#obj small{display:block;color:#ff9cf0;font-size:11px;letter-spacing:2px;text-transform:uppercase}
+#mini{position:absolute;right:12px;top:12px;border:2px solid rgba(255,255,255,.8);border-radius:8px;background:#000}
+#speed{position:absolute;right:16px;top:190px;font-size:24px;font-weight:800;text-shadow:0 2px 0 #000}
+#cross{position:absolute;left:50%;top:50%;width:20px;height:20px;transform:translate(-50%,-50%)}
+#cross:before,#cross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px #000}
+#cross:before{left:9px;top:0;width:2px;height:20px}#cross:after{top:9px;left:0;height:2px;width:20px}
+#cross.hit:before,#cross.hit:after{background:#f33}
+#hint{position:absolute;left:50%;top:60%;transform:translateX(-50%);background:rgba(0,0,0,.6);padding:6px 12px;border-radius:6px;font-weight:600}
+#toast{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:8px 16px;border-radius:8px;font-weight:600;max-width:80vw;text-align:center}
+#big{position:absolute;left:0;right:0;top:32%;text-align:center;font-size:clamp(34px,7vw,72px);font-weight:900;font-style:italic;text-shadow:0 4px 0 #000,0 0 30px rgba(0,0,0,.8)}
+#big small{display:block;font-size:clamp(14px,2.5vw,22px);font-style:normal;font-weight:600;margin-top:6px}
+#dmg{position:absolute;inset:0;box-shadow:inset 0 0 120px rgba(255,0,0,.8);opacity:0;transition:opacity .2s}
+#bite{position:absolute;left:50%;top:38%;transform:translateX(-50%);font-size:64px;font-weight:900;color:#ff0;text-shadow:0 0 20px #f80}
+#dlg{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:min(720px,calc(100% - 32px));background:rgba(8,0,16,.88);border:2px solid #ff3fd0;border-radius:12px;padding:14px 18px;z-index:6;box-sizing:border-box;cursor:pointer}
+#dlg .who{color:#ff9cf0;font-weight:800;margin-bottom:4px;font-size:16px}
+#dlg .txt{font-size:17px;line-height:1.4}
+#dlg .nx{text-align:right;font-size:12px;color:#aaa;margin-top:6px}
+.screen{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,rgba(58,10,74,.96),rgba(7,2,12,.98) 70%);text-align:center;padding:16px;box-sizing:border-box;overflow:auto}
+.screen h1{font-size:clamp(40px,10vw,96px);margin:0;letter-spacing:4px;color:#ff4fd8;text-shadow:0 0 12px #ff4fd8,0 0 40px #b000ff;font-style:italic;line-height:1}
+.screen h1 span{font-size:.45em;color:#3fdcff;text-shadow:0 0 12px #3fdcff;display:block;letter-spacing:12px}
+.screen p{margin:6px 0;color:#d9c9ff;max-width:600px;line-height:1.5;font-size:15px}
+.keys{display:grid;grid-template-columns:auto auto;gap:3px 14px;text-align:left;margin:12px 0;font-size:14px;color:#cfe}
+.keys b{color:#ffd84f}
+.btn{background:#ff2fb8;color:#fff;border:0;border-radius:10px;padding:13px 30px;font-size:19px;font-weight:700;cursor:pointer;box-shadow:0 0 20px #ff2fb8;margin:6px}
+.btn.alt{background:#2a1a3a;box-shadow:none;border:2px solid #ff2fb8}
+#touch{position:fixed;inset:0;z-index:4;display:none}
+#look{position:absolute;right:0;top:0;width:55%;height:100%}
+#joy{position:absolute;left:28px;bottom:28px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.25)}
+#knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.35)}
+#tb{position:absolute;right:16px;bottom:22px;display:grid;grid-template-columns:repeat(3,62px);gap:9px}
+#tb div{width:62px;height:62px;border-radius:50%;background:rgba(255,255,255,.13);border:2px solid rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800}
+#tb div.on{background:rgba(255,79,216,.55)}
+#tb #tFire{grid-column:span 3;width:100%;border-radius:31px}
+</style>
+</head>
+<body>
+<div id="hud" class="hide">
+  <div id="dmg"></div>
+  <div id="stats"><div id="money">$0</div><div id="hpbar"><div id="hpfill"></div></div><div id="stars"></div><div id="ammo"></div></div>
+  <div id="obj" class="hide"></div>
+  <canvas id="mini" width="170" height="160"></canvas>
+  <div id="speed" class="hide"></div>
+  <div id="cross"></div>
+  <div id="hint" class="hide"></div>
+  <div id="bite" class="hide">!</div>
+  <div id="toast" class="hide"></div>
+  <div id="big" class="hide"></div>
+</div>
+<div id="dlg" class="hide"><div class="who"></div><div class="txt"></div><div class="nx">E / клик / тап — дальше ▶</div></div>
+
+<div id="start" class="screen">
+  <h1>НЕОН-СИТИ<span>3D</span></h1>
+  <p>Макс Северов приезжает в Неон-Сити искать пропавшего брата. Город живёт по своим законам: угоняй машины, отстреливайся от банд и копов, рыбачь на пирсе, отдыхай в ночном клубе «Неон» — и выясни, что случилось с Лёхой.</p>
+  <div class="keys">
+    <b>WASD</b><span>ходьба / езда</span>
+    <b>Мышь</b><span>обзор, ЛКМ — стрелять</span>
+    <b>Shift / Пробел</b><span>бег / прыжок (в машине — ручник)</span>
+    <b>E</b><span>сесть / выйти / говорить / действие</span>
+    <b>F</b><span>рыбачить на пирсе</span>
+    <b>R</b><span>перезарядка</span>
+    <b>V</b><span>вид в машине: салон / сзади</span>
+    <b>H</b><span>гудок</span>
+    <b>Esc</b><span>пауза</span>
+  </div>
+  <div><button class="btn" id="bNew">НОВАЯ ИГРА</button><button class="btn alt hide" id="bCont">ПРОДОЛЖИТЬ</button></div>
+  <p style="font-size:12px;opacity:.6;margin-top:14px">На телефоне: джойстик слева, обзор — свайп справа. Лучше держать горизонтально.</p>
+</div>
+<div id="pause" class="screen hide">
+  <h1>ПАУЗА</h1>
+  <p id="pstat"></p>
+  <button class="btn" id="bResume">ПРОДОЛЖИТЬ</button>
+</div>
+
+<div id="touch">
+  <div id="look"></div>
+  <div id="joy"><div id="knob"></div></div>
+  <div id="tb">
+    <div id="tE">E</div><div id="tF">🎣</div><div id="tJ">⤒</div>
+    <div id="tR">R</div><div id="tV">👁</div><div id="tP">⏸</div>
+    <div id="tFire">🔫 ОГОНЬ</div>
+  </div>
+</div>
+<script>/*THREE*/</script>
+<script>/*GAME*/</script>
+</body>
+</html>
