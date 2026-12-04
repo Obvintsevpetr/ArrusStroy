@@ -49,6 +49,37 @@ function netJoin(name, code) {
   });
   peer.on('error', e => netStatus(e.type == 'peer-unavailable' ? 'Комната ' + code + ' не найдена' : 'Ошибка сети: ' + (e.type || e.message)));
 }
+// ---------------- Claude room transport (works inside claude.ai, no external servers) ----------------
+let roomApi = null;
+(async () => { try { if (window.claude && window.claude.use) roomApi = await window.claude.use('room'); } catch (e) { roomApi = null; } mpModeUI(); })();
+function mpModeUI() {
+  $('mpLobby').classList.toggle('hide', !roomApi);
+  $('mpNote').textContent = roomApi ? 'Онлайн через Claude: играют все, кто открыл эту игру по общей ссылке.' : (typeof Peer != 'undefined' ? 'Прямое соединение через интернет (PeerJS). Если комната не создаётся — открой игру по ссылке-артефакту в Claude.' : 'Сеть недоступна в этом окне.');
+}
+async function roomStart(name, code) {
+  NET.mode = 'room'; NET.name = name; NET.code = code || 'общий город'; NET.evs = []; NET.evSeq = 0; NET.evSeen = new Map();
+  netStatus('Подключаюсь…');
+  let R;
+  try { R = code ? await roomApi.join('neon-' + code) : roomApi; } catch (e) { netStatus('Не удалось войти в комнату (' + (e && e.code || 'ошибка') + ')'); return; }
+  NET.R = R;
+  R.onPeers(ch => {
+    for (const p of ch.peers) { if (p.sameTab) { NET.myId = p.peer; continue; } roomPeer(p); }
+    for (const p of ch.left) { const r = remotes.get(p.peer); removeRemote(p.peer); NET.evSeen.delete(p.peer); if (r) sysChat(`${r.name} вышел из игры`); }
+  }, e => { sysChat('Связь с комнатой потеряна (' + e.code + ')'); });
+  R.onConnection(c => { if (NET.active) $('netbar').style.opacity = c ? 1 : 0.5; });
+  netStart();
+}
+function roomPeer(p) {
+  const pr = p.presence || {}, st = pr.s;
+  if (!st || typeof st != 'object') { if (remotes.has(p.peer)) removeRemote(p.peer); return; }
+  const isNew = !remotes.has(p.peer);
+  upsertRemote(p.peer, Object.assign({}, st, { t: 'st', n: String(pr.n || 'Игрок').slice(0, 16) }));
+  const evs = Array.isArray(pr.ev) ? pr.ev : [];
+  if (!NET.evSeen.has(p.peer)) { NET.evSeen.set(p.peer, evs.reduce((m, e) => Math.max(m, +e.i || 0), 0)); if (isNew) sysChat(`${remotes.get(p.peer).name} в игре`); return; }
+  let last = NET.evSeen.get(p.peer);
+  for (const e of evs) { if (!e || !(+e.i > last) || !e.d || typeof e.d != 'object') continue; last = +e.i; onNetData(Object.assign({}, e.d, { from: p.peer })); }
+  NET.evSeen.set(p.peer, last);
+}
 function netStart() {
   NET.active = true; $('mp').classList.add('hide');
   startGame(false, true);
@@ -56,6 +87,7 @@ function netStart() {
   sysChat(NET.host ? `Комната ${NET.code} создана. Скажи друзьям этот код!` : `Ты в комнате ${NET.code}`);
 }
 function netLeave() {
+  if (NET.mode == 'room' && NET.R) { try { NET.R.presence({ s: null, ev: null }); if (NET.R.leave) NET.R.leave(); } catch (e) { } }
   NET.active = false; try { NET.peer && NET.peer.destroy(); } catch (e) { }
   for (const id of [...remotes.keys()]) removeRemote(id);
   $('netbar').classList.add('hide');
@@ -65,6 +97,12 @@ function dropPlayer(id) { if (!NET.conns.has(id) && !remotes.has(id)) return; co
 function broadcast(msg, except) { for (const [id, c] of NET.conns) if (id !== except && c.open) { try { c.send(msg); } catch (e) { } } }
 function netSend(msg) {
   if (!NET.active) return;
+  if (NET.mode == 'room') {
+    if (!NET.R) return;
+    if (msg.t == 'st') { const st = Object.assign({}, msg); delete st.t; delete st.n; NET.R.presence({ n: NET.name, s: st }).catch(() => { }); }
+    else { NET.evs.push({ i: ++NET.evSeq, d: msg }); while (NET.evs.length > 6) NET.evs.shift(); NET.R.presence({ ev: NET.evs }).catch(() => { }); if (msg.t == 'chat' || msg.t == 'kill') setTimeout(() => { }, 0); }
+    return;
+  }
   msg.from = NET.myId;
   if (NET.host) broadcast(msg); else if (NET.hostConn && NET.hostConn.open) { try { NET.hostConn.send(msg); } catch (e) { } }
 }
@@ -129,7 +167,7 @@ function nameTex(name, col) { const k = name + col; if (!nameTexCache[k]) nameTe
 function updateRemotes(dt) {
   const now = performance.now();
   for (const r of [...remotes.values()]) {
-    if (now - r.seen > 15000 && NET.host && !NET.conns.has(r.id)) { removeRemote(r.id); continue; }
+    if (now - r.seen > 15000 && (NET.mode == 'room' || (NET.host && !NET.conns.has(r.id)))) { removeRemote(r.id); continue; }
     if (r.car) {
       const c = r.car; c.x = smooth(c.x, c.tx, 12, dt); c.z = smooth(c.z, c.tz, 12, dt); c.a += angDiff(c.ta, c.a) * Math.min(1, dt * 12); c.wheelRot += c.v * dt / 0.36;
       r.x = c.x; r.z = c.z; r.m.g.visible = false; syncCar(c, dt);
@@ -181,7 +219,7 @@ function addChat(who, msg, col) { NET.chat.push({ who, msg: String(msg).slice(0,
 function sysChat(msg) { addChat('', msg, '#e0a0ff'); }
 function renderChat() { const el = $('chatlog'); el.innerHTML = ''; for (const c of NET.chat) { const d = document.createElement('div'); d.innerHTML = c.who ? `<b style="color:${c.col}"></b> ` : ''; if (c.who) d.firstChild.textContent = c.who + ':'; d.appendChild(document.createTextNode(c.msg)); if (!c.who) d.style.color = c.col; el.appendChild(d); } el.classList.remove('hide'); el.style.opacity = 1; clearTimeout(renderChat.t); renderChat.t = setTimeout(() => { el.style.opacity = 0.35; }, 8000); }
 function killFeed(t) { const el = $('killfeed'); const d = document.createElement('div'); d.textContent = t; el.prepend(d); while (el.children.length > 4) el.lastChild.remove(); setTimeout(() => d.remove(), 7000); }
-function netBar() { if (!NET.active) return; $('netbar').innerHTML = `🌐 Комната <b>${NET.code}</b> · игроков: ${remotes.size + 1} · фраги: ${NET.kills}`; renderScore(); }
+function netBar() { if (!NET.active) return; $('netbar').innerHTML = `🌐 ${NET.mode == 'room' && NET.code == 'общий город' ? 'Общий город' : 'Комната <b>' + NET.code + '</b>'}`+``+` · игроков: ${remotes.size + 1} · фраги: ${NET.kills}`; renderScore(); }
 function renderScore() {
   const rows = [{ n: NET.name + ' (ты)', k: NET.kills, col: '#fff' }, ...[...remotes.values()].map(r => ({ n: r.name, k: r.kills || 0, col: r.color }))].sort((a, b) => b.k - a.k);
   $('scoreList').innerHTML = rows.map((r, i) => `<div class="srow"><span style="color:${r.col}">${i + 1}. ${r.n.replace(/[<>&]/g, '')}</span><b>${r.k}</b></div>`).join('');
@@ -195,8 +233,9 @@ try { $('mpName').value = localStorage.getItem('nc3d_name') || ''; } catch (e) {
 function mpName() { const n = ($('mpName').value || '').trim().slice(0, 16) || ('Игрок' + Math.floor(R(10, 99))); try { localStorage.setItem('nc3d_name', n); } catch (e) { } return n; }
 $('bMP').onclick = () => { $('start').classList.add('hide'); $('mp').classList.remove('hide'); netStatus(''); };
 $('mpBack').onclick = () => { $('mp').classList.add('hide'); $('start').classList.remove('hide'); try { NET.peer && !NET.active && NET.peer.destroy(); } catch (e) { } };
-$('mpHost').onclick = () => { initAudio(); if (typeof Peer == 'undefined') { netStatus('Сетевая библиотека не загрузилась'); return; } netHost(mpName()); };
-$('mpJoin').onclick = () => { initAudio(); const code = ($('mpCode').value || '').replace(/\D/g, ''); if (code.length != 5) { netStatus('Введи код из 5 цифр'); return; } netJoin(mpName(), code); };
+$('mpHost').onclick = () => { initAudio(); if (roomApi) { roomStart(mpName(), String(10000 + Math.floor(Math.random() * 89999))); return; } if (typeof Peer == 'undefined') { netStatus('Сетевая библиотека не загрузилась'); return; } netHost(mpName()); };
+$('mpJoin').onclick = () => { initAudio(); const code = ($('mpCode').value || '').replace(/\D/g, ''); if (code.length != 5) { netStatus('Введи код из 5 цифр'); return; } if (roomApi) roomStart(mpName(), code); else netJoin(mpName(), code); };
+$('mpLobby').onclick = () => { initAudio(); if (roomApi) roomStart(mpName(), ''); };
 $('tChat').addEventListener('touchstart', e => { e.preventDefault(); openChat(); }, { passive: false });
 $('netbar').onclick = () => $('score').classList.toggle('hide');
 addEventListener('keydown', e => {

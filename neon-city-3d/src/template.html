@@ -184,6 +184,7 @@ canvas{display:block}
   <p>Играй с друзьями в одном городе. Один создаёт комнату и говорит код, остальные входят по коду.</p>
   <div class="mpbox">
     <label>Твоё имя <input id="mpName" maxlength="16" placeholder="Например, Макс"></label>
+    <button class="btn mpb hide" id="mpLobby">🌆 Войти в общий город</button>
     <button class="btn" id="mpHost">Создать комнату</button>
     <div class="mpor">или</div>
     <label>Код комнаты <input id="mpCode" inputmode="numeric" maxlength="5" placeholder="12345"></label>
@@ -191,7 +192,8 @@ canvas{display:block}
     <div id="mpStatus"></div>
   </div>
   <button class="btn alt" id="mpBack" style="font-size:14px;padding:8px 18px">Назад</button>
-  <p style="font-size:12px;opacity:.6">Нужен интернет. Свободная игра без сюжета: видите друг друга, можно ездить вместе и сражаться.</p>
+  <p id="mpNote" style="font-size:12px;opacity:.75"></p>
+  <p style="font-size:12px;opacity:.6">Свободная игра без сюжета: видите друг друга, можно ездить вместе и сражаться.</p>
 </div>
 <div id="pause" class="screen hide">
   <h1>ПАУЗА</h1>
