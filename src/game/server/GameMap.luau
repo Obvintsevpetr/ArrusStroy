@@ -13,6 +13,7 @@ export type MapInfo = {
 	sellPad: BasePart,
 	shop: BasePart,
 	computer: BasePart,
+	peaks: { any },
 }
 
 local SELL_POS = Vector3.new(-20, 0, 14)
@@ -385,8 +386,38 @@ function GameMap.build(): MapInfo
 		end
 	end
 	for _, x in ipairs({ -46, -60, 46, 60 }) do
-		Builder.lamp(folder, Vector3.new(x, 0, 20), 10)
+		if not insideAnyZone(Vector3.new(x, 0, 20), 1) then
+			Builder.lamp(folder, Vector3.new(x, 0, 20), 10)
+		end
 	end
+	-- Фонари по углам каждой зоны (на дорожках между зонами), чтобы ночью всё было видно
+	local placedLamps: { Vector3 } = {}
+	for _, zone in ipairs(Config.Zones) do
+		local x0, z0 = zone.X0 - 4, zone.Z0 - 4
+		local x1, z1 = zone.X0 + zone.NX * Config.SQ + 4, zone.Z0 + zone.NZ * Config.SQ + 4
+		for _, p in ipairs({ Vector3.new(x0, 0, z0), Vector3.new(x1, 0, z0), Vector3.new(x0, 0, z1), Vector3.new(x1, 0, z1) }) do
+			local free = not insideAnyZone(p, 1) and not (math.abs(p.X) < 38 and p.Z > -36 and p.Z < 36)
+			for _, q in ipairs(placedLamps) do
+				if (q - p).Magnitude < 12 then
+					free = false
+				end
+			end
+			if free then
+				table.insert(placedLamps, p)
+				Builder.lamp(folder, p, 10)
+			end
+		end
+	end
+
+	-- Табличка-подсказка про секреты на горах
+	Util.part({
+		Name = "SignPost",
+		Size = Vector3.new(0.6, 7, 0.6),
+		CFrame = CFrame.new(14, 3.5, 30),
+		Color = Builder.WOOD,
+		Parent = folder,
+	})
+	Builder.sign(folder, CFrame.new(14, 7.5, 30), Vector2.new(13, 3.2), "🔍 На горах спрятаны секреты!", nil, Color3.fromRGB(110, 60, 150))
 
 	-- Снеговики и подарки на базе
 	Builder.snowman(folder, Vector3.new(-30, 0, 26), 1, math.rad(200))
@@ -408,7 +439,7 @@ function GameMap.build(): MapInfo
 		end
 		return true
 	end)
-	Builder.mountains(Vector3.new(0, 0, 100), 360, 90)
+	local peaks = Builder.mountains(Vector3.new(0, 0, 100), 360, 90)
 
 	Builder.animateBulbs(bulbs)
 
@@ -417,6 +448,7 @@ function GameMap.build(): MapInfo
 		sellPad = sellPad,
 		shop = counter,
 		computer = computer,
+		peaks = peaks,
 	}
 end
 

@@ -70,7 +70,37 @@ Config.Zones = {
 	{ Name = "Площадь с ёлкой", Sign = Vector3.new(-100, 0, 15), X0 = -140, Z0 = 20, NX = 4, NZ = 4, Depth = 0.25, Floor = Enum.Material.Cobblestone, FloorColor = Color3.fromRGB(126, 112, 100), Hole = 11 },
 	{ Name = "Каток", Sign = Vector3.new(100, 0, 15), X0 = 60, Z0 = 20, NX = 4, NZ = 4, Depth = 0.3, Floor = Enum.Material.Ice, FloorColor = Color3.fromRGB(140, 196, 236) },
 	{ Name = "Парковка для автобуса", Sign = Vector3.new(-47, 0, 190), SignYaw = -math.pi / 2, X0 = -40, Z0 = 160, NX = 4, NZ = 3, Depth = 0.35, Floor = Enum.Material.Asphalt, FloorColor = Color3.fromRGB(52, 52, 62) },
+	-- Новые зоны вокруг курорта (между зонами — дорожки по 10 стадов). Добавлять только в конец:
+	-- номера квадратов в сохранениях идут по порядку зон.
+	{ Name = "Лыжный склон", Sign = Vector3.new(-100, 0, 105), X0 = -140, Z0 = 110, NX = 4, NZ = 4, Depth = 0.4, Floor = Enum.Material.Ground, FloorColor = Color3.fromRGB(96, 84, 72) },
+	{ Name = "Горка для санок", Sign = Vector3.new(100, 0, 105), X0 = 60, Z0 = 110, NX = 4, NZ = 4, Depth = 0.4, Floor = Enum.Material.Ground, FloorColor = Color3.fromRGB(96, 84, 72) },
+	{ Name = "Западная аллея", Sign = Vector3.new(-40, 0, 85), X0 = -50, Z0 = 90, NX = 1, NZ = 3, Depth = 0.3, Floor = Enum.Material.Cobblestone, FloorColor = Color3.fromRGB(120, 108, 98) },
+	{ Name = "Восточная аллея", Sign = Vector3.new(40, 0, 85), X0 = 30, Z0 = 90, NX = 1, NZ = 3, Depth = 0.3, Floor = Enum.Material.Cobblestone, FloorColor = Color3.fromRGB(120, 108, 98) },
+	{ Name = "Сад снеговиков", Sign = Vector3.new(-55, 0, -30), SignYaw = -math.pi / 2, X0 = -140, Z0 = -70, NX = 4, NZ = 4, Depth = 0.45, Floor = Enum.Material.Grass, FloorColor = Color3.fromRGB(60, 92, 58) },
+	{ Name = "Тропа у катка", Sign = Vector3.new(55, 0, -30), SignYaw = math.pi / 2, X0 = 60, Z0 = -70, NX = 4, NZ = 4, Depth = 0.45, Floor = Enum.Material.Slate, FloorColor = Color3.fromRGB(100, 104, 112) },
+	{ Name = "Задний двор", Sign = Vector3.new(0, 0, -45), SignYaw = math.pi, X0 = -40, Z0 = -110, NX = 4, NZ = 3, Depth = 0.5, Floor = Enum.Material.WoodPlanks, FloorColor = Color3.fromRGB(120, 84, 56) },
+	{ Name = "Дорога к горам", Sign = Vector3.new(0, 0, 225), X0 = -40, Z0 = 230, NX = 4, NZ = 4, Depth = 0.55, Floor = Enum.Material.Asphalt, FloorColor = Color3.fromRGB(52, 52, 62) },
 }
+
+-- Всего квадратов на карте.
+Config.TOTAL_SQUARES = 0
+for _, zone in ipairs(Config.Zones) do
+	Config.TOTAL_SQUARES += zone.NX * zone.NZ
+end
+
+-- ---------------- Пасхалки на горах ----------------
+-- Каждая стоит на вершине горы, рядом светится золотая снежинка: подойди — получишь монеты.
+Config.Eggs = {
+	{ Name = "Йети", Kind = "yeti", Reward = 500 },
+	{ Name = "Сани Деда Мороза", Kind = "sleigh", Reward = 750 },
+	{ Name = "Иглу", Kind = "igloo", Reward = 400 },
+	{ Name = "Пингвины", Kind = "penguins", Reward = 400 },
+	{ Name = "Сундук с золотом", Kind = "chest", Reward = 1000 },
+	{ Name = "Снеговик-великан", Kind = "giant", Reward = 500 },
+	{ Name = "Золотая ёлка", Kind = "goldtree", Reward = 750 },
+	{ Name = "Ледяной кристалл", Kind = "crystal", Reward = 600 },
+}
+Config.EGGS_ALL_BONUS = 5000 -- за все найденные секреты
 
 -- ---------------- Донат ----------------
 -- Roblox сам выдаёт владельцу игры все его Game Pass. false = владелец играет как обычный игрок.

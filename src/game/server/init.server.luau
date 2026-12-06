@@ -13,6 +13,7 @@ local Shovels = require(script.Shovels)
 local Victory = require(script.Victory)
 local SaveStore = require(Shared.SaveStore)
 local Donate = require(script.Donate)
+local Eggs = require(script.Eggs)
 
 local plowFxEvent = Remotes.event("PlowFx")
 local gainEvent = Remotes.event("Gain")
@@ -25,6 +26,7 @@ Remotes.event("Victory")
 
 local map = GameMap.build()
 SnowField.build(map.folder)
+Eggs.build(map.folder, map.peaks)
 workspace:SetAttribute("StartTime", workspace:GetServerTimeNow())
 
 local UP_KEYS = { "UpW", "UpBag", "UpSpd", "UpPay", "UpSq" }
@@ -88,6 +90,7 @@ loadSlot = function(player: Player)
 	if not player.Parent then
 		return
 	end
+	Eggs.load(player, s and s.eggs)
 	if s then
 		player:SetAttribute("Coins", math.max(0, math.floor(tonumber(s.coins) or 0)))
 		player:SetAttribute("Shovel", math.clamp(tonumber(s.shovel) or 1, 1, #Config.Shovels))
@@ -137,11 +140,22 @@ local function saveSlot(player: Player, won: boolean?)
 			done = done,
 			cleared = player:GetAttribute("Cleared") or 0,
 			wins = wins,
+			eggs = Eggs.save(player),
 			play = math.floor(play),
 			t = os.time(),
 		}
 	end)
 end
+
+-- Пасхалки: награда монетами и сообщение
+Eggs.onReward = function(player: Player, coins: number)
+	player:SetAttribute("Coins", (player:GetAttribute("Coins") or 0) + coins)
+	syncLeaderstats(player)
+end
+Eggs.notify = function(player: Player, text: string)
+	notify(player, text)
+end
+Eggs.start()
 
 local function onPlayerAdded(player: Player)
 	player:SetAttribute("Coins", 0)

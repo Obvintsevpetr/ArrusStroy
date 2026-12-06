@@ -292,7 +292,7 @@ refreshSlots = function()
 		else
 			local sh = Config.Shovels[s.shovel] or Config.Shovels[1]
 			c.lines[1].Text = ("💰 %s  •  🧹 %s"):format(Util.format(s.coins), sh.Name)
-			c.lines[2].Text = ("▦ %d/60 квадратов  •  ⬆ %d/17  •  🏆 %d"):format(s.done, s.ups, s.wins)
+			c.lines[2].Text = ("▦ %d/%d  •  ⬆ %d/17  •  🎁 %d/%d  •  🏆 %d"):format(s.done, Config.TOTAL_SQUARES, s.ups, s.eggs or 0, #Config.Eggs, s.wins)
 			c.lines[3].Text = "🕒 " .. ago(s.t)
 		end
 	end

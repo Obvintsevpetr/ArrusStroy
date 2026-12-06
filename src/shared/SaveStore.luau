@@ -112,6 +112,7 @@ function SaveStore.summaries(userId: number): { any }
 				done = done,
 				ups = ups,
 				wins = s.wins or 0,
+				eggs = type(s.eggs) == "string" and select(2, string.gsub(s.eggs, "1", "")) or 0,
 				t = s.t or 0,
 			}
 		else

@@ -384,9 +384,11 @@ function Builder.billboard(adornee: BasePart, text: string, size: UDim2, offset:
 end
 
 -- Кольцо гор вокруг центра. gapAngle — направление (в градусах), где оставить проход.
-function Builder.mountains(center: Vector3, distance: number, gapAngle: number?)
+-- Возвращает вершины гор: { pos = центр горы на земле, r = радиус }.
+function Builder.mountains(center: Vector3, distance: number, gapAngle: number?): { any }
 	local terrain = workspace.Terrain
 	local rng = Random.new(2025)
+	local peaks = {}
 	for deg = 0, 345, 15 do
 		local skip = false
 		if gapAngle then
@@ -400,8 +402,10 @@ function Builder.mountains(center: Vector3, distance: number, gapAngle: number?)
 			local pos = center + Vector3.new(math.cos(a) * d, -r * 0.35, math.sin(a) * d)
 			terrain:FillBall(pos, r, Enum.Material.Rock)
 			terrain:FillBall(pos + Vector3.new(0, r * 0.42, 0), r * 0.68, Enum.Material.Snow)
+			table.insert(peaks, { pos = Vector3.new(pos.X, 0, pos.Z), r = r })
 		end
 	end
+	return peaks
 end
 
 -- Лес из заснеженных ёлок. isFree(pos) решает, можно ли ставить дерево в этой точке.
