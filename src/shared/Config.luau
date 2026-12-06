@@ -196,9 +196,9 @@ Config.EGGS_ALL_BONUS = 5000 -- за все найденные секреты
 -- ---------------- Машины для уборки снега ----------------
 -- Width — ширина отвала в стадах (м × 2), Speed — стады/с (м/с × 2), Capacity — бункер в снежках.
 Config.Vehicles = {
-	{ Id = 1, Name = "Снежный трактор", Icon = "🚜", Price = 5000, Width = 8, Speed = 4, Capacity = 4000, Color = Color3.fromRGB(240, 130, 30), Accent = Color3.fromRGB(255, 210, 60) },
-	{ Id = 2, Name = "Снегоход Йети", Icon = "🛷", Price = 15000, Width = 12, Speed = 7, Capacity = 8000, Color = Color3.fromRGB(235, 242, 255), Accent = Color3.fromRGB(90, 160, 230) },
-	{ Id = 3, Name = "Ледяной вездеход", Icon = "🧊", Price = 35000, Width = 16, Speed = 10, Capacity = 13000, Color = Color3.fromRGB(120, 210, 255), Accent = Color3.fromRGB(230, 250, 255) },
+	{ Id = 1, Name = "Снежный трактор", Icon = "🚜", Price = 5000, Width = 8, Speed = 12, Capacity = 4000, Color = Color3.fromRGB(240, 130, 30), Accent = Color3.fromRGB(255, 210, 60) },
+	{ Id = 2, Name = "Снегоход Йети", Icon = "🛷", Price = 15000, Width = 12, Speed = 17.5, Capacity = 8000, Color = Color3.fromRGB(235, 242, 255), Accent = Color3.fromRGB(90, 160, 230) },
+	{ Id = 3, Name = "Ледяной вездеход", Icon = "🧊", Price = 35000, Width = 16, Speed = 20, Capacity = 13000, Color = Color3.fromRGB(120, 210, 255), Accent = Color3.fromRGB(230, 250, 255) },
 	{ Id = 4, Name = "Трактор Йети-великана", Icon = "🦍", Price = 60000, Width = 20, Speed = 13, Capacity = 18000, Color = Color3.fromRGB(70, 110, 200), Accent = Color3.fromRGB(240, 245, 255) },
 	{ Id = 5, Name = "Сани Деда Мороза", Icon = "🎅", Price = 100000, Width = 24, Speed = 16, Capacity = 23000, Color = Color3.fromRGB(200, 30, 40), Accent = Color3.fromRGB(255, 205, 60) },
 }
