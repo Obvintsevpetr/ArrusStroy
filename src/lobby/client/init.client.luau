@@ -120,15 +120,32 @@ Util.new("UIListLayout", {
 	Parent = bottomRow,
 })
 
-local startBtn = UIKit.button({
-	Size = UDim2.fromOffset(200, 46),
-	Text = "▶ Начать сейчас",
-	BackgroundColor3 = UIKit.GREEN,
-	LayoutOrder = 1,
-	Parent = bottomRow,
-}, function()
-	padActionEvent:FireServer("start")
-end)
+-- список мест в команде: кто уже зашёл и кого ждём
+local slotsRow = Util.new("Frame", {
+	Size = UDim2.new(1, -20, 0, 34),
+	BackgroundTransparency = 1,
+	Visible = false,
+	Parent = panel,
+})
+Util.new("UIListLayout", {
+	FillDirection = Enum.FillDirection.Horizontal,
+	HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	Padding = UDim.new(0, 6),
+	Parent = slotsRow,
+})
+local slotLabels = {}
+for i = 1, maxParty do
+	slotLabels[i] = Util.new("TextLabel", {
+		Size = UDim2.fromOffset(100, 30),
+		BackgroundColor3 = Color3.fromRGB(35, 50, 90),
+		TextColor3 = Color3.new(1, 1, 1),
+		Font = Enum.Font.GothamMedium,
+		TextScaled = true,
+		LayoutOrder = i,
+		Parent = slotsRow,
+	})
+	Util.new("UICorner", { CornerRadius = UDim.new(0, 8), Parent = slotLabels[i] })
+end
 
 UIKit.button({
 	Size = UDim2.fromOffset(150, 46),
@@ -152,7 +169,17 @@ padStateEvent.OnClientEvent:Connect(function(state)
 	local canChoose = state.isOwner and not state.countdown and not state.teleporting
 	sizeRow.Visible = canChoose
 	question.Visible = canChoose
-	startBtn.Visible = state.isOwner and not state.countdown and not state.teleporting
+	-- места команды: ✔ имя — уже в ячейке, ⏳ — ждём игрока
+	local waitSlots = state.size and state.size > 1
+	slotsRow.Visible = waitSlots and true or false
+	if waitSlots then
+		for i, lbl in ipairs(slotLabels) do
+			lbl.Visible = i <= state.size
+			local name = state.names and state.names[i]
+			lbl.Text = name and ("✔ " .. name) or "⏳ ожидание…"
+			lbl.BackgroundColor3 = name and Color3.fromRGB(40, 120, 70) or Color3.fromRGB(35, 50, 90)
+		end
+	end
 	for n, btn in pairs(sizeButtons) do
 		btn.Visible = n <= (state.max or maxParty)
 	end
@@ -163,7 +190,7 @@ padStateEvent.OnClientEvent:Connect(function(state)
 		status.Text = ("Старт через %d…"):format(state.countdown)
 	elseif state.size then
 		if state.count < state.size then
-			status.Text = ("Игроков %d / %d — зови друзей в эту ячейку!"):format(state.count, state.size)
+			status.Text = ("⏳ Ожидание игроков %d / %d — зови друзей в эту ячейку!"):format(state.count, state.size)
 		else
 			status.Text = ("Игроков %d / %d"):format(state.count, state.size)
 		end
@@ -171,7 +198,10 @@ padStateEvent.OnClientEvent:Connect(function(state)
 		status.Text = state.isOwner and "" or "Хозяин выбирает число игроков…"
 	end
 	-- статус показываем под кнопками выбора, если они видны
-	status.Position = canChoose and UDim2.fromOffset(10, 128) or UDim2.fromOffset(10, 78)
-	panel.Size = canChoose and UDim2.fromOffset(440, 220) or UDim2.fromOffset(440, 170)
+	local y = canChoose and 128 or 78
+	status.Position = UDim2.fromOffset(10, y)
+	slotsRow.Position = UDim2.fromOffset(10, y + 36)
+	local extra = waitSlots and 40 or 0
+	panel.Size = UDim2.fromOffset(440, (canChoose and 220 or 170) + extra)
 	refreshButtons()
 end)

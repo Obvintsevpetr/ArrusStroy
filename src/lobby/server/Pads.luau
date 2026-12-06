@@ -1,7 +1,8 @@
 -- Логика ячеек в лобби.
 -- Первый, кто встал в ячейку, — хозяин: он выбирает, сколько будет игроков (1..MAX_PARTY).
--- Друзья заходят в ту же ячейку. Когда набралось нужное число (или хозяин нажал
--- «Начать сейчас»), идёт отсчёт и вся группа телепортируется на свой приватный сервер.
+-- Если выбрано больше одного игрока — ячейка ждёт, пока зайдут все остальные.
+-- Только когда набралось нужное число, идёт отсчёт и вся группа вместе
+-- телепортируется на свой приватный сервер. Если кто-то вышел — отсчёт отменяется.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
@@ -56,8 +57,13 @@ local function refresh(pad: Pad)
 		pad.info.ring.Color = LobbyMap.WAIT_COLOR
 	end
 
+	local names = {}
+	for _, m in ipairs(pad.members) do
+		table.insert(names, m.DisplayName)
+	end
 	for _, member in ipairs(pad.members) do
 		padStateEvent:FireClient(member, {
+			names = names,
 			pad = pad.info.index,
 			isOwner = member == pad.owner,
 			size = pad.size,
@@ -223,10 +229,6 @@ function Pads.start(infos: { LobbyMap.PadInfo })
 			end
 			pad.size = n
 			checkFull(pad)
-			refresh(pad)
-		elseif action == "start" and player == pad.owner then
-			pad.size = #pad.members
-			startCountdown(pad, Config.COUNTDOWN_FORCE)
 			refresh(pad)
 		end
 	end)

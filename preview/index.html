@@ -88,7 +88,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #pad p{margin:4px 0 8px}
 .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:6px 0}
 .btn{min-height:46px;padding:0 16px;border:0;border-radius:10px;color:#fff;font-size:16px;font-weight:600;background:#32467a}
-.btn.sel,.btn.go{background:#3cbe64}.btn.no{background:var(--red)}
+.btn.sel,.btn.go{background:#3cbe64}
+.pslots{gap:6px}.ps{min-width:96px;padding:6px 10px;border-radius:8px;background:#23325a;font-size:14px;animation:pw 1.2s ease-in-out infinite}.ps.in{background:#2e7a4a;animation:none}@keyframes pw{50%{opacity:.55}}.btn.no{background:var(--red)}
 #vic .pnl{background:rgba(120,25,35,.92);width:580px;padding:18px;text-align:center}
 #vic h2{margin:0;color:var(--gold);font-size:42px;line-height:1.05}
 #stick{left:34px;bottom:34px;width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.35);display:none}
@@ -761,13 +762,13 @@ function slotsPanel(){const el=$('slots');if(!myPad){show('slots',false);return}
 function padPanel(){slotsPanel();const p=myPad,el=$('pad');PADS.forEach(q=>{const mine=q===myPad,c=mine?(q.cd>0?0x50ff78:0xffc83c):0x50dcff;q.pt.ring.material.color.setHex(c);q.pt.col.material.color.setHex(c);
   q.lb.userData.set(mine?(q.cd>0?`Старт через ${Math.ceil(q.cd)}…`:q.size?`Игроков: ${q.members.length} / ${q.size}`:'Хозяин выбирает…'):'Свободно')});
  if(!p){show('pad',false);return}show('pad',true);el.innerHTML='';const h=document.createElement('h2');h.textContent=`Ячейка ${p.i+1}  👑`;el.append(h);const sv2=document.createElement('p');sv2.style.cssText='margin:2px 0;color:#bed7ff;font-size:14px';sv2.textContent=store.get()[mySlot]?`💾 Продолжить: сохранение ${mySlot+1} →`:`💾 Новая игра в сохранение ${mySlot+1} →`;el.append(sv2);
- const st=document.createElement('p');st.textContent=p.cd>0?`Старт через ${Math.ceil(p.cd)}…`:p.size?`Игроков ${p.members.length} / ${p.size}${p.members.length<p.size?' — друзья подключаются…':''}`:'Сколько вас будет?';
+ const st=document.createElement('p');const wait=p.size>1&&p.members.length<p.size;st.textContent=p.cd>0?`✈ Все в сборе! Старт через ${Math.ceil(p.cd)}…`:wait?`⏳ Ожидание игроков ${p.members.length} / ${p.size} — зови друзей в эту ячейку`:p.size?`Игроков ${p.members.length} / ${p.size}`:'Сколько вас будет?';
  if(!p.cd){const r=document.createElement('div');r.className='row';for(let n=1;n<=CFG.MAX;n++){const b=document.createElement('button');b.className='btn'+(p.size===n?' sel':'');b.textContent=n===1?'1 👤':n+' 👥';b.onclick=()=>choose(n);r.append(b)}el.append(r)}
- el.append(st);const row=document.createElement('div');row.className='row';
- if(!p.cd){const g=document.createElement('button');g.className='btn go';g.textContent='▶ Начать сейчас';g.onclick=()=>{p.size=p.members.length;p.cd=3;padPanel();lock()};row.append(g)}
+ el.append(st);if(p.size>1){const sr=document.createElement('div');sr.className='row pslots';for(let i=0;i<p.size;i++){const m=p.members[i],d=document.createElement('span');d.className='ps'+(m?' in':'');d.textContent=m?'✔ '+m:'⏳ ожидание…';sr.append(d)}el.append(sr)}
+ const row=document.createElement('div');row.className='row';
  const l=document.createElement('button');l.className='btn no';l.textContent='✖ Выйти';l.onclick=()=>{leavePad(true);lock()};row.append(l);el.append(row)}
 function choose(n){const p=myPad;if(!p)return;joinTimers.forEach(clearTimeout);joinTimers=[];p.size=n;p.members=p.members.slice(0,Math.min(p.members.length,n));padAvatars(p);
- for(let k=p.members.length;k<n;k++)joinTimers.push(setTimeout(()=>{if(myPad!==p||p.members.length>=p.size)return;p.members.push('Друг '+p.members.length);padAvatars(p);toast(`${p.members[p.members.length-1]} зашёл в ячейку`);if(p.members.length>=p.size)p.cd=5;padPanel()},k*1100));
+ let acc=0;for(let k=p.members.length;k<n;k++)joinTimers.push(setTimeout(()=>{if(myPad!==p||p.members.length>=p.size)return;p.members.push('Друг '+p.members.length);padAvatars(p);toast(`${p.members[p.members.length-1]} зашёл в ячейку`);if(p.members.length>=p.size){p.cd=5;toast('Все игроки в сборе — летим вместе! ✈')}padPanel()},acc+=2000+Math.random()*2500));
  if(p.members.length>=n)p.cd=5;padPanel();lock()}
 function leavePad(push){const p=myPad;if(!p)return;joinTimers.forEach(clearTimeout);p.members=[];p.size=0;p.cd=0;padAvatars(p);myPad=null;if(push){me.x=p.x;me.z=p.z-(CFG.PAD_R+6);yaw=Math.PI}padPanel()}
 
