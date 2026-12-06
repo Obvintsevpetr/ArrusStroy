@@ -65,6 +65,14 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .toast{padding:8px 14px;font-size:16px;text-align:center;transition:opacity .4s;width:100%}
 #hint{bottom:112px;left:50%;transform:translateX(-50%);background:rgba(25,27,30,.72);border-radius:10px;padding:7px 16px;font-size:15px;pointer-events:none!important;white-space:nowrap}
 .modal{inset:0;display:grid;place-items:center;background:rgba(5,10,25,.4)}
+#upg .pnl{width:900px;padding:0 0 14px;overflow:hidden;background:#1b2140;border:3px solid #0d1124}
+.uh{display:flex;align-items:center;gap:12px;background:linear-gradient(#ffd84a,#f0b020);padding:8px 10px 8px 18px;color:#2a1a00;font:800 30px/1 system-ui;text-shadow:0 2px 0 rgba(255,255,255,.4)}.uh span:first-child{flex:1}.uh .cn{font-size:20px;color:#1e5a14}
+#upgSvg{display:block;margin:4px auto 0}#upgSvg text{font-family:system-ui,sans-serif}#upgSvg .nd{cursor:pointer}
+.ud{display:flex;gap:16px;margin:0 18px;padding:12px 16px;background:#141a33;border-radius:12px;border:2px solid #2a3360}.ui1{flex:1}
+.un{display:flex;align-items:center;gap:10px;font-size:22px}.un em{font-style:normal;font-size:13px;background:#2a3360;border-radius:8px;padding:3px 8px;color:#cfd8ff}
+.uv{font-size:22px;font-weight:700;margin:6px 0 2px}.uv i{font-style:normal;color:#8fb0ff}.us{font-size:14px;color:#aab4d6}
+.ub{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:4px}.up{font-size:22px;font-weight:800;color:#6ee05a}
+#udBuy{min-width:150px;height:52px;border:0;border-radius:10px;background:linear-gradient(#ffd84a,#f0a818);color:#3a2400;font:800 22px system-ui;box-shadow:0 4px 0 #b07010;cursor:pointer}#udBuy:disabled{filter:grayscale(1) brightness(.7);cursor:default}.ub small{color:#aab4d6;font-size:13px}
 #shop .pnl{width:760px;max-height:620px;display:flex;flex-direction:column;padding:12px 14px}
 .mh{display:flex;align-items:center;gap:10px;margin-bottom:8px}
 .mh h2{margin:0;color:var(--gold);font-size:26px;flex:1}
@@ -117,6 +125,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
       <button class="rbx" title="Меню Roblox" aria-label="Меню"><svg width="22" height="22" viewBox="0 0 24 24"><path fill="#fff" d="M5.2 1 23 5.2 18.8 23 1 18.8Zm5.4 7.2-.8 3.5 3.5.8.8-3.5Z"/></svg></button>
       <button class="rbx" title="Чат" aria-label="Чат"><svg width="22" height="22" viewBox="0 0 24 24"><path fill="#fff" d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/></svg></button>
       <button class="rbx" id="camBtn" title="Камера: 1-е / 3-е лицо (V)" aria-label="Сменить камеру">👁</button>
+      <button class="rbx" id="gfxBtn" title="Графика: шейдеры вкл/выкл" aria-label="Графика">✨</button>
       <button class="rbx" id="fsBtn" title="Во весь экран" aria-label="Во весь экран">⛶</button>
     </div>
     <button class="ui rbx" id="musicBtn" aria-label="Музыка">🔊</button><button class="ui rbx" id="pickBtn" aria-label="Выбрать свою музыку" title="Своя музыка">🎵</button><input type="file" id="pickF" accept="audio/*" hidden>
@@ -126,11 +135,15 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
     <div class="ui hidden" id="hotbar"><button class="slot" id="slot1" aria-label="Взять или убрать лопату"><em>1</em><svg viewBox="0 0 40 40"><path d="M8 32 26 14" stroke="#a06e41" stroke-width="4" stroke-linecap="round"/><path id="bladeIco" d="M24 6l10 10-6 6-10-10Z" fill="#a06e41"/></svg><small id="slotName">Лопата</small></button></div>
     <div class="ui hidden" id="full">🎒 Сумка полна! Беги на базу к синему кругу — продай снежки</div>
     <div class="ui hidden" id="hint">Кликни по игре, чтобы смотреть мышью · WASD — ходить</div>
-    <button class="ui hidden" id="prompt"><kbd>E</kbd><span><small>Лопаты и сумки</small>Открыть магазин</span></button>
+    <button class="ui hidden" id="prompt"><kbd>E</kbd><span><small id="pS">Лопаты и сумки</small><b id="pT" style="font-weight:400">Открыть магазин</b></span></button>
     <div class="ui" id="toasts"></div>
     <div class="ui pnl hidden" id="pad"></div>
     <div class="ui" id="stick"><div id="knob"></div></div>
     <button class="ui" id="jump" aria-label="Прыжок"><svg width="38" height="38" viewBox="0 0 24 24"><path d="M12 5 4 14h5v5h6v-5h5Z" fill="#fff"/></svg></button>
+    <div class="ui modal hidden" id="upg"><div class="pnl"><div class="uh"><span>🖥️ Улучшения</span><span class="cn" id="upgCoins"></span><button class="x" id="upgX" aria-label="Закрыть">✖</button></div>
+     <svg id="upgSvg" viewBox="0 0 860 420" width="860" height="420"></svg>
+     <div class="ud"><div class="ui1"><div class="un"><span id="udIc"></span><b id="udN"></b><em id="udL"></em></div><div class="uv" id="udV"></div><div class="us" id="udD"></div></div>
+      <div class="ub"><div class="up" id="udP"></div><button id="udBuy">КУПИТЬ</button><small id="udR"></small></div></div></div></div>
     <div class="ui modal hidden" id="shop"><div class="pnl"><div class="mh"><h2>🛒 Магазин базы</h2><span class="cn" id="shopCoins"></span><button class="x" id="shopX" aria-label="Закрыть">✖</button></div><div class="cols"><div><h3>🧹 Лопаты</h3><div id="shovelList"></div></div><div><h3>🎒 Сумки</h3><div id="bagList"></div></div></div></div></div>
     <div class="ui modal hidden" id="vic"><div class="pnl"><h2>🎉 С НОВЫМ ГОДОМ! 🎉</h2><p style="font-size:21px;margin:10px 0 4px">Весь снег убран — гости приехали!</p><p id="vicStats" style="color:#cfe3ff;margin:0 0 6px"></p><p id="vicCd" style="color:#ddd;margin:0 0 12px"></p><button class="btn go" id="vicBtn">В лобби сейчас</button></div></div>
     <div class="ui" id="fade"></div>
@@ -172,7 +185,7 @@ const $=id=>document.getElementById(id);
 const stage=$('stage'),cv=$('cv'),hudEl=$('hud');
 // ================= Настройки =================
 const RES=2,PF=7,PL=1.6; // клеток на стад; центр и длина полосы очистки перед игроком
-const CFG={VIS:1.4,CELL_M2:.0625,SPB:10,CD:.3,WALK:16,JUMP:50,GRAV:196,MAX:4,PAD_R:6.5,FLOOR:.2,SQ:20,AUTO:.7,RETURN:40,
+const CFG={VIS:1.4,CELL_M2:.0625,SPB:10,CD:.3,WALK:16,JUMP:50,GRAV:196,MAX:4,PAD_R:6.5,FLOOR:.2,SQ:20,AUTO:.9,RETURN:40,
  shovels:[["Деревянная лопата",0,2.4,0,0xa06e41],["Стальная лопата",0,3.4,100,0xaab0b9],["Широкая лопата",0,4.4,400,0x4682dc],["Ручной снегоуборщик",0,5.6,1200,0xe65a28],["Снегомёт",0,7,3000,0x28c878],["Лопата Деда Мороза",0,8.8,7000,0xffc83c]].map(([n,d,w,p,c],i)=>({id:i+1,n,d,w,p,c})),
  bags:[["Холщовая сумка",50,0],["Рюкзак",120,75],["Большой рюкзак",300,300],["Сани",700,1000],["Снежный контейнер",1600,2500],["Мешок Деда Мороза",4000,6000]].map(([n,cap,p],i)=>({id:i+1,n,cap,p})),
  zones:[{n:"Двор шале",x0:-40,z0:40,nx:4,nz:2,d:.15,f:0x6d6460,r:.95,s:[0,36,Math.PI]},
@@ -226,8 +239,35 @@ const scene=new T.Scene();scene.fog=new T.Fog(0x10173a,150,820);
 const vmScene=new T.Scene();
 const cam=new T.PerspectiveCamera(72,16/9,.1,3200);cam.rotation.order='YXZ';
 let hudScale=1;
-function resize(){const r=stage.getBoundingClientRect();R.setSize(r.width,r.height,false);cam.aspect=r.width/r.height;cam.updateProjectionMatrix();hudScale=r.width/1280;hudEl.style.transform=`scale(${hudScale})`}
+function resize(){const r=stage.getBoundingClientRect();R.setSize(r.width,r.height,false);if(window.__PP){const v=R.getDrawingBufferSize(new T.Vector2());window.__PP.size(v.x,v.y)}cam.aspect=r.width/r.height;cam.updateProjectionMatrix();hudScale=r.width/1280;hudEl.style.transform=`scale(${hudScale})`}
 new ResizeObserver(resize).observe(stage);resize();
+// ================= Шейдеры: HDR, свечение (bloom), ACES, цвет, виньетка =================
+const PP=(()=>{const gl2=R.capabilities.isWebGL2,hf=gl2&&R.extensions.get('EXT_color_buffer_float');const type=hf?T.HalfFloatType:T.UnsignedByteType;
+ const opt={type,format:T.RGBAFormat,minFilter:T.LinearFilter,magFilter:T.LinearFilter};
+ const main=gl2&&T.WebGLMultisampleRenderTarget?new T.WebGLMultisampleRenderTarget(1,1,opt):new T.WebGLRenderTarget(1,1,opt);if(main.samples!==undefined)main.samples=4;
+ const nd=()=>new T.WebGLRenderTarget(1,1,Object.assign({depthBuffer:false},opt)),A=nd(),B=nd(),C=nd(),D=nd();
+ const qc=new T.OrthographicCamera(-1,1,1,-1,0,1),qs=new T.Scene(),quad=new T.Mesh(new T.PlaneGeometry(2,2));qs.add(quad);
+ const VS='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
+ const mk=(fs,u)=>new T.ShaderMaterial({uniforms:u,vertexShader:VS,fragmentShader:'varying vec2 vUv;'+fs,depthTest:false,depthWrite:false});
+ const bright=mk('uniform sampler2D t;uniform float th;void main(){vec3 c=texture2D(t,vUv).rgb;float l=max(c.r,max(c.g,c.b));gl_FragColor=vec4(c*smoothstep(th,th+.5,l),1.);}',{t:{value:null},th:{value:hf?1.05:.92}});
+ const blur=mk('uniform sampler2D t;uniform vec2 d;void main(){vec3 c=texture2D(t,vUv).rgb*.227;c+=(texture2D(t,vUv+d*1.385).rgb+texture2D(t,vUv-d*1.385).rgb)*.316;c+=(texture2D(t,vUv+d*3.231).rgb+texture2D(t,vUv-d*3.231).rgb)*.07;gl_FragColor=vec4(c,1.);}',{t:{value:null},d:{value:new T.Vector2()}});
+ const comp=mk(`uniform sampler2D t,b1,b2;uniform float ex,tm;
+  vec3 RRT(vec3 v){vec3 a=v*(v+.0245786)-.000090537;vec3 b=v*(.983729*v+.432951)+.238081;return a/b;}
+  vec3 aces(vec3 c){const mat3 I=mat3(vec3(.59719,.076,.0284),vec3(.35458,.90834,.13383),vec3(.04823,.01566,.83777));const mat3 O=mat3(vec3(1.60475,-.10208,-.00327),vec3(-.53108,1.10813,-.07276),vec3(-.07367,-.00605,1.07602));c*=ex/.6;c=O*RRT(I*c);return clamp(c,0.,1.);}
+  vec3 srgb(vec3 c){return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));}
+  void main(){vec3 c=texture2D(t,vUv).rgb+texture2D(b1,vUv).rgb*.45+texture2D(b2,vUv).rgb*.35;c=aces(c);
+   float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.07);c=mix(c,c*c*(3.-2.*c),.18);c*=vec3(1.02,1.,1.04);
+   vec2 q=vUv-.5;c*=1.-dot(q,q)*.55;c=srgb(c);float n=fract(sin(dot(vUv*vec2(12.9898,78.233)+tm,vec2(1.))) *43758.5453);c+=(n-.5)/255.;gl_FragColor=vec4(c,1.);}`,{t:{value:null},b1:{value:null},b2:{value:null},ex:{value:.95},tm:{value:0}});
+ let on=true,W=1,H=1;
+ function size(w,h){W=w;H=h;main.setSize(w,h);A.setSize(w>>1,h>>1);B.setSize(w>>1,h>>1);C.setSize(w>>2,h>>2);D.setSize(w>>2,h>>2)}
+ function pass(m,out){quad.material=m;R.setRenderTarget(out);R.render(qs,qc)}
+ function glow(k){window.GLOWK=k;GLOWS.forEach(g=>g.color.copy(g.userData.base).multiplyScalar(k))}window.GLOWK=2;
+ return{get on(){return on},set on(v){on=v;glow(v?2:1);R.toneMapping=T.ACESFilmicToneMapping},size,main,
+  begin(){R.setRenderTarget(main)},
+  end(){bright.uniforms.t.value=main.texture;pass(bright,A);
+   blur.uniforms.t.value=A.texture;blur.uniforms.d.value.set(1.6/(W>>1),0);pass(blur,B);blur.uniforms.t.value=B.texture;blur.uniforms.d.value.set(0,1.6/(H>>1));pass(blur,A);
+   blur.uniforms.t.value=A.texture;blur.uniforms.d.value.set(1.6/(W>>2),0);pass(blur,D);blur.uniforms.t.value=D.texture;blur.uniforms.d.value.set(0,1.6/(H>>2));pass(blur,C);
+   comp.uniforms.t.value=main.texture;comp.uniforms.b1.value=A.texture;comp.uniforms.b2.value=C.texture;comp.uniforms.tm.value=performance.now()%1000;pass(comp,null)}}})();window.__PP=PP;resize();
 const MOON=new T.Vector3(-.55,.36,.75).normalize();
 const sky=new T.Group();scene.add(sky);
 {const m=new T.Mesh(new T.SphereGeometry(1600,32,16),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,uniforms:{md:{value:MOON}},
@@ -258,7 +298,7 @@ snowTex.wrapS=snowTex.wrapT=T.RepeatWrapping;
 const fadeTex=canvasTex(4,64,(g,w,h)=>{const r=g.createLinearGradient(0,0,0,h);r.addColorStop(0,'#000');r.addColorStop(1,'#fff');g.fillStyle=r;g.fillRect(0,0,w,h)});
 const faceTex=canvasTex(128,128,g=>{g.fillStyle='#111';g.beginPath();g.ellipse(44,50,9,13,0,0,6.3);g.ellipse(84,50,9,13,0,0,6.3);g.fill();g.lineWidth=7;g.lineCap='round';g.strokeStyle='#111';g.beginPath();g.arc(64,66,26,.35,Math.PI-.35);g.stroke()});
 const mats={};const mat=(c,o)=>{const k=c+'|'+JSON.stringify(o||{});return mats[k]||(mats[k]=new T.MeshStandardMaterial(Object.assign({color:c,roughness:.78,metalness:0},o)))};
-const glowM=(c,o)=>new T.MeshBasicMaterial(Object.assign({color:c},o));
+const GLOWS=[];const glowM=(c,o)=>{const m=new T.MeshBasicMaterial(Object.assign({color:c},o));m.userData.base=m.color.clone();m.color.multiplyScalar(window.GLOWK||1);GLOWS.push(m);return m};
 const SNOWM=new T.MeshStandardMaterial({color:0xffffff,roughness:.92,map:snowTex,emissive:0x050a1a});
 // Полупрозрачная сетка 10×10 м (20 стадов) поверх снега и площадок
 const GU={uSq:{value:new T.Vector2(1e5,1e5)}};
@@ -465,16 +505,37 @@ const inZone=(x,z,m)=>CFG.zones.some(q=>x>q.x0-m&&x<q.x0+q.nx*20+m&&z>q.z0-m&&z<
  // Шале
  const C=new T.Group();C.position.set(0,.2,-18);R0.add(C);const wood=0x8a5a38,Wd=34,Dd=22,Hd=12;
  box(C,0x9a6a45,0,.5,0,Wd,1,Dd);box(C,wood,0,Hd/2+1,-Dd/2,Wd,Hd,1);box(C,wood,-Wd/2,Hd/2+1,0,1,Hd,Dd);box(C,wood,Wd/2,Hd/2+1,0,1,Hd,Dd);
- const side=(Wd-8)/2;box(C,wood,-(4+side/2),Hd/2+1,Dd/2,side,Hd,1);box(C,wood,4+side/2,Hd/2+1,Dd/2,side,Hd,1);box(C,wood,0,1+8+(Hd-8)/2,Dd/2,8,Hd-8,1);box(C,0x3a2416,0,4.5,Dd/2-.2,8,8,.3);
+ const side=(Wd-8)/2;box(C,wood,-(4+side/2),Hd/2+1,Dd/2,side,Hd,1);box(C,wood,4+side/2,Hd/2+1,Dd/2,side,Hd,1);box(C,wood,0,1+8+(Hd-8)/2,Dd/2,8,Hd-8,1);{const dg=new T.Group();dg.position.set(-4,1,Dd/2);dg.rotation.y=1.75;C.add(dg);box(dg,0x5a3418,3.9,4,0,7.8,8,.35);mesh(SPH,mat(0xd8b040,{metalness:.8,roughness:.3}),dg,6.8,4,.3,.3,.3,.3)}
  for(let y=2;y<Hd;y+=1.6)for(const s of[-1,1])box(C,0x734a2c,s*(Wd/2+.05),y+1,0,.15,.25,Dd);
- for(const x of[-11,11]){box(C,0x5a3a22,x,7,Dd/2+.4,6,5,.4);mesh(BOX,glowM(0xffc878),C,x,7,Dd/2+.62,5,4,.1,false);W.spots.push({p:V3(x,7.2,-18+Dd/2+3),c:0xffb060,i:2.2,d:32});W.warm.push(V3(x,7.2,-18+Dd/2+1))}
+ for(const x of[-11,11]){box(C,0x5a3a22,x,7,Dd/2+.4,6,5,.4);mesh(BOX,glowM(0xffc878),C,x,7,Dd/2+.62,5,4,.1,false);W.spots.push({p:V3(x,7.2,-18+Dd/2+3),c:0xffb060,i:.9,d:20});W.warm.push(V3(x,7.2,-18+Dd/2+1))}
  const ang=.49,half=Dd/2+2,slab=half/Math.cos(ang),rise=Math.tan(ang)*half,top=Hd+1;
  for(const s of[1,-1]){const rf=box(C,0xa5282d,0,top+rise/2,s*half/2,Wd+4,1,slab,{roughness:.6});rf.rotation.x=s*ang;const sn=mesh(BOX,SNOWM,C,0,0,0,Wd+4.2,.7,slab*.92);sn.position.copy(rf.position);sn.rotation.copy(rf.rotation);sn.translateY(.8);
   addBulbs(W,garland(V3(-Wd/2-1,.2+top-.7,-18+s*(half-.4)),V3(Wd/2+1,.2+top-.7,-18+s*(half-.4)),26,.8))}
  const tri=new T.Shape();tri.moveTo(-Wd/2,0);tri.lineTo(Wd/2,0);tri.lineTo(0,rise);tri.lineTo(-Wd/2,0);const tg=new T.ExtrudeGeometry(tri,{depth:1,bevelEnabled:false});
  for(const z of[-Dd/2-.5,Dd/2-.5]){const m=new T.Mesh(tg,mat(wood));m.position.set(0,top,z);m.castShadow=true;C.add(m)}
  box(C,0x7a4234,9,top+rise,-3,3,8,3);W.chimney=V3(9,.2+top+rise+4.2,-21);
- W.boxes.push({x0:-Wd/2-.5,x1:Wd/2+.5,z0:-18-Dd/2-.5,z1:-18+Dd/2+.5,top:99});
+ {const z0=-18-Dd/2,z1=-18+Dd/2,x0=-Wd/2,x1=Wd/2;
+  W.boxes.push({x0:x0-.5,x1:x1+.5,z0:z0-.5,z1:z0+.5,top:99},{x0:x0-.5,x1:x0+.5,z0,z1,top:99},{x0:x1-.5,x1:x1+.5,z0,z1,top:99},{x0:x0-.5,x1:-4,z0:z1-.5,z1:z1+.5,top:99},{x0:4,x1:x1+.5,z0:z1-.5,z1:z1+.5,top:99});
+  W.boxes.push({x0:x0+.5,x1:x1-.5,z0:z0+.5,z1:z1+.5,top:1.2},{x0:-5,x1:5,z0:z1+.5,z1:z1+1.6,top:1.2},{x0:-5,x1:5,z0:z1+1.6,z1:z1+3,top:.95},{x0:-5,x1:5,z0:z1+3,z1:z1+4.4,top:.7},{x0:-5,x1:5,z0:z1+4.4,z1:z1+5.8,top:.45});
+  [[1.6,.95],[3,.7],[4.4,.45]].forEach(([dz,t])=>box(R0,0x8a5a38,0,(t+.2)/2,z1+dz-.7+.7,10,t-.2+.01,1.4));box(R0,0x8a5a38,0,.7,z1+1.05,10,1,1.1);
+  // ---- Интерьер шале: компьютер улучшений ----
+  const IN=new T.Group();IN.position.set(0,1.2,-18);R0.add(IN);const bz=-Dd/2;
+  box(IN,new T.MeshStandardMaterial({map:repT(plankTex,3,2),roughness:.6}),0,.01,0,Wd-1,.02,Dd-1,false);
+  mesh(CYL,new T.MeshStandardMaterial({map:rugTex,roughness:1}),IN,0,.04,1,6,.06,6,false);
+  box(IN,0x6a4026,0,3,bz+2.6,10,.5,3.6);for(const x of[-4.5,4.5])box(IN,0x4a2c18,x,1.4,bz+2.6,.5,2.8,3.2);
+  box(IN,0x15161c,0,6.2,bz+1.6,6.4,3.8,.4);const scr=new T.Mesh(new T.PlaneGeometry(5.9,3.3),new T.MeshBasicMaterial({map:canvasTex(256,144,(g,w,h)=>{const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#1c2f6e');gr.addColorStop(1,'#0c1430');g.fillStyle=gr;g.fillRect(0,0,w,h);
+   g.strokeStyle='#5ad2ff';g.lineWidth=3;for(let i=0;i<5;i++){const a=Math.PI*(.95-i*.22);g.beginPath();g.moveTo(128,120);g.lineTo(128+Math.cos(a)*90,120-Math.sin(a)*90);g.stroke();g.fillStyle=['#4ac8f0','#5ad24a','#9b59f0','#4a8cf0','#5a78f0'][i];g.beginPath();g.arc(128+Math.cos(a)*90,120-Math.sin(a)*90,9,0,7);g.fill()}
+   g.fillStyle='#ffd84a';g.font='bold 22px system-ui';g.textAlign='center';g.fillText('УЛУЧШЕНИЯ',128,26);g.beginPath();g.arc(128,120,16,0,7);g.fill()})}));scr.position.set(0,6.2,bz+1.82);IN.add(scr);
+  box(IN,0x15161c,0,4,bz+1.7,.6,1.6,.4);box(IN,0x2a2a33,0,3.3,bz+3.2,3.2,.15,1);box(IN,0x2a2a33,2.4,3.3,bz+3.2,.6,.15,.8);
+  W.spots.push({p:V3(0,8,-18+bz+5),c:0x6ad8ff,i:.9,d:18});W.warm.push(V3(0,7.4,-18+bz+2.5));
+  const ch=new T.Group();ch.position.set(0,0,bz+6);IN.add(ch);box(ch,0xb01e28,0,2,0,3,.5,3);box(ch,0xb01e28,0,3.8,1.3,3,3.6,.4);mesh(CYL,mat(0x222222),ch,0,1,0,.2,2,.2);
+  W.boxes.push({x0:-5,x1:5,z0:-18+bz,z1:-18+bz+4.4,top:99});
+  bigTree(W,-12.5,-18+bz+3,10,1.2);{const sp=W.spots.pop();sp.i=.7;sp.d=16;W.spots.push(sp)}for(let i=0;i<5;i++)present(W,-12.5+Math.cos(i*1.3)*3,-18+bz+3+Math.sin(i*1.3)*3,.9+(i%2)*.4,LIGHTS[i]);
+  box(IN,0x4a2c18,Wd/2-1.5,5,-2,2,10,9);for(let r=0;r<3;r++){box(IN,0x7a4a28,Wd/2-1.6,1.5+r*3.2,-2,2.2,.3,9);for(let b=0;b<7;b++)box(IN,LIGHTS[(b+r)%5],Wd/2-1.7,2.5+r*3.2,-5.5+b*1.1,1.4,1.6+((b+r)%3)*.3,.8)}
+  W.boxes.push({x0:Wd/2-3,x1:Wd/2,z0:-18-6.5,z1:-18+2.5,top:99});
+  for(const[a,b]of[[V3(-Wd/2+1,11.2,-18+bz+.8),V3(Wd/2-1,11.2,-18+bz+.8)],[V3(-Wd/2+.8,11.2,-18+bz+1),V3(-Wd/2+.8,11.2,-18-bz-1)],[V3(Wd/2-.8,11.2,-18+bz+1),V3(Wd/2-.8,11.2,-18-bz-1)]])addBulbs(W,garland(a,b,24,1.2));
+  const IL=new T.PointLight(0xffd6a0,.6,40,1.5);IL.position.set(0,10,-18);R0.add(IL);
+  sign(R0,0,10.4,-18+Dd/2+.75,8,1.6,'🖥 УЛУЧШЕНИЯ',0x1e3c78,0);}
  box(R0,0xc83c3c,0,.25,10,8,.5,8);
  // Продажа
  mesh(CYL,mat(0x1e3c6e,{roughness:.3,metalness:.3}),R0,SELL.x,.3,SELL.z,6.3,.3,6.3,false);W.sellP=portal(W,SELL.x,SELL.z,6.6,0x46b4ff);
@@ -560,23 +621,23 @@ function vmUpdate(){const tier=me.equipped?me.shovel:0;if(tier===vmTier)return;v
 
 // ================= Состояние игры =================
 let world=LOBBY,scene_='lobby',speedMul=1,victory=null,startTime=0,now=0,firstPerson=true,yaw=Math.PI,pitch=-.08,bus=null,vicTimer=0;
-const mk=(name,col,bot)=>({name,col,bot,x:0,y:0,z:0,vy:0,face:Math.PI,coins:0,snow:0,shovel:1,bag:1,cleared:0,equipped:false,plowP:0,plowing:false,goal:'dig',t:null,av:null,spd:0,gainAcc:0,fxT:0,sndT:0,txtT:0});
+const mk=(name,col,bot)=>({name,col,bot,x:0,y:0,z:0,vy:0,face:Math.PI,coins:0,snow:0,shovel:1,bag:1,cleared:0,up:{w:0,bag:0,spd:0,pay:0,sq:0},equipped:false,plowP:0,plowing:false,goal:'dig',t:null,av:null,spd:0,gainAcc:0,fxT:0,sndT:0,txtT:0});
 const me=mk('Ты',0x2f6fd6,false);me.av=avatar(me.col,'Ты');scene.add(me.av);
 const life={wins:0,snow:0};let actors=[me];
-function groundAt(x,z){if(world===GAME){const c=cellAt(x,z);if(c)return CFG.FLOOR+c[0].d[c[1]]*CFG.VIS;if(Math.abs(x)<35&&Math.abs(z)<33)return .2;
-  for(const b of world.boxes)if(b.top<20&&x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1)return b.top;return 0}
- for(const p of PADS)if(Math.hypot(x-p.x,z-p.z)<CFG.PAD_R+.4)return .45;return 0}
+function boxTop(x,z){let t=-1;for(const b of world.boxes)if(b.top<20&&x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1&&b.top>t)t=b.top;return t}
+function groundAt(x,z){if(world===GAME){const c=cellAt(x,z);if(c)return CFG.FLOOR+c[0].d[c[1]]*CFG.VIS;const t=boxTop(x,z);if(t>=0)return t;if(Math.abs(x)<35&&Math.abs(z)<33)return .2;return 0}
+ for(const p of PADS)if(Math.hypot(x-p.x,z-p.z)<CFG.PAD_R+.4)return .45;return Math.max(0,boxTop(x,z))}
 function collide(a){for(const c of world.circles){const dx=a.x-c.x,dz=a.z-c.z,d=Math.hypot(dx,dz),r=c.r+.9;if(d<r&&d>0){a.x=c.x+dx/d*r;a.z=c.z+dz/d*r}}
- for(const b of world.boxes){if(a.y>=b.top-.3)continue;const x0=b.x0-.9,x1=b.x1+.9,z0=b.z0-.9,z1=b.z1+.9;if(a.x>x0&&a.x<x1&&a.z>z0&&a.z<z1){const m=[a.x-x0,x1-a.x,a.z-z0,z1-a.z],i=m.indexOf(Math.min(...m));if(i===0)a.x=x0;else if(i===1)a.x=x1;else if(i===2)a.z=z0;else a.z=z1}}}
-function walk(a,mx,mz,dt){const sp=CFG.WALK*speedMul*dt,nx=a.x+mx*sp,nz=a.z+mz*sp,grounded=a.y-groundAt(a.x,a.z)<.15;
+ for(const b of world.boxes){if(a.y>=b.top-.3||(!a.bot&&b.top<a.y+2.6))continue;const x0=b.x0-.9,x1=b.x1+.9,z0=b.z0-.9,z1=b.z1+.9;if(a.x>x0&&a.x<x1&&a.z>z0&&a.z<z1){const m=[a.x-x0,x1-a.x,a.z-z0,z1-a.z],i=m.indexOf(Math.min(...m));if(i===0)a.x=x0;else if(i===1)a.x=x1;else if(i===2)a.z=z0;else a.z=z1}}}
+function walk(a,mx,mz,dt){const sp=CFG.WALK*speedMul*(a.up?1+.1*a.up.spd:1)*dt,nx=a.x+mx*sp,nz=a.z+mz*sp,grounded=a.y-groundAt(a.x,a.z)<.15;
  const ok=(x,z)=>groundAt(x,z)<=a.y+(grounded?2.6:.6);if(ok(nx,nz)){a.x=nx;a.z=nz}else if(ok(nx,a.z))a.x=nx;else if(ok(a.x,nz))a.z=nz;collide(a)}
 function physics(a,dt){a.vy-=CFG.GRAV*dt;a.y+=a.vy*dt;const g=groundAt(a.x,a.z);if(a.y<=g){a.y=g;a.vy=Math.max(0,a.vy)}}
 
 // ---------- Лопата сама снимает снег полосой своей ширины ----------
-function plow(a,moved){const sh=CFG.shovels[a.shovel-1],hw=sh.w/2,fx=-Math.sin(a.face),fz=-Math.cos(a.face),rx=-fz,rz=fx;
+function plow(a,moved){const sh=CFG.shovels[a.shovel-1],hw=(sh.w+(a.up?a.up.w*.4:0))/2,fx=-Math.sin(a.face),fz=-Math.cos(a.face),rx=-fz,rz=fx;
  const f0=a.bot?.3:PF-PL/2-Math.min(moved,6),f1=PF+PL/2;
  let minx=1e9,maxx=-1e9,minz=1e9,maxz=-1e9;for(const f of[f0,f1])for(const u of[-hw,hw]){const x=a.x+fx*f+rx*u,z=a.z+fz*f+rz*u;minx=Math.min(minx,x);maxx=Math.max(maxx,x);minz=Math.min(minz,z);maxz=Math.max(maxz,z)}
- const bag=CFG.bags[a.bag-1];let budget=(bag.cap-a.snow)/SPC,removed=0,ahead=false;const touched=new Set();
+ const bag=bagOf(a);let budget=(bag.cap-a.snow)/SPC,removed=0,ahead=false;const touched=new Set();
  for(const Zo of Z){const q=Zo.q,i0=Math.max(0,Math.floor((minx-q.x0)*RES)),i1=Math.min(Zo.W-1,Math.floor((maxx-q.x0)*RES)),j0=Math.max(0,Math.floor((minz-q.z0)*RES)),j1=Math.min(Zo.D-1,Math.floor((maxz-q.z0)*RES));if(i0>i1||j0>j1)continue;
   let hit=false,ci0=1e9,ci1=-1,cj0=1e9,cj1=-1;
   for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const k=j*Zo.W+i,dv=Zo.d[k];if(dv<=0)continue;const cx=q.x0+(i+.5)/RES-a.x,cz=q.z0+(j+.5)/RES-a.z,f=cx*fx+cz*fz,u=cx*rx+cz*rz;if(f<f0||f>f1||Math.abs(u)>hw)continue;
@@ -586,8 +647,8 @@ function plow(a,moved){const sh=CFG.shovels[a.shovel-1],hw=sh.w/2,fx=-Math.sin(a
  if(removed>0){const g=removed*SPC;a.snow=Math.min(bag.cap,a.snow+g);a.gainAcc+=g;a.cleared+=removed*CFG.CELL_M2;left-=removed;for(const s of touched)if(!s.done&&s.left<=s.init*(1-CFG.AUTO))autoClear(s,a)}
  return{removed,ahead,fx,fz,rx,rz,hw}}
 function autoClear(sq,a){if(sq.done)return;sq.done=true;sq.melt=true;const rest=Math.max(0,sq.left);left=Math.max(0,left-rest);sq.left=0;
- if(a){const bag=CFG.bags[a.bag-1],gain=Math.min(bag.cap-a.snow,rest*SPC);a.snow+=gain;a.cleared+=rest*CFG.CELL_M2;
-  if(!a.bot){toast(`▦ Квадрат очищен! Остаток снега ушёл в сумку: +${Math.floor(gain)} ❄`,'#1e6e3c');chime(true)}}
+ if(a){const bag=bagOf(a),gain=Math.min(bag.cap-a.snow,rest*SPC);a.snow+=gain;a.cleared+=rest*CFG.CELL_M2;
+  if(!a.bot){const bn=SQB[me.up.sq];a.coins+=bn;toast(`▦ Квадрат очищен! +${Math.floor(gain)} ❄`+(bn?` и бонус +${bn} 💰`:''),'#1e6e3c');chime(true)}}
  const f=flashes[flashK++%flashes.length];f.position.set(sq.x0+10,.6,sq.z0+10);f.material.opacity=.7;f.visible=true;f.userData.t=1;
  fire.emit(sq.x0+10,1.5,sq.z0+10,50,14,0xbfe6ff,7,.5);
  if(ALLSQ.every(s=>s.done)){left=0;win()}}
@@ -597,14 +658,45 @@ function plowFx(a,r,dt){if(r.removed>0){a.fxT-=dt;if(a.fxT<=0){a.fxT=.05;const b
 
 // ================= HUD =================
 let curSq=null;
-function hud(){if(scene_!=='game')return;const bag=CFG.bags[me.bag-1],sh=CFG.shovels[me.shovel-1],full=me.snow>=bag.cap-.01;
+function hud(){if(scene_!=='game')return;const bag=bagOf(me),sh=CFG.shovels[me.shovel-1],full=me.snow>=bag.cap-.01;
  $('coins').textContent=`💰 ${fmt(me.coins)} монет`;setBar($('bagBar'),me.snow/bag.cap,`❄ Снежки: ${fmt(me.snow)} / ${fmt(bag.cap)}`);$('bagBar').classList.toggle('full',full);
  $('sqT').textContent=curSq?(curSq.done?'▦ Квадрат очищен ✔':`▦ Квадрат: ${Math.floor((1-curSq.left/curSq.init)*100)}% (сам уберётся при ${CFG.AUTO*100}%)`):'▦ Подойди к снегу — лопата сама начнёт чистить';
- $('shovelT').textContent=`🧹 ${sh.n} (ширина ${(sh.w/2).toFixed(1)} м)`;$('bagT').textContent='🎒 '+bag.n;
+ $('shovelT').textContent=`🧹 ${sh.n} (ширина ${(sh.w/2+me.up.w*.2).toFixed(1)} м)`;$('bagT').textContent='🎒 '+bag.n;
  $('slotName').textContent=me.equipped?'Убрать':'Взять';$('bladeIco').setAttribute('fill','#'+sh.c.toString(16).padStart(6,'0'));$('slot1').classList.toggle('on',me.equipped);
  show('full',full&&!victory);const done=1-left/total,cnt=ALLSQ.filter(s=>s.done).length;setBar($('prog').querySelector('.bar'),done,`Снег убран: ${Math.floor(done*100)}%  •  квадратов ${cnt} / ${ALLSQ.length}`)}
 function board(){const rows=scene_==='game'?[['Игрок','Монеты','Снег (м³)'],...actors.map(a=>[a.name,fmt(a.coins),a.cleared.toFixed(1)])]:[['Игрок','Победы','Снег (м³)'],[me.name,life.wins,life.snow.toFixed(1)]];
  $('lb').innerHTML='';rows.forEach((r,i)=>{const d=document.createElement('div');if(!i)d.className='hd';else if(r[0]===me.name)d.className='me';r.forEach(c=>{const sp=document.createElement('span');sp.textContent=c;d.append(sp)});$('lb').append(d)})}
+// ---------- Улучшения (компьютер в шале) ----------
+const PAYM=[1,1.25,1.5,2],SQB=[0,15,40],UPGP={x:0,z:-26.5};
+const bagOf=a=>{const b=CFG.bags[a.bag-1];return a.up&&a.up.bag?{...b,cap:Math.round(b.cap*(1+.25*a.up.bag))}:b};
+const UPS=[{k:'sq',n:'Бонус за квадрат',ic:'▦',col:'#4ac8f0',a:172,p:[250,800],v:l=>`+${SQB[l]} 💰`,d:'Монеты за каждый очищенный квадрат 10×10 м.'},
+ {k:'pay',n:'Выплата',ic:'💵',col:'#5ad24a',a:138,p:[300,1000,3000],v:l=>'×'+PAYM[l],d:'Больше монет за каждый проданный снежок.'},
+ {k:'bag',n:'Сумка',ic:'🎒',col:'#a066f0',a:100,p:[100,250,500,1000,2000,4000],v:l=>`+${l*25}%`,d:'Больше снежков помещается в сумку.'},
+ {k:'w',n:'Ширина лопаты',ic:'🧹',col:'#4a8cf0',a:62,p:[150,400,900],v:l=>`${(CFG.shovels[me.shovel-1].w/2+l*.2).toFixed(1)} м`,d:'Лопата чистит более широкую полосу.'},
+ {k:'spd',n:'Скорость ходьбы',ic:'👟',col:'#5a78f0',a:12,p:[200,600,1500],v:l=>`+${l*10}%`,d:'Ты быстрее бегаешь по базе.'}];
+let upSel=UPS[3];const SVGNS='http://www.w3.org/2000/svg';
+function sv(tag,at,par){const e=document.createElementNS(SVGNS,tag);for(const k in at)e.setAttribute(k,at[k]);if(par)par.append(e);return e}
+function upgUI(){const svg=$('upgSvg');svg.innerHTML='';$('upgCoins').textContent='💰 '+fmt(me.coins);const cx=430,cy=362;let got=0,all=0;
+ UPS.forEach(u=>{const L=me.up[u.k],n=u.p.length,a=u.a*Math.PI/180,dx=Math.cos(a),dy=-Math.sin(a);got+=L;all+=n;const g=sv('g',{class:'nd'},svg);g.onclick=()=>{upSel=u;upgUI()};
+  const r0=66,st=n>4?36:50,pts=[...Array(n)].map((_,i)=>[cx+dx*(r0+22+i*st),cy+dy*(r0+22+i*st)]);
+  sv('line',{x1:cx+dx*r0,y1:cy+dy*r0,x2:pts[n-1][0],y2:pts[n-1][1],stroke:u.col,'stroke-width':7,'stroke-opacity':.35,'stroke-linecap':'round'},g);
+  if(L)sv('line',{x1:cx+dx*r0,y1:cy+dy*r0,x2:pts[L-1][0],y2:pts[L-1][1],stroke:u.col,'stroke-width':7,'stroke-linecap':'round'},g);
+  pts.forEach(([x,y],i)=>{const own=i<L,nx=i===L;if(nx&&u===upSel)sv('circle',{cx:x,cy:y,r:23,fill:'none',stroke:'#ffd84a','stroke-width':4},g);
+   sv('circle',{cx:x,cy:y,r:18,fill:own?u.col:nx?'#2a3360':'#1a1f3a',stroke:own?'#fff':u.col,'stroke-width':own?2.5:2,'stroke-opacity':own?.9:.6},g);
+   const t=sv('text',{x,y:y+6,'text-anchor':'middle','font-size':17,'font-weight':800,fill:own?'#fff':'#8d97c0'},g);t.textContent=i+1});
+  const[lx,ly]=pts[n-1],tx=lx+dx*58,ty=ly+dy*44-6;const ic=sv('text',{x:tx,y:ty-22,'text-anchor':'middle','font-size':24},g);ic.textContent=u.ic;
+  const nm=sv('text',{x:tx,y:ty+2,'text-anchor':'middle','font-size':16,fill:u===upSel?'#ffd84a':'#fff','font-weight':600},g);nm.textContent=u.n;
+  if(L>=n){sv('rect',{x:tx-38,y:ty+8,width:76,height:18,rx:5,fill:'#f0b020'},g);const m=sv('text',{x:tx,y:ty+22,'text-anchor':'middle','font-size':12,'font-weight':800,fill:'#3a2400'},g);m.textContent='МАКСИМУМ'}
+  else{const pr=sv('text',{x:tx,y:ty+24,'text-anchor':'middle','font-size':16,'font-weight':800,fill:me.coins>=u.p[L]?'#6ee05a':'#e07070'},g);pr.textContent='💰 '+fmt(u.p[L])}});
+ sv('circle',{cx,cy,r:62,fill:'#141a33',stroke:'#f0b020','stroke-width':4},svg);const t1=sv('text',{x:cx,y:cy-12,'text-anchor':'middle','font-size':26},svg);t1.textContent='🖥️';
+ const t2=sv('text',{x:cx,y:cy+20,'text-anchor':'middle','font-size':26,'font-weight':800,fill:'#fff'},svg);t2.textContent=`${got}/${all}`;const t3=sv('text',{x:cx,y:cy+38,'text-anchor':'middle','font-size':12,fill:'#aab4d6'},svg);t3.textContent='приобретено';
+ const u=upSel,L=me.up[u.k],n=u.p.length,mx=L>=n;$('udIc').textContent=u.ic;$('udN').textContent=u.n;$('udL').textContent=`Уровень ${L} из ${n}`;$('udD').textContent=u.d;
+ $('udV').innerHTML='';const b1=document.createElement('span');b1.textContent=u.v(L);$('udV').append(b1);if(!mx){const i=document.createElement('i');i.textContent='  ▶  '+u.v(L+1);$('udV').append(i)}
+ $('udP').textContent=mx?'МАКСИМУМ':'💰 '+fmt(u.p[L]);$('udBuy').disabled=mx||me.coins<u.p[L];$('udBuy').textContent=mx?'ГОТОВО':'КУПИТЬ';$('udR').textContent=mx?'':`Останется ${fmt(me.coins-u.p[L])}`}
+$('udBuy').onclick=()=>{const u=upSel,L=me.up[u.k];if(L>=u.p.length||me.coins<u.p[L])return;me.coins-=u.p[L];me.up[u.k]++;chime(true);toast(`⬆ ${u.n}: уровень ${me.up[u.k]}`,'#1e3c78');upgUI();hud()};
+const nearUpg=()=>scene_==='game'&&Math.hypot(me.x-UPGP.x,me.z-UPGP.z)<7;
+function openUpg(){if(!nearUpg())return;upgUI();show('upg',true);if(document.pointerLockElement)document.exitPointerLock()}
+function closeUpg(){show('upg',false);lock()}$('upgX').onclick=closeUpg;
 function shopUI(){$('shopCoins').textContent='💰 '+fmt(me.coins);
  const fill=(el,list,key,desc)=>{el.innerHTML='';list.forEach(it=>{const c=document.createElement('div');c.className='card';const b=document.createElement('b');b.textContent=it.n;const sp=document.createElement('span');sp.textContent=desc(it);
   const bt=document.createElement('button'),own=me[key];if(own===it.id){bt.textContent='В руках ✔';bt.style.background='#3c7850'}else if(own>it.id){bt.textContent='Хуже';bt.style.background='#46464f'}
@@ -615,7 +707,7 @@ function buy(a,key,id){const it=(key==='shovel'?CFG.shovels:CFG.bags)[id-1];if(a
 const nearShop=()=>scene_==='game'&&Math.hypot(me.x-SHOP.x,me.z-SHOP.z)<14;
 function openShop(){if(!nearShop())return;shopUI();show('shop',true);if(document.pointerLockElement)document.exitPointerLock()}
 function closeShop(){show('shop',false);lock()}
-$('shopX').onclick=closeShop;$('prompt').onclick=openShop;
+$('shopX').onclick=closeShop;$('prompt').onclick=()=>nearUpg()?openUpg():openShop();
 const toggleTool=()=>{if(scene_==='game'){me.equipped=!me.equipped;toast(me.equipped?'🧹 Лопата в руках — иди на снег':'Лопата убрана');hud()}};$('slot1').onclick=toggleTool;
 const toggleCam=()=>{firstPerson=!firstPerson;toast(firstPerson?'Камера: от первого лица':'Камера: от третьего лица')};$('camBtn').onclick=toggleCam;
 
@@ -639,9 +731,9 @@ function leavePad(push){const p=myPad;if(!p)return;joinTimers.forEach(clearTimeo
 function setWorld(w){ROOM.value.set(...(w===LOBBY?[-61,-63,61,67]:[1e5,1e5,1e5,1e5]));LOBBY.root.visible=w===LOBBY;GAME.root.visible=w===GAME;world=w}
 function clearBots(){actors.forEach(a=>{if(a.bot&&a.av)scene.remove(a.av)});actors=[me]}
 function toLobby(){scene_='lobby';setWorld(LOBBY);victory=null;clearBots();Object.assign(me,{x:0,y:.5,z:-48,vy:0,equipped:false,plowP:0});yaw=Math.PI;pitch=-.08;leavePad(false);GU.uSq.value.set(1e5,1e5);
- if(bus){GAME.root.remove(bus);bus=null}['prog','stats','hotbar','full','vic','shop','prompt'].forEach(i=>show(i,false));$('progT').textContent='🎄 Готовим курорт к Новому году';board()}
+ if(bus){GAME.root.remove(bus);bus=null}['prog','stats','hotbar','full','vic','shop','upg','prompt'].forEach(i=>show(i,false));$('progT').textContent='🎄 Готовим курорт к Новому году';board()}
 function startGame(n){scene_='game';setWorld(GAME);victory=null;resetSnow();startTime=now;PADS.forEach(p=>{p.members=[];p.size=0;p.cd=0;padAvatars(p)});myPad=null;padPanel();
- Object.assign(me,{x:0,y:.5,z:10,vy:0,coins:0,snow:0,shovel:1,bag:1,cleared:0,equipped:true,plowP:0,gainAcc:0});yaw=Math.PI;pitch=-.18;clearBots();
+ Object.assign(me,{x:0,y:.5,z:10,vy:0,coins:0,snow:0,shovel:1,bag:1,cleared:0,equipped:true,plowP:0,gainAcc:0,up:{w:0,bag:0,spd:0,pay:0,sq:0}});yaw=Math.PI;pitch=-.18;clearBots();
  for(let i=1;i<n;i++){const b=mk('Друг '+i,botCols[i-1],true);b.x=-6+i*4;b.z=8;b.y=.2;b.equipped=true;b.av=avatar(b.col,b.name);scene.add(b.av);actors.push(b)}
  ['prog','stats','hotbar'].forEach(i=>show(i,true));hud();board();setTimeout(()=>toast('Иди к снегу с лопатой — она сама будет чистить полосой ❄'),600)}
 function transition(fn,txt){const f=$('fade');f.textContent=txt;f.style.opacity=1;setTimeout(()=>{fn();f.style.opacity=0},650)}
@@ -661,10 +753,10 @@ const clock=t=>{t=Math.max(0,t);return String(t/60|0).padStart(2,'0')+':'+String
 // ================= Ввод =================
 const keys={};let drag=false,stickV={x:0,y:0},lookId=null,lookLast=null;
 function lock(){if(stage.classList.contains('touch')||isOpen('shop')||isOpen('vic'))return;try{const p=cv.requestPointerLock();if(p&&p.catch)p.catch(()=>{})}catch(e){}}
-const updHint=()=>show('hint',!document.pointerLockElement&&!stage.classList.contains('touch')&&!isOpen('shop')&&!isOpen('vic')&&!isOpen('pad'));
+const updHint=()=>show('hint',!document.pointerLockElement&&!stage.classList.contains('touch')&&!isOpen('shop')&&!isOpen('upg')&&!isOpen('vic')&&!isOpen('pad'));
 document.addEventListener('pointerlockchange',updHint);
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)&&e.target===document.body)e.preventDefault();keys[k]=true;
- if(k==='1')toggleTool();if(k==='e'||k==='у')openShop();if(k===' ')jump();if(k==='v'||k==='м')toggleCam();if(k==='escape'&&isOpen('shop'))closeShop()});
+ if(k==='1')toggleTool();if(k==='e'||k==='у'){if(nearUpg())openUpg();else openShop()}if(k===' ')jump();if(k==='v'||k==='м')toggleCam();if(k==='escape'&&isOpen('shop'))closeShop();if(k==='escape'&&isOpen('upg'))closeUpg()});
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;drag=false});
 cv.addEventListener('contextmenu',e=>e.preventDefault());
@@ -687,7 +779,7 @@ $('dReset').onclick=()=>transition(toLobby,'Лобби');
 function moveTo(a,x,z,r,dt){const dx=x-a.x,dz=z-a.z,d=Math.hypot(dx,dz);if(d>.01)a.face=Math.atan2(-dx,-dz);if(d<=r){a.spd=0;return true}const st=Math.min(d-r,CFG.WALK*speedMul*dt);a.x+=dx/d*st;a.z+=dz/d*st;a.spd=CFG.WALK*speedMul;return false}
 function botTarget(b){let best=null,bd=1e9;for(const s of ALLSQ){if(s.done)continue;const d=Math.hypot(s.x0+10-b.x,s.z0+10-b.z)+rnd()*30;if(d<bd){bd=d;best=s}}if(!best)return null;
  const Zo=Z[best.zi];let bc=null,bdd=1e9;for(let j=best.sj*SQC;j<best.sj*SQC+SQC;j+=2)for(let i=best.si*SQC;i<best.si*SQC+SQC;i+=2){const k=j*Zo.W+i;if(Zo.d[k]<=0)continue;const x=Zo.q.x0+(i+.5)/RES,z=Zo.q.z0+(j+.5)/RES,d=Math.hypot(x-b.x,z-b.z);if(d<bdd){bdd=d;bc={Zo,k,x,z,sq:best}}}return bc}
-function bot(b,dt){const bag=CFG.bags[b.bag-1];if(b.snow>=bag.cap-.01)b.goal='sell';const px=b.x,pz=b.z;let r=null;
+function bot(b,dt){const bag=bagOf(b);if(b.snow>=bag.cap-.01)b.goal='sell';const px=b.x,pz=b.z;let r=null;
  if(b.goal==='sell'){if(moveTo(b,SELL.x,SELL.z,4,dt)&&b.snow<1){const nx=CFG.shovels[b.shovel],nb=CFG.bags[b.bag];b.goal=(nx&&b.coins>=nx.p)||(nb&&b.coins>=nb.p)?'shop':'dig'}}
  else if(b.goal==='shop'){if(moveTo(b,SHOP.x,SHOP.z+5,3,dt)){for(;;){const nx=CFG.shovels[b.shovel],nb=CFG.bags[b.bag];const o=[nx&&b.coins>=nx.p&&['shovel',nx],nb&&b.coins>=nb.p&&['bag',nb]].filter(Boolean).sort((p,q)=>p[1].p-q[1].p);if(!o.length)break;buy(b,o[0][0],o[0][1].id)}b.goal='dig'}}
  else{if(!b.t||b.t.Zo.d[b.t.k]<=0||b.t.sq.done)b.t=botTarget(b);if(b.t){moveTo(b,b.t.x,b.t.z,2.2,dt);collide(b);r=plow(b,Math.hypot(b.x-px,b.z-pz))}else b.spd=0}
@@ -696,7 +788,7 @@ function bot(b,dt){const bag=CFG.bags[b.bag-1];if(b.snow>=bag.cap-.01)b.goal='se
 // ================= Главный цикл =================
 const tmp=new T.Vector3();let lbT=0,litT=0,blT=0,smT=0,bob=0;
 function update(dt){
- const shopOpen=isOpen('shop');let mx=(keys.d||keys['в']||keys.arrowright?1:0)-(keys.a||keys['ф']||keys.arrowleft?1:0)+stickV.x,mz=(keys.w||keys['ц']||keys.arrowup?1:0)-(keys.s||keys['ы']||keys.arrowdown?1:0)-stickV.y;
+ const shopOpen=isOpen('shop')||isOpen('upg');let mx=(keys.d||keys['в']||keys.arrowright?1:0)-(keys.a||keys['ф']||keys.arrowleft?1:0)+stickV.x,mz=(keys.w||keys['ц']||keys.arrowup?1:0)-(keys.s||keys['ы']||keys.arrowdown?1:0)-stickV.y;
  const m=Math.hypot(mx,mz),px=me.x,pz=me.z;me.spd=0;if(m>.05&&!shopOpen){const k=Math.min(1,m)/m,fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);
   walk(me,(fx*mz+rx*mx)*k,(fz*mz+rz*mx)*k,dt);me.spd=CFG.WALK*speedMul*Math.min(1,m);bob+=dt*me.spd*.5}
  if(world===LOBBY){me.x=clamp(me.x,HX0+1.5,HX1-1.5);me.z=clamp(me.z,HZ0+1.5,HZ1-1.5)}else{const d=Math.hypot(me.x,me.z-100);if(d>320){me.x*=320/d;me.z=100+(me.z-100)*320/d}}
@@ -706,18 +798,18 @@ function update(dt){
   if(myPad&&myPad.cd>0){const before=Math.ceil(myPad.cd);myPad.cd-=dt;if(myPad.cd<=0){const n=myPad.members.length;myPad.cd=0;transition(()=>startGame(n),'Летим в горы! ✈')}else if(Math.ceil(myPad.cd)!==before)padPanel()}
  }else{
   curSq=sqAt(me.x,me.z);if(curSq&&!curSq.done)GU.uSq.value.set(curSq.x0,curSq.z0);else GU.uSq.value.set(1e5,1e5);
-  const bag=CFG.bags[me.bag-1];let r=null;
+  const bag=bagOf(me);let r=null;
   if(me.equipped&&!victory&&!shopOpen){r=plow(me,Math.hypot(me.x-px,me.z-pz));plowFx(me,r,dt)}widthLine(r,me.snow>=bag.cap-.01);
   me.plowing=!!(r&&r.removed>0);me.plowP=lerp(me.plowP,r&&r.ahead&&me.snow<bag.cap-.01?1:0,Math.min(1,dt*10));
   if(me.gainAcc>=1){me.txtT-=dt;if(me.txtT<=0){me.txtT=.6;const n=Math.floor(me.gainAcc);me.gainAcc-=n;const fx=-Math.sin(yaw),fz=-Math.cos(yaw);floatText(me.x+fx*4,groundAt(me.x+fx*4,me.z+fz*4)+3,me.z+fz*4,`+${n} ❄`)}}
   for(const a of actors){if(a.bot){if(!victory)bot(a,dt);else a.spd=0;const g=groundAt(a.x,a.z);a.y+=(g-a.y)*Math.min(1,dt*10)}
-   if(a.snow>=1&&Math.hypot(a.x-SELL.x,a.z-SELL.z)<7){const s=Math.floor(a.snow);a.coins+=s;a.snow=0;a.gainAcc=0;fire.emit(SELL.x,1,SELL.z,30,8,0x78c8ff,6,.4);if(!a.bot){chime(false);toast(`Продано ${fmt(s)} снежков → +${fmt(s)} 💰`,'#1e5a3c')}}}
+   if(a.snow>=1&&Math.hypot(a.x-SELL.x,a.z-SELL.z)<7){const s=Math.floor(a.snow),c=Math.floor(s*(a.up?PAYM[a.up.pay]:1));a.coins+=c;a.snow=0;a.gainAcc=0;fire.emit(SELL.x,1,SELL.z,30,8,0x78c8ff,6,.4);if(!a.bot){chime(false);toast(`Продано ${fmt(s)} снежков → +${fmt(c)} 💰`,'#1e5a3c')}}}
   for(const s of ALLSQ)if(s.melt){const Zo=Z[s.zi];let mx2=0;const k0=Math.max(0,1-dt*4);for(let j=s.sj*SQC;j<s.sj*SQC+SQC;j++)for(let i=s.si*SQC;i<s.si*SQC+SQC;i++){const k=j*Zo.W+i;let v=Zo.d[k]*k0;if(v<.01)v=0;Zo.d[k]=v;if(v>mx2)mx2=v}
    markDirty(Zo,s.si*SQC,s.si*SQC+SQC-1,s.sj*SQC,s.sj*SQC+SQC-1);if(!mx2)s.melt=false}
   if(victory){victory.t+=dt;if(bus)bus.position.z=Math.max(236,bus.position.z-dt*Math.max(4,(bus.position.z-236)*.35));
    if(Math.random()<dt*3){const x=me.x+(Math.random()-.5)*160,z=me.z+40+Math.random()*120;fire.emit(x,60+Math.random()*50,z,90,32,LIGHTS[Math.random()*5|0],0,1)}
    vicTimer-=dt;$('vicCd').textContent=`Возвращение в лобби через ${Math.max(0,Math.ceil(vicTimer))} с`;if(vicTimer<=0&&victory.t<1e6){victory.t=1e7;show('vic',false);transition(toLobby,'Летим в лобби…')}}
-  if(nearShop()&&!shopOpen){tmp.set(SHOP.x,8,SHOP.z).project(cam);if(tmp.z<1){show('prompt',true);$('prompt').style.left=(tmp.x+1)/2*1280+'px';$('prompt').style.top=(1-tmp.y)/2*720+'px'}else show('prompt',false)}else show('prompt',false);
+  const nu=nearUpg();if((nearShop()||nu)&&!shopOpen){if(nu)tmp.set(UPGP.x,8,UPGP.z);else tmp.set(SHOP.x,8,SHOP.z);tmp.project(cam);$('pT').textContent=nu?'Открыть улучшения':'Открыть магазин';$('pS').textContent=nu?'Компьютер улучшений':'Лопаты и сумки';if(tmp.z<1){show('prompt',true);$('prompt').style.left=(tmp.x+1)/2*1280+'px';$('prompt').style.top=(1-tmp.y)/2*720+'px'}else show('prompt',false)}else show('prompt',false);
   if(shopOpen&&!nearShop())closeShop();$('timer').textContent='⏱ '+clock(victory?victory.el:now-startTime);hud()}
  for(const Zo of Z)if(Zo.dirty)updateVerts(Zo);
  puffs.update(dt,22,1.5);fire.update(dt,9,1.1);smoke.update(dt,-2.5,.6);
@@ -741,7 +833,8 @@ function render(dt){
  const p=me.plowP,moving=me.spd>0?1:0,jit=me.plowing?Math.sin(now*38)*.025:0;
  if(vmShovel){vmShovel.position.set(lerp(.75,.3,p),lerp(-.95,-.42,p)+jit,lerp(-.9,-.45,p));vmShovel.rotation.set(lerp(-.12,-.5,p),lerp(.08,.2,p),0)}
  vmArm.position.set(Math.sin(bob)*.05*moving*(1-p)-p*.25,Math.abs(Math.cos(bob))*.05*moving+jit*.6,0);vmArm.rotation.set(-p*.15,p*.12,0);
- R.autoClear=true;R.render(scene,cam);if(vm.visible){R.autoClear=false;R.clearDepth();R.render(vmScene,cam)}}
+ if(PP.on)PP.begin();else R.setRenderTarget(null);R.autoClear=true;R.render(scene,cam);if(vm.visible){R.autoClear=false;R.clearDepth();R.render(vmScene,cam)}R.autoClear=true;if(PP.on)PP.end()}
+$('gfxBtn').onclick=()=>{PP.on=!PP.on;$('gfxBtn').style.opacity=PP.on?1:.5;toast(PP.on?'✨ Графика: шейдеры включены (свечение, цвет)':'Графика: обычная (быстрее)')};
 toLobby();updHint();setTimeout(()=>toast('Встань в ячейку, чтобы начать игру ❄'),400);
 let last=performance.now();
 function frame(t){let dt=Math.min(.25,(t-last)/1000);last=t;now+=dt;const full=dt;while(dt>0){const st=Math.min(dt,.033);update(st);dt-=st}render(full);requestAnimationFrame(frame)}
