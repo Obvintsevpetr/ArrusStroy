@@ -54,7 +54,14 @@ local function setPass(player: Player, key: string)
 	end
 end
 
+local function isOwner(player: Player): boolean
+	return game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId
+end
+
 local function checkPasses(player: Player)
+	if isOwner(player) and not Config.OWNER_GETS_PASSES then
+		return -- владельцу Roblox отдаёт пропуска даром — не засчитываем, чтобы видеть игру как игрок
+	end
 	for _, p in ipairs(Config.Passes) do
 		if p.Id ~= 0 then
 			local ok, owns = pcall(function()

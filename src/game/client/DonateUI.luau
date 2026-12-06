@@ -5,6 +5,7 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local SoundService = game:GetService("SoundService")
+local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
@@ -15,6 +16,7 @@ local player = Players.LocalPlayer
 local DonateUI = {}
 
 local FEATURED = "PassBag"
+local JELLY = Enum.Font.LuckiestGuy -- пухлый «желейный» мультяшный шрифт
 local TILE_W, TILE_H, GAP = 150, 176, 14
 local COLORS = {
 	PassX2 = { Color3.fromRGB(255, 196, 60), Color3.fromRGB(200, 110, 20) },
@@ -77,17 +79,17 @@ function DonateUI.build(parentGui: ScreenGui): Frame
 
 	-- шапка
 	UIKit.label({
-		Size = UDim2.new(0, 400, 0, 44),
-		Position = UDim2.fromOffset(24, 14),
-		Text = "🛒 Магазин",
+		Size = UDim2.new(0, 400, 0, 34),
+		Position = UDim2.fromOffset(24, 18),
+		Text = "🏪 Магазин",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextColor3 = UIKit.GOLD,
 		ZIndex = 22,
 		Parent = window,
 	})
 	local coins = UIKit.label({
-		Size = UDim2.new(0, 220, 0, 30),
-		Position = UDim2.new(1, -300, 0, 22),
+		Size = UDim2.new(0, 220, 0, 23),
+		Position = UDim2.new(1, -300, 0, 26),
 		Text = "",
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextColor3 = UIKit.GOLD,
@@ -157,15 +159,15 @@ function DonateUI.build(parentGui: ScreenGui): Frame
 			UIKit.corner(badge, 16)
 		end
 		UIKit.label({
-			Size = big and UDim2.fromOffset(150, 150) or UDim2.fromOffset(70, 70),
-			Position = UDim2.new(0.5, 0, 0, big and 40 or 10),
+			Size = big and UDim2.fromOffset(120, 120) or UDim2.fromOffset(56, 56),
+			Position = UDim2.new(0.5, 0, 0, big and 50 or 16),
 			AnchorPoint = Vector2.new(0.5, 0),
 			Text = item.Icon,
 			ZIndex = 24,
 			Parent = card,
 		})
 		local name = UIKit.label({
-			Size = UDim2.new(1, -16, 0, big and 40 or 26),
+			Size = UDim2.new(1, -16, 0, big and 31 or 20),
 			Position = UDim2.new(0, 8, 0, big and 196 or 82),
 			Text = item.Name,
 			ZIndex = 24,
@@ -173,8 +175,8 @@ function DonateUI.build(parentGui: ScreenGui): Frame
 		})
 		name.TextStrokeTransparency = 0.5
 		local desc = UIKit.label({
-			Size = UDim2.new(1, -20, 0, big and 52 or 30),
-			Position = UDim2.new(0, 10, 0, big and 240 or 108),
+			Size = UDim2.new(1, -20, 0, big and 40 or 24),
+			Position = UDim2.new(0, 10, 0, big and 236 or 106),
 			Text = item.Desc,
 			TextWrapped = true,
 			Font = Enum.Font.GothamMedium,
@@ -184,7 +186,7 @@ function DonateUI.build(parentGui: ScreenGui): Frame
 		})
 		desc.TextTransparency = 0.1
 		local priceBtn = Util.new("TextLabel", {
-			Size = UDim2.new(1, -24, 0, big and 46 or 30),
+			Size = UDim2.new(1, -24, 0, big and 38 or 26),
 			Position = UDim2.new(0.5, 0, 1, big and -16 or -10),
 			AnchorPoint = Vector2.new(0.5, 1),
 			BackgroundColor3 = Color3.fromRGB(30, 200, 110),
@@ -196,7 +198,7 @@ function DonateUI.build(parentGui: ScreenGui): Frame
 			Parent = card,
 		})
 		UIKit.corner(priceBtn, big and 23 or 15)
-		Util.new("UIPadding", { PaddingTop = UDim.new(0.16, 0), PaddingBottom = UDim.new(0.16, 0), Parent = priceBtn })
+		Util.new("UIPadding", { PaddingTop = UDim.new(0.2, 0), PaddingBottom = UDim.new(0.2, 0), Parent = priceBtn })
 
 		local function owned(): boolean
 			return isPass and player:GetAttribute(item.Key) == true
@@ -326,7 +328,7 @@ function DonateUI.build(parentGui: ScreenGui): Frame
 	-- кнопка «МАГАЗИН» справа по центру экрана
 	local shopBtn = Util.new("TextButton", {
 		Name = "DonateShopButton",
-		Size = UDim2.fromOffset(112, 112),
+		Size = UDim2.fromOffset(86, 86),
 		Position = UDim2.new(1, -16, 0.5, 0),
 		AnchorPoint = Vector2.new(1, 0.5),
 		BackgroundColor3 = Color3.new(1, 1, 1),
@@ -334,11 +336,22 @@ function DonateUI.build(parentGui: ScreenGui): Frame
 		Text = "",
 		Parent = parentGui,
 	})
-	UIKit.corner(shopBtn, 26)
+	UIKit.corner(shopBtn, 20)
 	Util.new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 90, 170), Color3.fromRGB(140, 70, 255)), Rotation = 45, Parent = shopBtn })
 	Util.new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 3, Transparency = 0.2, Parent = shopBtn })
-	UIKit.label({ Size = UDim2.new(1, 0, 0, 56), Position = UDim2.fromOffset(0, 10), Text = "🛒", Parent = shopBtn })
-	local shopText = UIKit.label({ Size = UDim2.new(1, -12, 0, 28), Position = UDim2.new(0, 6, 1, -38), Text = "МАГАЗИН", Parent = shopBtn })
+	UIKit.label({ Size = UDim2.new(1, 0, 0, 42), Position = UDim2.fromOffset(0, 7), Text = "🏪", Parent = shopBtn })
+	local shopText = UIKit.label({ Size = UDim2.new(1, -10, 0, 18), Position = UDim2.new(0, 5, 1, -27), Text = "МАГАЗИН", Parent = shopBtn })
+	-- подсказка клавиши на компьютере
+	local keyHint = UIKit.label({
+		Size = UDim2.fromOffset(26, 26),
+		Position = UDim2.new(0, -8, 0, -8),
+		BackgroundTransparency = 0,
+		BackgroundColor3 = Color3.fromRGB(20, 25, 50),
+		Text = "B",
+		Visible = UserInputService.KeyboardEnabled,
+		Parent = shopBtn,
+	})
+	UIKit.corner(keyHint, 8)
 	shopText.TextStrokeTransparency = 0.4
 	local btnScale = Util.new("UIScale", { Parent = shopBtn })
 	shopBtn.MouseEnter:Connect(function()
@@ -354,6 +367,18 @@ function DonateUI.build(parentGui: ScreenGui): Frame
 			open()
 		end
 	end)
+	-- на компьютере магазин открывается клавишей B
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if processed or input.KeyCode ~= Enum.KeyCode.B then
+			return
+		end
+		if opened then
+			close()
+		else
+			open()
+		end
+	end)
+
 	-- лёгкое «дыхание» кнопки, чтобы её замечали
 	task.spawn(function()
 		while shopBtn.Parent do
@@ -365,6 +390,15 @@ function DonateUI.build(parentGui: ScreenGui): Frame
 			task.wait(0.9)
 		end
 	end)
+
+	-- «желейный» шрифт для всего магазина (описания остаются простым шрифтом для читаемости)
+	for _, root in ipairs({ window, shopBtn }) do
+		for _, d in ipairs(root:GetDescendants()) do
+			if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Font ~= Enum.Font.GothamMedium then
+				d.Font = JELLY
+			end
+		end
+	end
 
 	-- таймер авто-продажи
 	local timer = UIKit.label({
