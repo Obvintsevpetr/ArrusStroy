@@ -509,7 +509,7 @@ function LobbyMap.build(): { PadInfo }
 		for _, b in ipairs(Builder.garland(padModel, center + Vector3.new(-Config.PAD_RADIUS - 1, 10, -0.6), center + Vector3.new(Config.PAD_RADIUS + 1, 10, -0.6), 10, 1.2)) do
 			table.insert(allBulbs, b)
 		end
-		local label = Builder.billboard(topBar, "Свободно", UDim2.fromOffset(260, 60), Vector3.new(0, 4, 0), Color3.fromRGB(180, 255, 200))
+		local label = Builder.billboard(topBar, "Свободно", UDim2.fromScale(12, 2.6), Vector3.new(0, 3.2, 0), Color3.fromRGB(180, 255, 200))
 		table.insert(pads, { index = i, center = center, ring = ring, label = label })
 	end
 

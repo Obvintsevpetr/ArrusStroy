@@ -2,8 +2,8 @@
 local Config = {}
 
 -- ID мест (заполним после публикации). 0 = тест в Studio.
-Config.LOBBY_PLACE_ID = 0
-Config.GAME_PLACE_ID = 0
+Config.LOBBY_PLACE_ID = 104361509008795
+Config.GAME_PLACE_ID = 79074819792668
 
 -- Музыка: rbxassetid музыки из Creator Store ("" = встроенная мелодия).
 Config.MUSIC_ID = "rbxassetid://1839945406"
