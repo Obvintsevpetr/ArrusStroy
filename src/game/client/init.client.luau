@@ -9,7 +9,7 @@ local Remotes = require(Shared.Remotes)
 
 local Hud = require(script.Hud)
 local ShopUI = require(script.ShopUI)
-local Digging = require(script.Digging)
+local Plow = require(script.Plow)
 local Effects = require(script.Effects)
 
 Music.start()
@@ -17,15 +17,24 @@ Snowfall.start(320)
 
 local gui = Hud.build()
 ShopUI.build(gui)
-Digging.start()
+Plow.start()
 Effects.startGuideBeam()
 
 Remotes.event("Notify").OnClientEvent:Connect(function(text)
 	UIKit.toast(text)
 end)
 
-Remotes.event("DigFx").OnClientEvent:Connect(function(pos, radius)
-	Effects.puff(pos, radius or 0)
+Remotes.event("PlowFx").OnClientEvent:Connect(function(pos, hw, big)
+	Effects.puff(pos, big and 2.5 or math.clamp((hw or 1) / 4, 0.2, 1.2))
+end)
+
+Remotes.event("SquareCleared").OnClientEvent:Connect(function(gain, bonus, zoneName)
+	Music.chime(true)
+	local text = ("▦ Квадрат очищен! +%s ❄"):format(Util.format(gain))
+	if bonus and bonus > 0 then
+		text ..= (" и бонус +%s 💰"):format(Util.format(bonus))
+	end
+	UIKit.toast(text .. "  •  " .. zoneName, Color3.fromRGB(30, 110, 60))
 end)
 
 Remotes.event("Gain").OnClientEvent:Connect(function(amount, pos)

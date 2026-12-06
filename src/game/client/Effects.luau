@@ -93,8 +93,7 @@ function Effects.startGuideBeam()
 	beam.Attachment1 = target
 
 	local function update()
-		local bag = Config.Bags[player:GetAttribute("Bag") or 1]
-		local full = (player:GetAttribute("Snowballs") or 0) >= bag.Capacity
+		local full = (player:GetAttribute("Snowballs") or 0) >= Config.bagCapacity(player) - 0.01
 		local root = Util.getRoot(player)
 		local map = workspace:FindFirstChild("Map")
 		local sellPad = map and map:FindFirstChild("SellPad") :: BasePart?
@@ -116,6 +115,7 @@ function Effects.startGuideBeam()
 	end
 	player:GetAttributeChangedSignal("Snowballs"):Connect(update)
 	player:GetAttributeChangedSignal("Bag"):Connect(update)
+	player:GetAttributeChangedSignal("UpBag"):Connect(update)
 	player.CharacterAdded:Connect(function()
 		task.wait(0.5)
 		update()

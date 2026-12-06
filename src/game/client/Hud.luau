@@ -70,8 +70,13 @@ function Hud.build(): ScreenGui
 		local left = workspace:GetAttribute("SnowLeft") or total
 		local done = math.clamp(1 - left / math.max(total, 0.001), 0, 1)
 		TweenService:Create(progressFill, TweenInfo.new(0.2), { Size = UDim2.fromScale(done, 1) }):Play()
-		progressText.Text = ("Снег убран: %d%%  •  осталось %s м"):format(math.floor(done * 100), Util.format(left))
+		progressText.Text = ("Снег убран: %d%%  •  квадратов %d / %d"):format(
+			math.floor(done * 100),
+			workspace:GetAttribute("SquaresDone") or 0,
+			workspace:GetAttribute("SquaresTotal") or 0
+		)
 	end
+	workspace:GetAttributeChangedSignal("SquaresDone"):Connect(updateProgress)
 	workspace:GetAttributeChangedSignal("SnowLeft"):Connect(updateProgress)
 	workspace:GetAttributeChangedSignal("SnowTotal"):Connect(updateProgress)
 	updateProgress()
@@ -133,21 +138,21 @@ function Hud.build(): ScreenGui
 
 	local function updatePlayer()
 		local coins = player:GetAttribute("Coins") or 0
-		local snowballs = player:GetAttribute("Snowballs") or 0
+		local snowballs = math.floor(player:GetAttribute("Snowballs") or 0)
 		local bag = Config.Bags[player:GetAttribute("Bag") or 1]
+		local cap = Config.bagCapacity(player)
 		local shovel = Config.Shovels[player:GetAttribute("Shovel") or 1]
 		coinsLabel.Text = "💰 " .. Util.format(coins) .. " монет"
-		local ratio = math.clamp(snowballs / bag.Capacity, 0, 1)
+		local ratio = math.clamp(snowballs / cap, 0, 1)
 		TweenService:Create(bagFill, TweenInfo.new(0.15), { Size = UDim2.fromScale(ratio, 1) }):Play()
 		bagFill.BackgroundColor3 = ratio >= 1 and UIKit.ACCENT or UIKit.ICE
-		bagText.Text = ("❄ Снежки: %s / %s"):format(Util.format(snowballs), Util.format(bag.Capacity))
-		local area = shovel.Radius > 0 and (" • " .. (shovel.Radius * 2 + 1) .. "×" .. (shovel.Radius * 2 + 1)) or ""
-		shovelLabel.Text = ("🧹 %s (%.1f м%s)"):format(shovel.Name, shovel.Depth, area)
+		bagText.Text = ("❄ Снежки: %s / %s"):format(Util.format(snowballs), Util.format(cap))
+		shovelLabel.Text = ("🧹 %s • ширина %.1f м"):format(shovel.Name, Config.plowWidth(player) / 2)
 		bagLabel.Text = "🎒 " .. bag.Name
 		fullHint.Visible = ratio >= 1 and not workspace:GetAttribute("Victory")
 		bagBack.BackgroundColor3 = ratio >= 1 and Color3.fromRGB(60, 10, 15) or Color3.fromRGB(10, 15, 30)
 	end
-	for _, attr in ipairs({ "Coins", "Snowballs", "Bag", "Shovel" }) do
+	for _, attr in ipairs({ "Coins", "Snowballs", "Bag", "Shovel", "UpBag", "UpW" }) do
 		player:GetAttributeChangedSignal(attr):Connect(updatePlayer)
 	end
 	updatePlayer()

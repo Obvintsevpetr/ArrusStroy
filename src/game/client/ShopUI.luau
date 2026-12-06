@@ -100,8 +100,7 @@ function ShopUI.build(parentGui: ScreenGui)
 			})
 			local desc
 			if kind == "shovel" then
-				local area = item.Radius > 0 and ("  •  площадь " .. (item.Radius * 2 + 1) .. "×" .. (item.Radius * 2 + 1)) or "  •  1 клетка"
-				desc = ("Снимает %.1f м%s"):format(item.Depth, area)
+				desc = ("Ширина очистки %.1f м — за один проход"):format(item.Width / 2)
 			else
 				desc = ("Вмещает %s снежков"):format(Util.format(item.Capacity))
 			end

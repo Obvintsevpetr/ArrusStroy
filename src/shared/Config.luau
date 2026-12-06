@@ -1,54 +1,46 @@
--- ============================================================
---  ВСЕ НАСТРОЙКИ ИГРЫ — В ЭТОМ ФАЙЛЕ.
---  Меняешь числа здесь — меняется баланс во всей игре.
--- ============================================================
+-- Все настройки игры в одном месте. Значения совпадают с 3D-превью.
 local Config = {}
 
--- ID мест. Заполни после публикации (см. README.md, шаг 5).
+-- ID мест (заполним после публикации). 0 = тест в Studio.
 Config.LOBBY_PLACE_ID = 0
 Config.GAME_PLACE_ID = 0
 
--- Музыка. Вставь ID новогоднего трека из Creator Store,
--- например "rbxassetid://1234567890".
--- Если оставить пусто (или трек не загрузится) — играет встроенная
--- мелодия «Jingle Bells» на колокольчиках.
+-- Музыка: rbxassetid музыки из Creator Store ("" = встроенная мелодия).
 Config.MUSIC_ID = ""
 Config.MUSIC_VOLUME = 0.5
 
--- ---------------- Лобби ----------------
-Config.PAD_COUNT = 4 -- сколько ячеек в лобби
-Config.MAX_PARTY = 4 -- максимум игроков в одной приватной игре
-Config.PAD_RADIUS = 6.5 -- радиус ячейки (в стадах)
-Config.COUNTDOWN_FULL = 5 -- отсчёт, когда ячейка заполнилась
+-- Лобби
+Config.PAD_COUNT = 4
+Config.MAX_PARTY = 4
+Config.PAD_RADIUS = 6.5
+Config.COUNTDOWN_FULL = 5
 
 -- ---------------- Снег ----------------
-Config.STUDS_PER_METER = 2 -- 1 игровой метр снега = 2 стада высоты
-Config.TILE = 4 -- размер одной клетки снега (стады)
-Config.SNOWBALLS_PER_METER = 10 -- за каждый метр убранного снега +10 снежков
-Config.COINS_PER_SNOWBALL = 1 -- цена одного снежка при продаже
-Config.DIG_COOLDOWN = 0.3 -- секунд между взмахами лопатой
-Config.DIG_RANGE = 24 -- как далеко можно копать (стады)
-Config.RETURN_TO_LOBBY_AFTER = 40 -- через сколько секунд после победы вернуть в лобби
+Config.STUDS_PER_METER = 2
+Config.RES = 2 -- клеток снега на 1 стад (клетка 0.5×0.5 стада = 0.25×0.25 м)
+Config.CELL_M2 = 0.0625 -- площадь клетки в м²
+Config.SNOWBALLS_PER_M3 = 10 -- снежков за 1 м³ снега
+Config.SPC = Config.SNOWBALLS_PER_M3 * Config.CELL_M2 -- снежков за 1 м глубины одной клетки
+Config.VIS = 1.4 -- во сколько стадов рисуется 1 м глубины (тонкий снег)
+Config.FLOOR = 0.2 -- верх покрытия под снегом
+Config.SQ = 20 -- сторона квадрата в стадах (10×10 м)
+Config.AUTO = 0.9 -- убрал 90% квадрата — остаток тает сам
+Config.PLOW_FORWARD = 7 -- центр рамки перед игроком (стады)
+Config.PLOW_LENGTH = 1.6 -- длина рамки (стады)
+Config.WALK = 16
+Config.RETURN_TO_LOBBY_AFTER = 40
+Config.COINS_PER_SNOWBALL = 1
 
--- ---------------- Лопаты ----------------
--- Depth  — сколько метров снега снимает за один взмах
--- Radius — 0 = одна клетка, 1 = квадрат 3x3, 2 = квадрат 5x5
+-- Лопата очищает полосу своей ширины (в стадах; в метрах — вдвое меньше).
 Config.Shovels = {
-	{ Id = 1, Name = "Деревянная лопата", Depth = 0.3, Radius = 0, Price = 0,
-		Color = Color3.fromRGB(160, 110, 65), Material = Enum.Material.Wood },
-	{ Id = 2, Name = "Стальная лопата", Depth = 0.5, Radius = 0, Price = 100,
-		Color = Color3.fromRGB(170, 175, 185), Material = Enum.Material.Metal },
-	{ Id = 3, Name = "Широкая лопата", Depth = 0.5, Radius = 1, Price = 400,
-		Color = Color3.fromRGB(70, 130, 220), Material = Enum.Material.SmoothPlastic },
-	{ Id = 4, Name = "Ручной снегоуборщик", Depth = 0.8, Radius = 1, Price = 1200,
-		Color = Color3.fromRGB(230, 90, 40), Material = Enum.Material.Metal },
-	{ Id = 5, Name = "Снегомёт", Depth = 1.2, Radius = 2, Price = 3000,
-		Color = Color3.fromRGB(40, 200, 120), Material = Enum.Material.Metal },
-	{ Id = 6, Name = "Лопата Деда Мороза", Depth = 2.0, Radius = 2, Price = 7000,
-		Color = Color3.fromRGB(255, 200, 60), Material = Enum.Material.Neon },
+	{ Id = 1, Name = "Деревянная лопата", Width = 2.4, Price = 0, Color = Color3.fromRGB(160, 110, 65), Material = Enum.Material.Wood },
+	{ Id = 2, Name = "Стальная лопата", Width = 3.4, Price = 100, Color = Color3.fromRGB(170, 176, 185), Material = Enum.Material.Metal },
+	{ Id = 3, Name = "Широкая лопата", Width = 4.4, Price = 400, Color = Color3.fromRGB(70, 130, 220), Material = Enum.Material.SmoothPlastic },
+	{ Id = 4, Name = "Ручной снегоуборщик", Width = 5.6, Price = 1200, Color = Color3.fromRGB(230, 90, 40), Material = Enum.Material.SmoothPlastic },
+	{ Id = 5, Name = "Снегомёт", Width = 7, Price = 3000, Color = Color3.fromRGB(40, 200, 120), Material = Enum.Material.SmoothPlastic },
+	{ Id = 6, Name = "Лопата Деда Мороза", Width = 8.8, Price = 7000, Color = Color3.fromRGB(255, 200, 60), Material = Enum.Material.Neon },
 }
 
--- ---------------- Сумки ----------------
 Config.Bags = {
 	{ Id = 1, Name = "Холщовая сумка", Capacity = 50, Price = 0 },
 	{ Id = 2, Name = "Рюкзак", Capacity = 120, Price = 75 },
@@ -58,20 +50,45 @@ Config.Bags = {
 	{ Id = 6, Name = "Мешок Деда Мороза", Capacity = 4000, Price = 6000 },
 }
 
--- ---------------- Зоны со снегом ----------------
--- Center — центр зоны, Tiles — {клеток по X, клеток по Z}, Depth — средняя глубина (м)
--- Hole — радиус круга без снега в центре (там стоит большая ёлка)
-Config.Zones = {
-	{ Name = "Двор шале", Center = Vector3.new(0, 0, 62), Tiles = { 16, 10 }, Depth = 0.9,
-		Floor = Enum.Material.Cobblestone, FloorColor = Color3.fromRGB(125, 115, 110) },
-	{ Name = "Дорога для гостей", Center = Vector3.new(0, 0, 144), Tiles = { 10, 20 }, Depth = 1.4,
-		Floor = Enum.Material.Asphalt, FloorColor = Color3.fromRGB(70, 70, 78) },
-	{ Name = "Площадь с ёлкой", Center = Vector3.new(-104, 0, 62), Tiles = { 18, 18 }, Depth = 1.8,
-		Floor = Enum.Material.Pavement, FloorColor = Color3.fromRGB(150, 135, 120), Hole = 11 },
-	{ Name = "Каток", Center = Vector3.new(104, 0, 62), Tiles = { 16, 16 }, Depth = 2.2,
-		Floor = Enum.Material.Ice, FloorColor = Color3.fromRGB(170, 215, 245) },
-	{ Name = "Парковка для автобуса", Center = Vector3.new(0, 0, 232), Tiles = { 20, 12 }, Depth = 2.6,
-		Floor = Enum.Material.Asphalt, FloorColor = Color3.fromRGB(60, 60, 68) },
+-- Улучшения в шале (атрибуты игрока UpW, UpBag, UpSpd, UpPay, UpSq).
+Config.PAY_MULT = { 1, 1.25, 1.5, 2 } -- по уровню UpPay (0..3)
+Config.SQUARE_BONUS = { 0, 15, 40 } -- по уровню UpSq (0..2)
+Config.Upgrades = {
+	{ Key = "UpSq", Name = "Бонус за квадрат", Icon = "▦", Angle = 172, Color = Color3.fromRGB(74, 200, 240), Prices = { 250, 800 }, Desc = "Монеты за каждый очищенный квадрат 10×10 м." },
+	{ Key = "UpPay", Name = "Выплата", Icon = "💵", Angle = 138, Color = Color3.fromRGB(90, 210, 74), Prices = { 300, 1000, 3000 }, Desc = "Больше монет за каждый проданный снежок." },
+	{ Key = "UpBag", Name = "Сумка", Icon = "🎒", Angle = 100, Color = Color3.fromRGB(240, 170, 60), Prices = { 100, 250, 500, 1000, 2000, 4000 }, Desc = "+25% вместимости любой сумки за уровень." },
+	{ Key = "UpW", Name = "Ширина лопаты", Icon = "↔", Angle = 62, Color = Color3.fromRGB(34, 230, 255), Prices = { 150, 400, 900 }, Desc = "+0.2 м к ширине очистки за уровень." },
+	{ Key = "UpSpd", Name = "Скорость ходьбы", Icon = "👟", Angle = 12, Color = Color3.fromRGB(230, 90, 200), Prices = { 200, 600, 1500 }, Desc = "+10% к скорости ходьбы за уровень." },
 }
+
+-- Зоны: левый-ближний угол (X0, Z0), число квадратов NX × NZ, глубина снега в метрах.
+Config.Zones = {
+	{ Name = "Двор шале", Sign = Vector3.new(0, 0, 36), X0 = -40, Z0 = 40, NX = 4, NZ = 2, Depth = 0.15, Floor = Enum.Material.Pavement, FloorColor = Color3.fromRGB(109, 100, 96) },
+	{ Name = "Дорога для гостей", Sign = Vector3.new(-27, 0, 120), SignYaw = -math.pi / 2, X0 = -20, Z0 = 80, NX = 2, NZ = 4, Depth = 0.2, Floor = Enum.Material.Asphalt, FloorColor = Color3.fromRGB(58, 58, 68) },
+	{ Name = "Площадь с ёлкой", Sign = Vector3.new(-100, 0, 15), X0 = -140, Z0 = 20, NX = 4, NZ = 4, Depth = 0.25, Floor = Enum.Material.Cobblestone, FloorColor = Color3.fromRGB(126, 112, 100), Hole = 11 },
+	{ Name = "Каток", Sign = Vector3.new(100, 0, 15), X0 = 60, Z0 = 20, NX = 4, NZ = 4, Depth = 0.3, Floor = Enum.Material.Ice, FloorColor = Color3.fromRGB(140, 196, 236) },
+	{ Name = "Парковка для автобуса", Sign = Vector3.new(-47, 0, 190), SignYaw = -math.pi / 2, X0 = -40, Z0 = 160, NX = 4, NZ = 3, Depth = 0.35, Floor = Enum.Material.Asphalt, FloorColor = Color3.fromRGB(52, 52, 62) },
+}
+
+-- ---------------- Формулы (общие для сервера и клиента) ----------------
+local function attr(p: Instance, name: string, default: number): number
+	local v = p:GetAttribute(name)
+	return typeof(v) == "number" and v or default
+end
+
+-- Ширина полосы очистки в стадах.
+function Config.plowWidth(player: Instance): number
+	local sh = Config.Shovels[attr(player, "Shovel", 1)] or Config.Shovels[1]
+	return sh.Width + attr(player, "UpW", 0) * 0.4
+end
+
+function Config.bagCapacity(player: Instance): number
+	local bag = Config.Bags[attr(player, "Bag", 1)] or Config.Bags[1]
+	return math.floor(bag.Capacity * (1 + 0.25 * attr(player, "UpBag", 0)) + 0.5)
+end
+
+function Config.walkSpeed(player: Instance): number
+	return Config.WALK * (1 + 0.1 * attr(player, "UpSpd", 0))
+end
 
 return Config

@@ -12,12 +12,12 @@ local SWING = CFrame.new(0, 0, -1.3) * CFrame.Angles(math.rad(-75), 0, 0)
 local function makeTool(tier): Tool
 	local tool = Instance.new("Tool")
 	tool.Name = tier.Name
-	tool.ToolTip = ("Снимает %.1f м снега%s"):format(tier.Depth, tier.Radius > 0 and (", площадь " .. (tier.Radius * 2 + 1) .. "×" .. (tier.Radius * 2 + 1)) or "")
+	tool.ToolTip = ("Чистит полосу %.1f м"):format(tier.Width / 2)
 	tool.CanBeDropped = false
 	tool.Grip = GRIP
 	tool:SetAttribute("Shovel", tier.Id)
 
-	local scale = 1 + tier.Radius * 0.35
+	local scale = math.min(tier.Width, 6.6) / 2.4
 	local handle = Util.part({
 		Name = "Handle",
 		Anchored = false,
@@ -34,7 +34,7 @@ local function makeTool(tier): Tool
 		Anchored = false,
 		CanCollide = false,
 		Massless = true,
-		Size = Vector3.new(1.6 * scale, 0.15, 1.5 * scale),
+		Size = Vector3.new(1.6 * scale, 0.15, 1.5 + scale * 0.2),
 		Color = tier.Color,
 		Material = tier.Material,
 	})
@@ -42,7 +42,7 @@ local function makeTool(tier): Tool
 	local weld = Instance.new("Weld")
 	weld.Part0 = handle
 	weld.Part1 = blade
-	weld.C0 = CFrame.new(0, -0.1, 2.1 + 0.75 * scale) * CFrame.Angles(math.rad(-15), 0, 0)
+	weld.C0 = CFrame.new(0, -0.1, 2.1 + 0.75 + scale * 0.1) * CFrame.Angles(math.rad(-15), 0, 0)
 	weld.Parent = handle
 
 	if tier.Id >= 5 then
@@ -53,7 +53,7 @@ local function makeTool(tier): Tool
 	return tool
 end
 
-function Shovels.give(player: Player)
+function Shovels.give(player: Player, equip: boolean?)
 	local tier = Config.Shovels[player:GetAttribute("Shovel") or 1]
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	local character = player.Character
@@ -77,7 +77,7 @@ function Shovels.give(player: Player)
 
 	local tool = makeTool(tier)
 	tool.Parent = backpack
-	if wasEquipped and character then
+	if (wasEquipped or equip) and character then
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		if humanoid then
 			humanoid:EquipTool(tool)

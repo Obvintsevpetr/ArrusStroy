@@ -135,11 +135,16 @@ local function buildChalet(parent: Instance, center: Vector3, bulbs: { BasePart 
 	return m
 end
 
+local function zoneCenter(zone): Vector3
+	return Vector3.new(zone.X0 + zone.NX * Config.SQ / 2, 0, zone.Z0 + zone.NZ * Config.SQ / 2)
+end
+
 local function insideAnyZone(pos: Vector3, margin: number): boolean
 	for _, zone in ipairs(Config.Zones) do
-		local hx = zone.Tiles[1] * Config.TILE / 2 + margin
-		local hz = zone.Tiles[2] * Config.TILE / 2 + margin
-		if math.abs(pos.X - zone.Center.X) < hx and math.abs(pos.Z - zone.Center.Z) < hz then
+		local hx = zone.NX * Config.SQ / 2 + margin
+		local hz = zone.NZ * Config.SQ / 2 + margin
+		local c = zoneCenter(zone)
+		if math.abs(pos.X - c.X) < hx and math.abs(pos.Z - c.Z) < hz then
 			return true
 		end
 	end
@@ -236,8 +241,7 @@ function GameMap.build(): MapInfo
 
 	-- Таблички зон
 	for i, zone in ipairs(Config.Zones) do
-		local nearZ = zone.Center.Z - zone.Tiles[2] * Config.TILE / 2 - 3
-		local pos = Vector3.new(zone.Center.X, 0, nearZ)
+		local pos = zone.Sign
 		Util.part({
 			Name = "SignPost",
 			Size = Vector3.new(0.6, 7, 0.6),
@@ -247,9 +251,9 @@ function GameMap.build(): MapInfo
 		})
 		Builder.sign(
 			folder,
-			CFrame.new(pos + Vector3.new(0, 7.5, 0)),
+			CFrame.new(pos + Vector3.new(0, 7.5, 0)) * CFrame.Angles(0, zone.SignYaw or 0, 0),
 			Vector2.new(16, 3.2),
-			("%d. %s (~%.1f м)"):format(i, zone.Name, zone.Depth),
+			("%d. %s • %d квадратов"):format(i, zone.Name, zone.NX * zone.NZ),
 			nil,
 			Color3.fromRGB(30, 80, 60)
 		)
@@ -258,8 +262,8 @@ function GameMap.build(): MapInfo
 	-- Большая ёлка в центре площади (зона с Hole)
 	for _, zone in ipairs(Config.Zones) do
 		if zone.Hole then
-			Builder.disc(folder, zone.Center, zone.Hole * 2, 1, 0.6, Color3.fromRGB(120, 60, 50), Enum.Material.Brick)
-			local _, treeBulbs = Builder.pine(folder, zone.Center + Vector3.new(0, 0.6, 0), 40, { lights = true, star = true, layers = 5, name = "MainTree" })
+			Builder.disc(folder, zoneCenter(zone), zone.Hole * 2, 1, 0.6, Color3.fromRGB(120, 60, 50), Enum.Material.Brick)
+			local _, treeBulbs = Builder.pine(folder, zoneCenter(zone) + Vector3.new(0, 0.6, 0), 40, { lights = true, star = true, layers = 5, name = "MainTree" })
 			for _, b in ipairs(treeBulbs) do
 				table.insert(bulbs, b)
 			end
