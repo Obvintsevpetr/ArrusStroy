@@ -4,14 +4,25 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "Shared": { "$path": "src/shared" }
+      "Shared": {
+        "$path": "src/shared"
+      }
     },
     "ServerScriptService": {
-      "GameServer": { "$path": "src/game/server" }
+      "GameServer": {
+        "$path": "src/game/server"
+      }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
-        "GameClient": { "$path": "src/game/client" }
+        "GameClient": {
+          "$path": "src/game/client"
+        }
+      }
+    },
+    "ReplicatedFirst": {
+      "Loader": {
+        "$path": "src/first/GameLoader.client.luau"
       }
     }
   }

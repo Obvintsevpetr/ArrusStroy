@@ -9,6 +9,7 @@ local Remotes = require(Shared.Remotes)
 
 local Hud = require(script.Hud)
 local ShopUI = require(script.ShopUI)
+local UpgradeUI = require(script.UpgradeUI)
 local Plow = require(script.Plow)
 local Effects = require(script.Effects)
 
@@ -17,6 +18,7 @@ Snowfall.start(320)
 
 local gui = Hud.build()
 ShopUI.build(gui)
+UpgradeUI.build(gui)
 Plow.start()
 Effects.startGuideBeam()
 
@@ -48,4 +50,10 @@ end)
 
 Remotes.event("Victory").OnClientEvent:Connect(function(elapsed, returnAfter)
 	Effects.victory(elapsed, returnAfter)
+	-- экран, который покажется при возвращении в лобби
+	local LoadingScreen = require(Shared.LoadingScreen)
+	local screen = LoadingScreen.create("🎄 Новогодний дом", "Возвращаемся в лобби", {})
+	pcall(function()
+		game:GetService("TeleportService"):SetTeleportGui(screen.gui)
+	end)
 end)

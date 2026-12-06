@@ -11,6 +11,7 @@ local GameMap = require(script.GameMap)
 local SnowField = require(script.SnowField)
 local Shovels = require(script.Shovels)
 local Victory = require(script.Victory)
+local SaveStore = require(Shared.SaveStore)
 
 local plowFxEvent = Remotes.event("PlowFx")
 local gainEvent = Remotes.event("Gain")
@@ -18,6 +19,7 @@ local soldEvent = Remotes.event("Sold")
 local squareEvent = Remotes.event("SquareCleared")
 local notifyEvent = Remotes.event("Notify")
 local buyFunc = Remotes.func("Buy")
+local upgradeFunc = Remotes.func("Upgrade")
 Remotes.event("Victory")
 
 local map = GameMap.build()
@@ -25,6 +27,7 @@ SnowField.build(map.folder)
 workspace:SetAttribute("StartTime", workspace:GetServerTimeNow())
 
 local UP_KEYS = { "UpW", "UpBag", "UpSpd", "UpPay", "UpSq" }
+local loadSlot: (Player) -> ()
 
 local function notify(player: Player?, text: string)
 	if player then
@@ -57,6 +60,85 @@ local function applySpeed(player: Player)
 	if humanoid then
 		humanoid.WalkSpeed = Config.walkSpeed(player)
 	end
+end
+
+-- ---------------- Сохранения ----------------
+-- Из лобби приходит номер ячейки (TeleportData.slot). Убранные квадраты берём из ячейки хозяина.
+local slotOf: { [Player]: number } = {}
+local joinedAt: { [Player]: number } = {}
+local loaded: { [Player]: { play: number, wins: number }? } = {}
+local squaresApplied = false
+local startedAt = os.clock()
+
+local function teleportData(player: Player): any
+	local ok, data = pcall(function()
+		return player:GetJoinData().TeleportData
+	end)
+	return ok and type(data) == "table" and data or {}
+end
+
+loadSlot = function(player: Player)
+	local data = teleportData(player)
+	local slot = tonumber(data.slot) or 1
+	slot = math.clamp(math.floor(slot), 1, SaveStore.SLOTS)
+	slotOf[player] = slot
+	joinedAt[player] = os.clock()
+	local s = SaveStore.load(player.UserId, slot)
+	if not player.Parent then
+		return
+	end
+	if s then
+		player:SetAttribute("Coins", math.max(0, math.floor(tonumber(s.coins) or 0)))
+		player:SetAttribute("Shovel", math.clamp(tonumber(s.shovel) or 1, 1, #Config.Shovels))
+		player:SetAttribute("Bag", math.clamp(tonumber(s.bag) or 1, 1, #Config.Bags))
+		player:SetAttribute("Cleared", tonumber(s.cleared) or 0)
+		for _, u in ipairs(Config.Upgrades) do
+			local lvl = s.up and tonumber(s.up[u.Key]) or 0
+			player:SetAttribute(u.Key, math.clamp(math.floor(lvl), 0, #u.Prices))
+		end
+		Shovels.give(player, true)
+		applySpeed(player)
+		syncLeaderstats(player)
+		local isOwner = data.owner == nil or data.owner == player.UserId
+		if isOwner and not squaresApplied and os.clock() - startedAt < 120 and type(s.done) == "table" then
+			squaresApplied = true
+			SnowField.markDone(s.done)
+		end
+		notify(player, ("💾 Загружена ячейка %d"):format(slot))
+	else
+		notify(player, ("💾 Новая игра в ячейке %d"):format(slot))
+	end
+	loaded[player] = { play = s and tonumber(s.play) or 0, wins = s and tonumber(s.wins) or 0 }
+end
+
+local function saveSlot(player: Player, won: boolean?)
+	local slot, base = slotOf[player], loaded[player]
+	if not slot or not base then
+		return
+	end
+	local up = {}
+	for _, u in ipairs(Config.Upgrades) do
+		up[u.Key] = player:GetAttribute(u.Key) or 0
+	end
+	local play = base.play + (os.clock() - (joinedAt[player] or os.clock()))
+	local wins = base.wins + (won and 1 or 0)
+	if won then
+		base.wins = wins
+	end
+	local done = won and {} or SnowField.doneList()
+	SaveStore.update(player.UserId, slot, function()
+		return {
+			coins = math.floor(player:GetAttribute("Coins") or 0),
+			shovel = player:GetAttribute("Shovel") or 1,
+			bag = player:GetAttribute("Bag") or 1,
+			up = up,
+			done = done,
+			cleared = player:GetAttribute("Cleared") or 0,
+			wins = wins,
+			play = math.floor(play),
+			t = os.time(),
+		}
+	end)
 end
 
 local function onPlayerAdded(player: Player)
@@ -92,6 +174,8 @@ local function onPlayerAdded(player: Player)
 		applySpeed(player)
 	end)
 
+	task.spawn(loadSlot, player)
+
 	task.delay(2, function()
 		if player.Parent then
 			notify(player, "Убери снег до приезда гостей! Иди с лопатой по снегу — он убирается полосой ❄")
@@ -110,6 +194,31 @@ type PlowState = { last: Vector3?, gain: number, gainT: number, fxT: number, ful
 local states: { [Player]: PlowState } = {}
 Players.PlayerRemoving:Connect(function(player)
 	states[player] = nil
+	if not Victory.isDone() then
+		saveSlot(player)
+	end
+	slotOf[player], loaded[player], joinedAt[player] = nil, nil, nil
+end)
+
+-- автосохранение раз в 30 секунд и при закрытии сервера
+task.spawn(function()
+	while true do
+		task.wait(30)
+		if not Victory.isDone() then
+			for _, p in ipairs(Players:GetPlayers()) do
+				task.spawn(saveSlot, p)
+			end
+		end
+	end
+end)
+game:BindToClose(function()
+	if Victory.isDone() then
+		return
+	end
+	for _, p in ipairs(Players:GetPlayers()) do
+		task.spawn(saveSlot, p)
+	end
+	task.wait(2)
 end)
 
 local function addSnow(player: Player, amount: number): number
@@ -261,8 +370,41 @@ buyFunc.OnServerInvoke = function(player, kind, id)
 	return true, "Куплено: " .. item.Name .. " 🎁"
 end
 
+-- ---------------- Улучшения (компьютер в шале) ----------------
+upgradeFunc.OnServerInvoke = function(player, key)
+	local u
+	for _, it in ipairs(Config.Upgrades) do
+		if it.Key == key then
+			u = it
+		end
+	end
+	if not u then
+		return false, "Ошибка"
+	end
+	local root = Util.getRoot(player)
+	if not root or (root.Position - map.computer.Position).Magnitude > 16 then
+		return false, "Подойди к компьютеру в шале"
+	end
+	local lvl = player:GetAttribute(key) or 0
+	local price = u.Prices[lvl + 1]
+	if not price then
+		return false, "Уже максимум ✔"
+	end
+	local coins = player:GetAttribute("Coins") or 0
+	if coins < price then
+		return false, ("Не хватает %s монет"):format(Util.format(price - coins))
+	end
+	player:SetAttribute("Coins", coins - price)
+	player:SetAttribute(key, lvl + 1)
+	syncLeaderstats(player)
+	return true, ("Улучшено: %s — уровень %d ⬆"):format(u.Name, lvl + 1)
+end
+
 -- ---------------- Победа ----------------
 SnowField.onAllCleared = function()
 	notify(nil, "🎉 Весь снег убран! Гости уже едут!")
+	for _, p in ipairs(Players:GetPlayers()) do
+		task.spawn(saveSlot, p, true)
+	end
 	Victory.trigger(map.folder)
 end

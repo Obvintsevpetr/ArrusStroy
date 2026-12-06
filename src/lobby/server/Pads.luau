@@ -19,6 +19,9 @@ local notifyEvent = Remotes.event("Notify")
 
 local Pads = {}
 
+-- выбранная ячейка сохранения каждого игрока (задаёт init.server по кнопкам в лобби)
+Pads.selectedSlot = {} :: { [Player]: number }
+
 type Pad = {
 	info: LobbyMap.PadInfo,
 	members: { Player },
@@ -36,7 +39,15 @@ local function notify(player: Player, text: string)
 	notifyEvent:FireClient(player, text)
 end
 
-local function refresh(pad: Pad)
+local refresh: (Pad) -> ()
+function Pads.refreshFor(player: Player)
+	local pad = playerPad[player]
+	if pad then
+		refresh(pad)
+	end
+end
+
+refresh = function(pad: Pad)
 	-- надпись и цвет кольца
 	local count = #pad.members
 	local remaining = pad.countdownEnd and math.max(0, math.ceil(pad.countdownEnd - os.clock())) or nil
@@ -71,6 +82,7 @@ local function refresh(pad: Pad)
 			max = Config.MAX_PARTY,
 			countdown = remaining,
 			teleporting = pad.teleporting,
+			slot = Pads.selectedSlot[pad.owner or member] or 1,
 		})
 	end
 end
@@ -171,22 +183,37 @@ local function teleport(pad: Pad)
 		return
 	end
 
-	if RunService:IsStudio() or Config.GAME_PLACE_ID == 0 then
-		for _, p in ipairs(group) do
-			notify(p, "Телепорт работает только в опубликованной игре. Открой Game-место и нажми Play (см. README)")
-		end
-		resetPad(pad)
-		return
-	end
-
 	pad.teleporting = true
 	refresh(pad)
+
+	if RunService:IsStudio() or Config.GAME_PLACE_ID == 0 then
+		-- в Studio телепорт не работает: показываем экран перехода и возвращаем ячейку
+		task.delay(5, function()
+			for _, p in ipairs(group) do
+				if p.Parent then
+					notify(p, "В Studio телепорт не работает — открой Game.rbxl и нажми Play. После публикации всё заработает")
+				end
+			end
+			resetPad(pad)
+		end)
+		return
+	end
 
 	local ok, err = pcall(function()
 		local accessCode = TeleportService:ReserveServer(Config.GAME_PLACE_ID)
 		local options = Instance.new("TeleportOptions")
 		options.ReservedServerAccessCode = accessCode
-		options:SetTeleportData({ partySize = #group })
+		local owner = pad.owner or group[1]
+		local names = {}
+		for _, p in ipairs(group) do
+			table.insert(names, p.DisplayName)
+		end
+		options:SetTeleportData({
+			partySize = #group,
+			slot = Pads.selectedSlot[owner] or 1,
+			owner = owner.UserId,
+			names = names,
+		})
 		TeleportService:TeleportAsync(Config.GAME_PLACE_ID, group, options)
 	end)
 	if not ok then
@@ -244,6 +271,7 @@ function Pads.start(infos: { LobbyMap.PadInfo })
 	end)
 
 	Players.PlayerRemoving:Connect(function(player)
+		Pads.selectedSlot[player] = nil
 		local pad = playerPad[player]
 		if pad then
 			removeMember(pad, player, false)

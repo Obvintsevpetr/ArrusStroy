@@ -12,6 +12,7 @@ export type MapInfo = {
 	folder: Folder,
 	sellPad: BasePart,
 	shop: BasePart,
+	computer: BasePart,
 }
 
 local SELL_POS = Vector3.new(-20, 0, 14)
@@ -122,6 +123,111 @@ local function buildChalet(parent: Instance, center: Vector3, bulbs: { BasePart 
 		Material = Enum.Material.Brick,
 		Parent = m,
 	})
+	-- ---------- Внутри: ступеньки, дверь, комната улучшений ----------
+	local floorTop = center.Y + 1
+	for k, top in ipairs({ 0.95, 0.7, 0.45 }) do
+		Util.part({
+			Name = "Step",
+			Size = Vector3.new(8, top - 0.2 + 0.2, 1),
+			CFrame = CFrame.new(center + Vector3.new(0, (top - 0.2) / 2, D / 2 + 0.5 + k - 1)),
+			Color = Color3.fromRGB(140, 95, 60),
+			Material = Enum.Material.WoodPlanks,
+			Parent = m,
+		})
+	end
+	-- открытая дверь
+	Util.part({
+		Name = "Door",
+		Size = Vector3.new(0.4, 7.6, 3.8),
+		CFrame = CFrame.new(center + Vector3.new(-4 + 0.3, floorTop - center.Y + 3.8, D / 2 - 2.2)),
+		Color = Color3.fromRGB(150, 40, 40),
+		Material = Enum.Material.Wood,
+		CanCollide = false,
+		Parent = m,
+	})
+	Builder.sign(m, CFrame.new(center + Vector3.new(0, 10.3, D / 2 + 0.85)), Vector2.new(10, 1.8), "🖥 УЛУЧШЕНИЯ", nil, Color3.fromRGB(30, 60, 110))
+
+	local function inner(name, size, offset, color, material, extra)
+		local p = Util.part({
+			Name = name,
+			Size = size,
+			CFrame = CFrame.new(center + Vector3.new(offset.X, floorTop - center.Y + offset.Y, offset.Z)),
+			Color = color,
+			Material = material or Enum.Material.SmoothPlastic,
+			Parent = m,
+		})
+		if extra then
+			for k, v in pairs(extra) do
+				p[k] = v
+			end
+		end
+		return p
+	end
+	-- ковёр
+	inner("Rug", Vector3.new(14, 0.08, 9), Vector3.new(0, 0.04, 0), Color3.fromRGB(150, 30, 40), Enum.Material.Fabric, { CanCollide = false })
+	inner("RugBorder", Vector3.new(15, 0.06, 10), Vector3.new(0, 0.03, 0), Color3.fromRGB(230, 190, 90), Enum.Material.Fabric, { CanCollide = false })
+	-- стол с компьютером у задней стены
+	inner("Desk", Vector3.new(9, 0.4, 3.5), Vector3.new(0, 3, -D / 2 + 2.8), Color3.fromRGB(110, 70, 40), Enum.Material.Wood)
+	for _, dx in ipairs({ -4, 4 }) do
+		for _, dz in ipairs({ -1.4, 1.4 }) do
+			inner("DeskLeg", Vector3.new(0.4, 2.8, 0.4), Vector3.new(dx, 1.4, -D / 2 + 2.8 + dz), Color3.fromRGB(90, 55, 30), Enum.Material.Wood)
+		end
+	end
+	inner("MonitorStand", Vector3.new(0.6, 1.2, 0.6), Vector3.new(0, 3.8, -D / 2 + 2.2), Color3.fromRGB(40, 40, 50))
+	local monitor = inner("UpgradeComputer", Vector3.new(5, 3, 0.4), Vector3.new(0, 5.6, -D / 2 + 2.2), Color3.fromRGB(25, 25, 35))
+	local screen = Util.new("SurfaceGui", {
+		Face = Enum.NormalId.Back,
+		SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud,
+		PixelsPerStud = 60,
+		LightInfluence = 0,
+		Brightness = 2,
+		Parent = monitor,
+	})
+	Util.new("TextLabel", {
+		Size = UDim2.new(1, -20, 1, -20),
+		Position = UDim2.fromOffset(10, 10),
+		BackgroundColor3 = Color3.fromRGB(10, 40, 80),
+		Text = "⬆ УЛУЧШЕНИЯ\nнажми E",
+		TextScaled = true,
+		Font = Enum.Font.FredokaOne,
+		TextColor3 = Color3.fromRGB(120, 230, 255),
+		Parent = screen,
+	})
+	Util.new("PointLight", { Range = 10, Brightness = 1.2, Color = Color3.fromRGB(110, 200, 255), Parent = monitor })
+	inner("Keyboard", Vector3.new(3, 0.15, 1), Vector3.new(0, 3.28, -D / 2 + 3.6), Color3.fromRGB(50, 50, 60))
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "UpgradePrompt"
+	prompt.ActionText = "Открыть улучшения"
+	prompt.ObjectText = "Компьютер улучшений"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = monitor
+	-- красное кресло
+	inner("ChairSeat", Vector3.new(2.6, 0.5, 2.6), Vector3.new(0, 2, -D / 2 + 6), Color3.fromRGB(200, 40, 45), Enum.Material.Fabric)
+	inner("ChairBack", Vector3.new(2.6, 3, 0.5), Vector3.new(0, 3.5, -D / 2 + 7.2), Color3.fromRGB(200, 40, 45), Enum.Material.Fabric)
+	inner("ChairLeg", Vector3.new(0.4, 1.8, 0.4), Vector3.new(0, 0.9, -D / 2 + 6), Color3.fromRGB(40, 40, 45))
+	-- книжный шкаф
+	inner("ShelfBack", Vector3.new(6, 8, 0.3), Vector3.new(W / 2 - 4.5, 4, -D / 2 + 1), Color3.fromRGB(95, 60, 35), Enum.Material.Wood)
+	for k = 0, 3 do
+		inner("Shelf", Vector3.new(6, 0.3, 1.8), Vector3.new(W / 2 - 4.5, 0.2 + k * 2.4, -D / 2 + 1.9), Color3.fromRGB(110, 70, 40), Enum.Material.Wood)
+		if k < 3 then
+			for b = 0, 7 do
+				inner("Book", Vector3.new(0.55, 1.4 + (b % 3) * 0.25, 1.3), Vector3.new(W / 2 - 7.1 + b * 0.68, 0.35 + k * 2.4 + 0.7 + (b % 3) * 0.12, -D / 2 + 1.9),
+					Builder.LIGHT_COLORS[(b + k) % #Builder.LIGHT_COLORS + 1])
+			end
+		end
+	end
+	-- маленькая ёлка в углу
+	local _, smallBulbs = Builder.pine(m, center + Vector3.new(-W / 2 + 4, floorTop - center.Y, -D / 2 + 4), 8, { lights = true, star = true, layers = 3, name = "SmallTree" })
+	for _, b in ipairs(smallBulbs) do
+		table.insert(bulbs, b)
+	end
+	-- гирлянда по задней стене внутри
+	for _, b in ipairs(Builder.garland(m, center + Vector3.new(-W / 2 + 1, floorTop - center.Y + 9, -D / 2 + 0.8), center + Vector3.new(W / 2 - 1, floorTop - center.Y + 9, -D / 2 + 0.8), 20, 0.8)) do
+		table.insert(bulbs, b)
+	end
+
 	-- тёплый свет внутри
 	local lamp = Util.part({
 		Name = "InnerLight",
@@ -131,8 +237,8 @@ local function buildChalet(parent: Instance, center: Vector3, bulbs: { BasePart 
 		CanCollide = false,
 		Parent = m,
 	})
-	Util.new("PointLight", { Range = 30, Brightness = 1.5, Color = Color3.fromRGB(255, 190, 120), Parent = lamp })
-	return m
+	Util.new("PointLight", { Range = 30, Brightness = 1, Color = Color3.fromRGB(255, 190, 120), Parent = lamp })
+	return m, monitor
 end
 
 local function zoneCenter(zone): Vector3
@@ -178,7 +284,7 @@ function GameMap.build(): MapInfo
 		Material = Enum.Material.Pavement,
 		Parent = folder,
 	})
-	buildChalet(folder, Vector3.new(0, 0.2, -18), bulbs)
+	local _, computer = buildChalet(folder, Vector3.new(0, 0.2, -18), bulbs)
 
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "BaseSpawn"
@@ -310,6 +416,7 @@ function GameMap.build(): MapInfo
 		folder = folder,
 		sellPad = sellPad,
 		shop = counter,
+		computer = computer,
 	}
 end
 

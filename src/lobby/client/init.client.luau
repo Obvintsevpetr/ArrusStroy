@@ -6,13 +6,17 @@ local Snowfall = require(Shared.Snowfall)
 local UIKit = require(Shared.UIKit)
 local Util = require(Shared.Util)
 local Remotes = require(Shared.Remotes)
+local LoadingScreen = require(Shared.LoadingScreen)
+local Config = require(Shared.Config)
+local TeleportService = game:GetService("TeleportService")
+local Players = game:GetService("Players")
 
 local padStateEvent = Remotes.event("PadState")
 local padActionEvent = Remotes.event("PadAction")
 local notifyEvent = Remotes.event("Notify")
 
 Music.start()
-Snowfall.start(280)
+local _ = Snowfall -- в доме снег не идёт
 
 local gui = UIKit.screen("LobbyUI")
 UIKit.musicButton(gui)
@@ -156,12 +160,183 @@ UIKit.button({
 	padActionEvent:FireServer("leave")
 end)
 
+-- ---------------- Ячейки сохранения (справа от меню ячейки) ----------------
+local slotsFunc = Remotes.func("Slots")
+local slotActionEvent = Remotes.event("SlotAction")
+
+local slotsPanel = UIKit.panel({
+	Name = "SavePanel",
+	Size = UDim2.fromOffset(318, 300),
+	Position = UDim2.new(0.5, 232, 1, -24),
+	AnchorPoint = Vector2.new(0, 1),
+	Visible = false,
+	Parent = gui,
+})
+UIKit.label({
+	Size = UDim2.new(1, -20, 0, 30),
+	Position = UDim2.fromOffset(10, 8),
+	Text = "💾 Ячейки сохранения",
+	TextColor3 = UIKit.GOLD,
+	Parent = slotsPanel,
+})
+local slotCards = {}
+local pendingDelete: number? = nil
+local refreshSlots: () -> ()
+
+local function ago(t: number): string
+	if not t or t <= 0 then
+		return ""
+	end
+	local d = os.time() - t
+	if d < 60 then
+		return "только что"
+	elseif d < 3600 then
+		return ("%d мин назад"):format(d // 60)
+	elseif d < 86400 then
+		return ("%d ч назад"):format(d // 3600)
+	end
+	return ("%d дн назад"):format(d // 86400)
+end
+
+for i = 1, 3 do
+	local card = Util.new("TextButton", {
+		Size = UDim2.new(1, -20, 0, 78),
+		Position = UDim2.fromOffset(10, 44 + (i - 1) * 84),
+		BackgroundColor3 = Color3.fromRGB(35, 50, 90),
+		AutoButtonColor = true,
+		Text = "",
+		Parent = slotsPanel,
+	})
+	UIKit.corner(card, 10)
+	local stroke = UIKit.stroke(card, UIKit.GOLD, 3)
+	local head = UIKit.label({
+		Size = UDim2.new(1, -60, 0, 24),
+		Position = UDim2.fromOffset(10, 4),
+		Text = "",
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = card,
+	})
+	local lines = {}
+	for k = 1, 3 do
+		lines[k] = Util.new("TextLabel", {
+			Size = UDim2.new(1, -20, 0, 15),
+			Position = UDim2.fromOffset(10, 13 + k * 15),
+			BackgroundTransparency = 1,
+			Text = "",
+			Font = Enum.Font.GothamMedium,
+			TextScaled = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = Color3.fromRGB(200, 220, 255),
+			Parent = card,
+		})
+	end
+	local del = UIKit.button({
+		Size = UDim2.fromOffset(40, 30),
+		Position = UDim2.new(1, -46, 0, 4),
+		Text = "🗑",
+		BackgroundColor3 = Color3.fromRGB(90, 40, 50),
+		Parent = card,
+	}, function()
+		if pendingDelete == i then
+			pendingDelete = nil
+			slotActionEvent:FireServer("delete", i)
+			UIKit.toast(("Ячейка %d очищена"):format(i))
+		else
+			pendingDelete = i
+			UIKit.toast("Нажми 🗑 ещё раз, чтобы удалить сохранение")
+			task.delay(3, function()
+				if pendingDelete == i then
+					pendingDelete = nil
+					refreshSlots()
+				end
+			end)
+		end
+		refreshSlots()
+	end)
+	card.Activated:Connect(function()
+		slotActionEvent:FireServer("select", i)
+	end)
+	slotCards[i] = { card = card, stroke = stroke, head = head, lines = lines, del = del }
+end
+
+local slotData: any = nil
+refreshSlots = function()
+	if not slotData then
+		return
+	end
+	for i, c in ipairs(slotCards) do
+		local s = slotData.slots[i]
+		local sel = slotData.selected == i
+		c.stroke.Transparency = sel and 0 or 1
+		c.card.BackgroundColor3 = sel and Color3.fromRGB(45, 75, 130) or Color3.fromRGB(35, 50, 90)
+		c.head.Text = ("Ячейка %d%s"):format(i, sel and "  ✔" or "")
+		c.del.Visible = s and not s.empty
+		c.del.BackgroundColor3 = pendingDelete == i and UIKit.ACCENT or Color3.fromRGB(90, 40, 50)
+		if not s or s.empty then
+			c.lines[1].Text = "Пусто — новая игра ❄"
+			c.lines[2].Text = ""
+			c.lines[3].Text = ""
+		else
+			local sh = Config.Shovels[s.shovel] or Config.Shovels[1]
+			c.lines[1].Text = ("💰 %s  •  🧹 %s"):format(Util.format(s.coins), sh.Name)
+			c.lines[2].Text = ("▦ %d/60 квадратов  •  ⬆ %d/17  •  🏆 %d"):format(s.done, s.ups, s.wins)
+			c.lines[3].Text = "🕒 " .. ago(s.t)
+		end
+	end
+end
+
+local function loadSlots()
+	local ok, data = pcall(function()
+		return slotsFunc:InvokeServer()
+	end)
+	if ok and data then
+		slotData = data
+		refreshSlots()
+	end
+end
+slotActionEvent.OnClientEvent:Connect(loadSlots)
+
+-- ---------------- Экран перехода в приватную игру ----------------
+local transition: any = nil
+local function showTransition(state)
+	if transition then
+		return
+	end
+	local names = state.names or { Players.LocalPlayer.DisplayName }
+	transition = LoadingScreen.create("🏔 Горный курорт", ("Приватный сервер • 💾 Ячейка сохранения %d"):format(state.slot or 1), names)
+	pcall(function()
+		TeleportService:SetTeleportGui(transition.gui)
+	end)
+	transition.gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local scr = transition
+	task.spawn(function()
+		LoadingScreen.run(scr, 4.5, function()
+			return false
+		end, { "Бронируем приватный сервер…", "Собираем команду…", "Садимся в гондолу…", "Летим в горы…" })
+	end)
+end
+local function hideTransition()
+	if transition then
+		transition.fadeOut()
+		transition = nil
+	end
+end
+
 padStateEvent.OnClientEvent:Connect(function(state)
 	lastState = state
 	if not state then
 		panel.Visible = false
+		slotsPanel.Visible = false
+		hideTransition()
 		return
 	end
+	if state.teleporting then
+		showTransition(state)
+	end
+	if not slotsPanel.Visible then
+		loadSlots()
+	end
+	slotsPanel.Visible = true
 	panel.Visible = true
 	title.Text = ("Ячейка %d%s"):format(state.pad, state.isOwner and "  👑" or "")
 
@@ -204,4 +379,31 @@ padStateEvent.OnClientEvent:Connect(function(state)
 	local extra = waitSlots and 40 or 0
 	panel.Size = UDim2.fromOffset(440, (canChoose and 220 or 170) + extra)
 	refreshButtons()
+end)
+
+-- ---------------- Паровозик вокруг ёлки ----------------
+task.spawn(function()
+	local RunService = game:GetService("RunService")
+	local lobby = workspace:WaitForChild("Lobby")
+	local train = lobby:WaitForChild("Train", 30)
+	if not train then
+		return
+	end
+	local cx, cz, R = train:GetAttribute("CenterX"), train:GetAttribute("CenterZ"), train:GetAttribute("Radius")
+	local cars = {}
+	for _, car in ipairs(train:GetChildren()) do
+		if car:IsA("Model") and car.PrimaryPart then
+			table.insert(cars, car)
+		end
+	end
+	local angle = 0
+	RunService.RenderStepped:Connect(function(dt)
+		angle += dt * 0.35
+		for _, car in ipairs(cars) do
+			local a = angle - (car:GetAttribute("Order") or 0) * 0.23
+			local p = Vector3.new(cx + math.cos(a) * R, 1.6, cz + math.sin(a) * R)
+			local tangent = Vector3.new(-math.sin(a), 0, math.cos(a))
+			car:PivotTo(CFrame.lookAt(p, p + tangent))
+		end
+	end)
 end)
