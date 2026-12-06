@@ -73,6 +73,47 @@ function Builder.winterLighting(clockTime: number)
 	rays.Intensity = 0.06
 end
 
+-- Глубокая новогодняя ночь: звёзды, луна, тёмно-синие тени, сильное свечение огней.
+function Builder.nightLighting()
+	Lighting.ClockTime = 0.3
+	Lighting.Brightness = 1.2
+	Lighting.Ambient = Color3.fromRGB(45, 55, 95)
+	Lighting.OutdoorAmbient = Color3.fromRGB(85, 100, 150)
+	Lighting.ColorShift_Top = Color3.fromRGB(120, 140, 200)
+	Lighting.GlobalShadows = true
+	Lighting.EnvironmentDiffuseScale = 0.4
+	Lighting.EnvironmentSpecularScale = 0.8
+	Lighting.ExposureCompensation = 0.25
+
+	local sky = ensure("Sky", Lighting)
+	sky.StarCount = 5000
+	sky.CelestialBodiesShown = true
+	sky.MoonAngularSize = 14
+	sky.SunAngularSize = 0
+
+	local atmosphere = ensure("Atmosphere", Lighting)
+	atmosphere.Density = 0.28
+	atmosphere.Offset = 0.05
+	atmosphere.Color = Color3.fromRGB(70, 90, 150)
+	atmosphere.Decay = Color3.fromRGB(30, 40, 90)
+	atmosphere.Glare = 0
+	atmosphere.Haze = 0.6
+
+	local bloom = ensure("BloomEffect", Lighting)
+	bloom.Intensity = 1.1
+	bloom.Size = 34
+	bloom.Threshold = 0.95
+
+	local cc = ensure("ColorCorrectionEffect", Lighting)
+	cc.TintColor = Color3.fromRGB(225, 235, 255)
+	cc.Saturation = 0.2
+	cc.Contrast = 0.12
+	cc.Brightness = 0.02
+
+	local rays = ensure("SunRaysEffect", Lighting)
+	rays.Intensity = 0
+end
+
 function Builder.model(name: string, parent: Instance): Model
 	local m = Instance.new("Model")
 	m.Name = name
@@ -245,7 +286,7 @@ function Builder.lamp(parent: Instance, pos: Vector3, height: number?)
 	})
 	local glow = Builder.ball(m, pos + Vector3.new(0, h + 0.6, 0), 1.6, Color3.fromRGB(255, 225, 160), Enum.Material.Neon)
 	glow.Name = "Glow"
-	Util.new("PointLight", { Range = 22, Brightness = 1.6, Color = Color3.fromRGB(255, 210, 150), Shadows = true, Parent = glow })
+	Util.new("PointLight", { Range = 30, Brightness = 2.2, Color = Color3.fromRGB(255, 210, 150), Shadows = true, Parent = glow })
 	return m
 end
 

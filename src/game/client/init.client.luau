@@ -11,14 +11,17 @@ local Hud = require(script.Hud)
 local ShopUI = require(script.ShopUI)
 local UpgradeUI = require(script.UpgradeUI)
 local Plow = require(script.Plow)
+local SnowView = require(script.SnowView)
 local Effects = require(script.Effects)
 
 Music.start()
 Snowfall.start(320)
+require(Shared.Aurora).start()
 
 local gui = Hud.build()
 ShopUI.build(gui)
 UpgradeUI.build(gui)
+SnowView.start()
 Plow.start()
 Effects.startGuideBeam()
 
@@ -39,9 +42,6 @@ Remotes.event("SquareCleared").OnClientEvent:Connect(function(gain, bonus, zoneN
 	UIKit.toast(text .. "  •  " .. zoneName, Color3.fromRGB(30, 110, 60))
 end)
 
-Remotes.event("Gain").OnClientEvent:Connect(function(amount, pos)
-	Effects.floatText(pos, "+" .. tostring(amount) .. " ❄", Color3.fromRGB(190, 235, 255))
-end)
 
 Remotes.event("Sold").OnClientEvent:Connect(function(snowballs, coins)
 	Music.chime(false)

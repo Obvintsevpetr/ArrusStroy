@@ -63,8 +63,7 @@ function Plow.start()
 		local center = root.Position * Vector3.new(1, 0, 1) + look * Config.PLOW_FORWARD
 
 		-- высота: самый высокий снег (или пол) под рамкой
-		local map = workspace:FindFirstChild("Map")
-		local snow = map and map:FindFirstChild("Snow")
+		local snow = workspace:FindFirstChild("ClientSnow")
 		local y = Config.FLOOR
 		if snow then
 			params.FilterDescendantsInstances = { snow }

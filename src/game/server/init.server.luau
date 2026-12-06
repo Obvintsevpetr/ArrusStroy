@@ -190,7 +190,7 @@ end
 
 -- ---------------- Авто-уборка лопатой ----------------
 -- Пока лопата в руках, она сама снимает снег в рамке перед игроком.
-type PlowState = { last: Vector3?, gain: number, gainT: number, fxT: number, fullT: number }
+type PlowState = { last: Vector3?, gain: number, gainT: number, fxT: number, fullT: number, win: number?, winT: number? }
 local states: { [Player]: PlowState } = {}
 Players.PlayerRemoving:Connect(function(player)
 	states[player] = nil
@@ -245,74 +245,96 @@ SnowField.onSquareCleared = function(sq, player, rest)
 	end
 	local c = Vector3.new(sq.x0 + Config.SQ / 2, Config.FLOOR, sq.z0 + Config.SQ / 2)
 	plowFxEvent:FireAllClients(c, Config.SQ / 2, true)
+	Remotes.event("SnowCells"):FireAllClients("square", sq.index)
 end
 
-local TICK = 0.05
-local acc = 0
-RunService.Heartbeat:Connect(function(dt)
-	acc += dt
-	if acc < TICK then
+-- Игрок очищает снег у себя сразу (без задержки) и присылает очищенные клетки.
+-- Сервер проверяет их (рядом с игроком, лопата в руках, сумка не полна),
+-- отклонённые возвращает игроку, принятые рассылает остальным.
+local snowCellsEvent = Remotes.event("SnowCells")
+local plowEvent = Remotes.event("Plow")
+local snowStateFunc = Remotes.func("SnowState")
+
+snowStateFunc.OnServerInvoke = function()
+	return SnowField.state()
+end
+
+plowEvent.OnServerEvent:Connect(function(player, cells, pos, ahead)
+	if type(cells) ~= "table" or typeof(pos) ~= "Vector3" then
 		return
 	end
-	acc = 0
-	if Victory.isDone() then
-		return
+	local st = states[player]
+	if not st then
+		st = { last = nil, gain = 0, gainT = 0, fxT = 0, fullT = 0, win = 0, winT = 0 }
+		states[player] = st
 	end
 	local now = os.clock()
-	for _, player in ipairs(Players:GetPlayers()) do
-		local st = states[player]
-		if not st then
-			st = { last = nil, gain = 0, gainT = 0, fxT = 0, fullT = 0 }
-			states[player] = st
-		end
-		local root = Util.getRoot(player)
-		local character = player.Character
-		local tool = character and character:FindFirstChildOfClass("Tool")
-		if not root or not tool or not tool:GetAttribute("Shovel") then
-			st.last = nil
-			continue
-		end
-		local pos = root.Position
-		local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
-		if look.Magnitude < 0.01 then
-			continue
-		end
-		look = look.Unit
-		local moved = st.last and Vector3.new(pos.X - st.last.X, 0, pos.Z - st.last.Z).Magnitude or 0
-		st.last = pos
+	if now - (st.winT or 0) > 1 then
+		st.winT, st.win = now, 0
+	end
+	st.win = (st.win or 0) + #cells
+	local root = Util.getRoot(player)
+	local character = player.Character
+	local tool = character and character:FindFirstChildOfClass("Tool")
+	local valid = not Victory.isDone()
+		and root ~= nil
+		and tool ~= nil
+		and tool:GetAttribute("Shovel") ~= nil
+		and #cells <= 1200
+		and st.win <= 6000
+		and (Vector3.new(pos.X - root.Position.X, 0, pos.Z - root.Position.Z)).Magnitude <= 16
+	if not valid then
+		snowCellsEvent:FireClient(player, "restore", cells)
+		return
+	end
 
-		local cap = Config.bagCapacity(player)
-		local snow = player:GetAttribute("Snowballs") or 0
-		local hw = Config.plowWidth(player) / 2
-		local removed, gained, touched, ahead = SnowField.plow(pos, look, moved, hw, cap - snow)
-
-		if removed > 0 then
-			addSnow(player, gained)
-			player:SetAttribute("Cleared", Util.round((player:GetAttribute("Cleared") or 0) + removed * Config.CELL_M2, 2))
-			st.gain += gained
-			for sq in pairs(touched) do
-				if not sq.done and sq.left <= sq.init * (1 - Config.AUTO) then
-					SnowField.autoClear(sq, player)
-				end
+	local cap = Config.bagCapacity(player)
+	local snow = player:GetAttribute("Snowballs") or 0
+	local hw = Config.plowWidth(player) / 2
+	local removed, gained, touched, accepted, rejected = SnowField.applyCells(cells, pos, hw, cap - snow)
+	if #rejected > 0 then
+		snowCellsEvent:FireClient(player, "restore", rejected)
+	end
+	if #accepted > 0 then
+		for _, other in ipairs(Players:GetPlayers()) do
+			if other ~= player then
+				snowCellsEvent:FireClient(other, "clear", accepted)
 			end
-			if now - st.fxT > 0.12 then
-				st.fxT = now
-				local c = pos + look * Config.PLOW_FORWARD
-				plowFxEvent:FireAllClients(Vector3.new(c.X, SnowField.heightAt(c.X, c.Z), c.Z), hw, false)
-			end
-		elseif ahead and snow >= cap - 0.01 and now - st.fullT > 4 then
-			st.fullT = now
-			notify(player, "🎒 Сумка полна! Неси снежки на базу к синему кругу ❄")
-		end
-		if st.gain >= 1 and now - st.gainT > 0.6 then
-			st.gainT = now
-			local c = pos + look * Config.PLOW_FORWARD
-			gainEvent:FireClient(player, math.floor(st.gain), Vector3.new(c.X, SnowField.heightAt(c.X, c.Z), c.Z))
-			st.gain -= math.floor(st.gain)
-			syncLeaderstats(player)
 		end
 	end
-	SnowField.flush()
+	if removed > 0 then
+		addSnow(player, gained)
+		player:SetAttribute("Cleared", Util.round((player:GetAttribute("Cleared") or 0) + removed * Config.CELL_M2, 2))
+		for sq in pairs(touched) do
+			if not sq.done and sq.left <= sq.init * (1 - Config.AUTO) then
+				SnowField.autoClear(sq, player)
+			end
+		end
+		if now - st.fxT > 0.15 then
+			st.fxT = now
+			local look = root.CFrame.LookVector
+			local c = pos + Vector3.new(look.X, 0, look.Z) * Config.PLOW_FORWARD
+			for _, other in ipairs(Players:GetPlayers()) do
+				if other ~= player then
+					plowFxEvent:FireClient(other, Vector3.new(c.X, SnowField.heightAt(c.X, c.Z), c.Z), hw, false)
+				end
+			end
+		end
+		if now - st.gainT > 1 then
+			st.gainT = now
+			syncLeaderstats(player)
+		end
+	elseif ahead and snow >= cap - 0.01 and now - st.fullT > 4 then
+		st.fullT = now
+		notify(player, "🎒 Сумка полна! Неси снежки на базу к синему кругу ❄")
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		SnowField.flush()
+	end
 end)
 
 -- ---------------- Продажа ----------------

@@ -17,6 +17,7 @@ local notifyEvent = Remotes.event("Notify")
 
 Music.start()
 local _ = Snowfall -- в доме снег не идёт
+require(Shared.Aurora).start()
 
 local gui = UIKit.screen("LobbyUI")
 UIKit.musicButton(gui)

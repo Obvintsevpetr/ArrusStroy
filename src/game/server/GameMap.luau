@@ -259,7 +259,7 @@ end
 
 function GameMap.build(): MapInfo
 	Builder.clearDefault()
-	Builder.winterLighting(17.4)
+	Builder.nightLighting()
 
 	local folder = Instance.new("Folder")
 	folder.Name = "Map"
