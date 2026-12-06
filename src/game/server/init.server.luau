@@ -14,6 +14,7 @@ local Victory = require(script.Victory)
 local SaveStore = require(Shared.SaveStore)
 local Donate = require(script.Donate)
 local Eggs = require(script.Eggs)
+local Vehicles = require(script.Vehicles)
 
 local plowFxEvent = Remotes.event("PlowFx")
 local gainEvent = Remotes.event("Gain")
@@ -26,7 +27,8 @@ Remotes.event("Victory")
 
 local map = GameMap.build()
 SnowField.build(map.folder)
-Eggs.build(map.folder, map.peaks)
+Eggs.build(map.folder, map.eggSpots)
+Vehicles.start(map.folder)
 workspace:SetAttribute("StartTime", workspace:GetServerTimeNow())
 
 local UP_KEYS = { "UpW", "UpBag", "UpSpd", "UpPay", "UpSq" }
@@ -91,6 +93,7 @@ loadSlot = function(player: Player)
 		return
 	end
 	Eggs.load(player, s and s.eggs)
+	Vehicles.load(player, s and s.veh, s and s.vsel)
 	if s then
 		player:SetAttribute("Coins", math.max(0, math.floor(tonumber(s.coins) or 0)))
 		player:SetAttribute("Shovel", math.clamp(tonumber(s.shovel) or 1, 1, #Config.Shovels))
@@ -105,7 +108,7 @@ loadSlot = function(player: Player)
 		applySpeed(player)
 		syncLeaderstats(player)
 		local isOwner = data.owner == nil or data.owner == player.UserId
-		if isOwner and not squaresApplied and os.clock() - startedAt < 120 and type(s.done) == "table" then
+		if isOwner and not squaresApplied and os.clock() - startedAt < 120 and type(s.done) == "table" and s.doneV == Config.LAYOUT_VERSION then
 			squaresApplied = true
 			SnowField.markDone(s.done)
 		end
@@ -131,6 +134,7 @@ local function saveSlot(player: Player, won: boolean?)
 		base.wins = wins
 	end
 	local done = won and {} or SnowField.doneList()
+	local veh, vsel = Vehicles.save(player)
 	SaveStore.update(player.UserId, slot, function()
 		return {
 			coins = math.floor(player:GetAttribute("Coins") or 0),
@@ -138,9 +142,12 @@ local function saveSlot(player: Player, won: boolean?)
 			bag = player:GetAttribute("Bag") or 1,
 			up = up,
 			done = done,
+			doneV = Config.LAYOUT_VERSION,
 			cleared = player:GetAttribute("Cleared") or 0,
 			wins = wins,
 			eggs = Eggs.save(player),
+			veh = veh,
+			vsel = vsel,
 			play = math.floor(play),
 			t = os.time(),
 		}
@@ -156,6 +163,10 @@ Eggs.notify = function(player: Player, text: string)
 	notify(player, text)
 end
 Eggs.start()
+Vehicles.onChanged = function(player: Player)
+	applySpeed(player)
+	syncLeaderstats(player)
+end
 
 local function onPlayerAdded(player: Player)
 	player:SetAttribute("Coins", 0)
@@ -237,12 +248,14 @@ game:BindToClose(function()
 	task.wait(2)
 end)
 
+-- Снег идёт в сумку или, если игрок едет на машине, в её бункер.
 local function addSnow(player: Player, amount: number): number
-	local cap = Config.bagCapacity(player)
-	local snow = player:GetAttribute("Snowballs") or 0
+	local attr = Config.loadAttr(player)
+	local cap = Config.loadCapacity(player)
+	local snow = player:GetAttribute(attr) or 0
 	local add = math.min(cap - snow, amount)
 	if add > 0 then
-		player:SetAttribute("Snowballs", math.min(cap, snow + add))
+		player:SetAttribute(attr, math.min(cap, snow + add))
 	end
 	return math.max(0, add)
 end
@@ -290,12 +303,9 @@ plowEvent.OnServerEvent:Connect(function(player, cells, pos, ahead)
 	end
 	st.win = (st.win or 0) + #cells
 	local root = Util.getRoot(player)
-	local character = player.Character
-	local tool = character and character:FindFirstChildOfClass("Tool")
 	local valid = not Victory.isDone()
 		and root ~= nil
-		and tool ~= nil
-		and tool:GetAttribute("Shovel") ~= nil
+		and Config.canPlow(player)
 		and #cells <= 1200
 		and st.win <= 6000
 		and (Vector3.new(pos.X - root.Position.X, 0, pos.Z - root.Position.Z)).Magnitude <= 16
@@ -304,8 +314,8 @@ plowEvent.OnServerEvent:Connect(function(player, cells, pos, ahead)
 		return
 	end
 
-	local cap = Config.bagCapacity(player)
-	local snow = player:GetAttribute("Snowballs") or 0
+	local cap = Config.loadCapacity(player)
+	local snow = Config.load(player)
 	local hw = Config.plowWidth(player) / 2
 	local removed, gained, touched, accepted, rejected = SnowField.applyCells(cells, pos, hw, cap - snow)
 	if #rejected > 0 then
@@ -342,7 +352,11 @@ plowEvent.OnServerEvent:Connect(function(player, cells, pos, ahead)
 		end
 	elseif ahead and snow >= cap - 0.01 and now - st.fullT > 4 then
 		st.fullT = now
-		notify(player, "🎒 Сумка полна! Неси снежки на базу к синему кругу ❄")
+		if Config.driving(player) then
+			notify(player, "🚜 Бункер полон! Вези снег на площадку выгрузки у гаража ⬇")
+		else
+			notify(player, "🎒 Сумка полна! Неси снежки на базу к синему кругу ❄")
+		end
 	end
 end)
 
@@ -370,16 +384,31 @@ task.spawn(function()
 				table.insert(sellers, p)
 			end
 		end
-		for _, player in ipairs(sellers) do
-			local snowballs = math.floor(player:GetAttribute("Snowballs") or 0)
+		-- машины выгружают снег на площадке у гаража
+		local unloaders = {}
+		for _, p in ipairs(Players:GetPlayers()) do
+			local root = Util.getRoot(p)
+			local auto = (p:GetAttribute("AutoSellUntil") or 0) > now and table.find(sellers, p) ~= nil
+			if root and Config.driving(p) and Config.inRect(root.Position.X, root.Position.Z, Config.UNLOAD_RECT) or auto then
+				table.insert(unloaders, p)
+			end
+		end
+		local function sell(player: Player, attr: string)
+			local snowballs = math.floor(player:GetAttribute(attr) or 0)
 			if snowballs > 0 then
 				local mult = (Config.PAY_MULT[(player:GetAttribute("UpPay") or 0) + 1] or 1) * (player:GetAttribute("PassX2") and 2 or 1)
 				local coins = math.floor(snowballs * Config.COINS_PER_SNOWBALL * mult)
-				player:SetAttribute("Snowballs", 0)
+				player:SetAttribute(attr, 0)
 				player:SetAttribute("Coins", (player:GetAttribute("Coins") or 0) + coins)
 				syncLeaderstats(player)
 				soldEvent:FireClient(player, snowballs, coins)
 			end
+		end
+		for _, player in ipairs(sellers) do
+			sell(player, "Snowballs")
+		end
+		for _, player in ipairs(unloaders) do
+			sell(player, "VSnow")
 		end
 	end
 end)
@@ -467,6 +496,9 @@ SnowField.onAllCleared = function()
 	notify(nil, "🎉 Весь снег убран! Гости уже едут!")
 	for _, p in ipairs(Players:GetPlayers()) do
 		task.spawn(saveSlot, p, true)
+	end
+	for _, p in ipairs(Players:GetPlayers()) do
+		Vehicles.setDriving(p, 0)
 	end
 	Victory.trigger(map.folder)
 end

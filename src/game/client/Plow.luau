@@ -39,9 +39,7 @@ function Plow.start()
 	params.FilterType = Enum.RaycastFilterType.Include
 
 	local function shovelInHands(): boolean
-		local character = player.Character
-		local tool = character and character:FindFirstChildOfClass("Tool")
-		return tool ~= nil and tool:GetAttribute("Shovel") ~= nil
+		return Config.canPlow(player)
 	end
 
 	RunService.RenderStepped:Connect(function()
@@ -78,7 +76,7 @@ function Plow.start()
 			end
 		end
 
-		local full = (player:GetAttribute("Snowballs") or 0) >= Config.bagCapacity(player) - 0.01
+		local full = Config.load(player) >= Config.loadCapacity(player) - 0.01
 		local pulse = 0.25 + 0.25 * math.sin(os.clock() * 6)
 		local color = full and RED or CYAN
 		local base = CFrame.lookAt(Vector3.new(center.X, y + 0.06, center.Z), Vector3.new(center.X, y + 0.06, center.Z) + look)

@@ -5,6 +5,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Util = require(Shared.Util)
 local Builder = require(Shared.Builder)
+local VehicleModels = require(Shared.VehicleModels)
 
 local GameMap = {}
 
@@ -13,7 +14,9 @@ export type MapInfo = {
 	sellPad: BasePart,
 	shop: BasePart,
 	computer: BasePart,
-	peaks: { any },
+	unloadPad: BasePart,
+	salon: BasePart,
+	eggSpots: { CFrame },
 }
 
 local SELL_POS = Vector3.new(-20, 0, 14)
@@ -246,16 +249,219 @@ local function zoneCenter(zone): Vector3
 	return Vector3.new(zone.X0 + zone.NX * Config.SQ / 2, 0, zone.Z0 + zone.NZ * Config.SQ / 2)
 end
 
-local function insideAnyZone(pos: Vector3, margin: number): boolean
-	for _, zone in ipairs(Config.Zones) do
-		local hx = zone.NX * Config.SQ / 2 + margin
-		local hz = zone.NZ * Config.SQ / 2 + margin
-		local c = zoneCenter(zone)
-		if math.abs(pos.X - c.X) < hx and math.abs(pos.Z - c.Z) < hz then
-			return true
+local function rectPart(parent: Instance, r: { number }, y: number, h: number, color: Color3, material: Enum.Material, name: string): BasePart
+	return Util.part({
+		Name = name,
+		Size = Vector3.new(r[3] - r[1], h, r[4] - r[2]),
+		CFrame = CFrame.new((r[1] + r[3]) / 2, y, (r[2] + r[4]) / 2),
+		Color = color,
+		Material = material,
+		Parent = parent,
+	})
+end
+
+-- Рамка из светящихся полос по краю прямоугольника
+local function rectFrame(parent: Instance, r: { number }, color: Color3)
+	local x0, z0, x1, z1 = r[1], r[2], r[3], r[4]
+	local y = 0.27
+	for _, e in ipairs({
+		{ Vector3.new(x1 - x0, 0.1, 0.8), Vector3.new((x0 + x1) / 2, y, z0) },
+		{ Vector3.new(x1 - x0, 0.1, 0.8), Vector3.new((x0 + x1) / 2, y, z1) },
+		{ Vector3.new(0.8, 0.1, z1 - z0), Vector3.new(x0, y, (z0 + z1) / 2) },
+		{ Vector3.new(0.8, 0.1, z1 - z0), Vector3.new(x1, y, (z0 + z1) / 2) },
+	}) do
+		Util.part({ Name = "Edge", Size = e[1], CFrame = CFrame.new(e[2]), Color = color, Material = Enum.Material.Neon, CanCollide = false, Parent = parent })
+	end
+end
+
+-- Гараж слева от дома: автосалон (купить машину) и площадка выгрузки снега из машин.
+function GameMap.buildGarage(folder: Instance): { unload: BasePart, kiosk: BasePart }
+	local m = Builder.model("Garage", folder)
+	rectPart(m, Config.GARAGE_RECT, -0.3, 1, Color3.fromRGB(120, 114, 112), Enum.Material.Pavement, "GaragePlatform")
+
+	-- автосалон
+	local salon = Config.SALON_RECT
+	rectPart(m, salon, 0.22, 0.05, Color3.fromRGB(40, 60, 110), Enum.Material.SmoothPlastic, "SalonFloor").CanCollide = false
+	rectFrame(m, salon, Color3.fromRGB(90, 200, 255))
+	local cx = (salon[1] + salon[3]) / 2
+	local kiosk = Util.part({
+		Name = "SalonKiosk",
+		Size = Vector3.new(10, 4, 3),
+		CFrame = CFrame.new(cx, 2.2, salon[4] - 3),
+		Color = Color3.fromRGB(60, 90, 160),
+		Material = Enum.Material.SmoothPlastic,
+		Parent = m,
+	})
+	Builder.billboard(kiosk, "🚜 АВТОСАЛОН", UDim2.fromOffset(260, 56), Vector3.new(0, 7, 0), Color3.fromRGB(150, 220, 255))
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "VehiclePrompt"
+	prompt.ActionText = "Открыть автосалон"
+	prompt.ObjectText = "Машины для уборки снега"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 14
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = kiosk
+	-- витрина: уменьшенные машины в ряд
+	local n = #Config.Vehicles
+	local span = salon[3] - salon[1] - 6
+	for id = 1, n do
+		local x = salon[1] + 3 + (id - 0.5) * span / n
+		local car = VehicleModels.build(id, true)
+		car:ScaleTo(0.38)
+		car:PivotTo(CFrame.new(x, 0.25 + 3 * 0.38, salon[2] + 9) * CFrame.Angles(0, math.pi, 0))
+		car.Parent = m
+		Util.part({ Name = "Pedestal", Size = Vector3.new(9, 0.3, 9), CFrame = CFrame.new(x, 0.15, salon[2] + 9), Color = Color3.fromRGB(70, 90, 140), Parent = m })
+		local tag = Util.part({ Name = "PriceTag", Size = Vector3.new(1, 1, 1), CFrame = CFrame.new(x, 6, salon[2] + 9), Transparency = 1, CanCollide = false, Parent = m })
+		local v = Config.Vehicles[id]
+		Builder.billboard(tag, v.Icon .. " " .. Util.format(v.Price) .. " 💰", UDim2.fromOffset(150, 34), Vector3.zero, Color3.fromRGB(255, 220, 120))
+	end
+
+	-- площадка выгрузки
+	local un = Config.UNLOAD_RECT
+	local unload = rectPart(m, un, 0.22, 0.05, Color3.fromRGB(120, 70, 30), Enum.Material.SmoothPlastic, "UnloadPad")
+	unload.CanCollide = false
+	rectFrame(m, un, Color3.fromRGB(255, 170, 60))
+	Builder.billboard(unload, "⬇ ВЫГРУЗКА СНЕГА ИЗ МАШИН", UDim2.fromOffset(340, 56), Vector3.new(0, 9, 0), Color3.fromRGB(255, 200, 120))
+	Util.new("PointLight", { Range = 22, Brightness = 0.8, Color = Color3.fromRGB(255, 170, 80), Parent = unload })
+	-- большая снежная куча, куда сваливают снег
+	Builder.ball(m, Vector3.new(un[1] + 6, 1, un[2] + 8), 10, Builder.SNOW, Enum.Material.Snow)
+	Builder.ball(m, Vector3.new(un[1] + 11, 0.5, un[2] + 14), 7, Builder.SNOW, Enum.Material.Snow)
+	return { unload = unload, kiosk = kiosk }
+end
+
+-- Граница долины: невидимая стена по краю снега и железная дорога с поездом вокруг.
+function GameMap.buildBorder(folder: Instance)
+	local SQ = Config.SQ
+	local cells: { [string]: boolean } = {}
+	local function mark(x0: number, z0: number, nx: number, nz: number)
+		for i = 0, nx - 1 do
+			for j = 0, nz - 1 do
+				cells[(x0 + i * SQ) .. "," .. (z0 + j * SQ)] = true
+			end
 		end
 	end
-	return false
+	for _, zone in ipairs(Config.Zones) do
+		mark(zone.X0, zone.Z0, zone.NX, zone.NZ)
+	end
+	for _, r in ipairs({ Config.BASE_RECT, Config.GARAGE_RECT }) do
+		mark(r[1], r[2], (r[3] - r[1]) // SQ, (r[4] - r[2]) // SQ)
+	end
+	local walls = Instance.new("Folder")
+	walls.Name = "Border"
+	walls.Parent = folder
+	local H = 140
+	for key in pairs(cells) do
+		local x0, z0 = string.match(key, "^(-?%d+),(-?%d+)$")
+		local x, z = tonumber(x0) :: number, tonumber(z0) :: number
+		for _, n in ipairs({ { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }) do
+			if not cells[(x + n[1] * SQ) .. "," .. (z + n[2] * SQ)] then
+				local cxw = x + SQ / 2 + n[1] * SQ / 2
+				local czw = z + SQ / 2 + n[2] * SQ / 2
+				Util.part({
+					Name = "Wall",
+					Size = n[1] ~= 0 and Vector3.new(1, H, SQ + 1) or Vector3.new(SQ + 1, H, 1),
+					CFrame = CFrame.new(cxw + n[1] * 0.5, H / 2 - 1, czw + n[2] * 0.5),
+					Transparency = 1,
+					CastShadow = false,
+					Parent = walls,
+				})
+			end
+		end
+	end
+
+	-- железная дорога: насыпь, шпалы и два рельса по кругу
+	local track = Builder.model("Railway", folder)
+	local c, R = Config.VALLEY_C, Config.TRACK_R
+	local N = 140
+	local seg = 2 * math.pi * R / N + 0.3
+	for k = 0, N - 1 do
+		local a = (k + 0.5) / N * math.pi * 2
+		local p = c + Vector3.new(math.cos(a) * R, 0, math.sin(a) * R)
+		local tangent = Vector3.new(-math.sin(a), 0, math.cos(a))
+		local cf = CFrame.lookAt(p, p + tangent)
+		Util.part({ Name = "Bed", Size = Vector3.new(11, 0.6, seg), CFrame = cf * CFrame.new(0, 0.3, 0), Color = Color3.fromRGB(85, 80, 78), Material = Enum.Material.Slate, CanCollide = false, CastShadow = false, Parent = track })
+		Util.part({ Name = "Sleeper", Size = Vector3.new(8, 0.35, 1.4), CFrame = cf * CFrame.new(0, 0.75, 0), Color = Color3.fromRGB(95, 65, 45), Material = Enum.Material.Wood, CanCollide = false, CastShadow = false, Parent = track })
+		for _, x in ipairs({ -2.6, 2.6 }) do
+			Util.part({ Name = "Rail", Size = Vector3.new(0.45, 0.5, seg), CFrame = cf * CFrame.new(x, 1.15, 0), Color = Color3.fromRGB(150, 150, 160), Material = Enum.Material.Metal, CanCollide = false, CastShadow = false, Parent = track })
+		end
+	end
+	GameMap.buildTrain(folder)
+end
+
+-- Поезд: паровоз и вагоны. Ездит по кругу у каждого игрока (клиент TrainView).
+function GameMap.buildTrain(folder: Instance)
+	local train = Instance.new("Folder")
+	train.Name = "Train"
+	train.Parent = folder
+	local function car(name: string, order: number, body: Color3, build: (Model, Part) -> ())
+		local m = Instance.new("Model")
+		m.Name = name
+		m:SetAttribute("Order", order)
+		local base = Util.part({ Name = "Base", Size = Vector3.new(7, 1, 15), CFrame = CFrame.new(0, 2.2, 0), Color = Color3.fromRGB(40, 40, 46), Material = Enum.Material.Metal, Parent = m })
+		m.PrimaryPart = base
+		for _, z in ipairs({ -5, 5 }) do
+			for _, x in ipairs({ -2.6, 2.6 }) do
+				Util.part({ Name = "Wheel", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 2.4, 2.4), CFrame = CFrame.new(x, 1.5, z), Color = Color3.fromRGB(30, 30, 34), Material = Enum.Material.Metal, Parent = m })
+			end
+		end
+		build(m, base)
+		for _, d in ipairs(m:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.CanCollide = false
+				d.CanQuery = false
+				d.CanTouch = false
+			end
+		end
+		local ang = -order * Config.TRAIN_GAP / Config.TRACK_R
+		local c = Config.VALLEY_C
+		local pos = c + Vector3.new(math.cos(ang) * Config.TRACK_R, Config.TRAIN_Y, math.sin(ang) * Config.TRACK_R)
+		m:PivotTo(CFrame.lookAt(pos, pos + Vector3.new(-math.sin(ang), 0, math.cos(ang))))
+		m.Parent = train
+		return m
+	end
+	-- паровоз (перед смотрит в -Z)
+	car("Locomotive", 0, Color3.fromRGB(180, 30, 40), function(m)
+		local red = Color3.fromRGB(180, 30, 40)
+		Util.part({ Name = "Boiler", Shape = Enum.PartType.Cylinder, Size = Vector3.new(9, 5.4, 5.4), CFrame = CFrame.new(0, 5.4, -2.5) * CFrame.Angles(0, math.rad(90), 0), Color = red, Parent = m })
+		Util.part({ Name = "Cab", Size = Vector3.new(6.6, 6.5, 5), CFrame = CFrame.new(0, 6, 4.6), Color = red, Parent = m })
+		Util.part({ Name = "CabRoof", Size = Vector3.new(7.6, 0.5, 6), CFrame = CFrame.new(0, 9.5, 4.6), Color = Color3.fromRGB(30, 30, 36), Parent = m })
+		for _, x in ipairs({ -3.32, 3.32 }) do
+			Util.part({ Name = "CabWindow", Size = Vector3.new(0.1, 2, 2.6), CFrame = CFrame.new(x, 7.4, 4.6), Color = Color3.fromRGB(255, 210, 140), Material = Enum.Material.Neon, Parent = m })
+		end
+		local chimney = Util.part({ Name = "Chimney", Shape = Enum.PartType.Cylinder, Size = Vector3.new(3.4, 1.6, 1.6), CFrame = CFrame.new(0, 9.4, -5) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(30, 30, 36), Parent = m })
+		Util.new("ParticleEmitter", {
+			Texture = "rbxasset://textures/particles/smoke_main.dds",
+			Color = ColorSequence.new(Color3.fromRGB(230, 230, 240)),
+			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.5), NumberSequenceKeypoint.new(1, 6) }),
+			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) }),
+			Lifetime = NumberRange.new(2, 3),
+			Rate = 14,
+			Speed = NumberRange.new(4, 6),
+			EmissionDirection = Enum.NormalId.Right,
+			Parent = chimney,
+		})
+		local lamp = Util.part({ Name = "HeadLamp", Shape = Enum.PartType.Ball, Size = Vector3.new(1.4, 1.4, 1.4), CFrame = CFrame.new(0, 6.6, -7.1), Color = Color3.fromRGB(255, 240, 200), Material = Enum.Material.Neon, Parent = m })
+		Util.new("SpotLight", { Range = 40, Brightness = 1.5, Angle = 50, Face = Enum.NormalId.Front, Parent = lamp })
+		Util.part({ Name = "Cowcatcher", Size = Vector3.new(6.4, 1.8, 1.4), CFrame = CFrame.new(0, 1.8, -8) * CFrame.Angles(math.rad(30), 0, 0), Color = Color3.fromRGB(200, 170, 60), Material = Enum.Material.Metal, Parent = m })
+		-- венок с бантом
+		Util.part({ Name = "Wreath", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 2.4, 2.4), CFrame = CFrame.new(0, 5.4, -7.05) * CFrame.Angles(0, math.rad(90), 0), Color = Color3.fromRGB(40, 120, 60), Parent = m })
+	end)
+	local wagonColors = { Color3.fromRGB(40, 120, 70), Color3.fromRGB(40, 80, 170), Color3.fromRGB(150, 40, 120), Color3.fromRGB(200, 120, 30), Color3.fromRGB(40, 120, 70) }
+	for k, color in ipairs(wagonColors) do
+		car("Wagon" .. k, k, color, function(m)
+			Util.part({ Name = "Body", Size = Vector3.new(6.6, 4.5, 14), CFrame = CFrame.new(0, 5, 0), Color = color, Material = Enum.Material.WoodPlanks, Parent = m })
+			Util.part({ Name = "Roof", Size = Vector3.new(7.4, 0.5, 14.6), CFrame = CFrame.new(0, 7.5, 0), Color = Color3.fromRGB(240, 245, 255), Material = Enum.Material.Snow, Parent = m })
+			for _, z in ipairs({ -4, 0, 4 }) do
+				for _, x in ipairs({ -3.32, 3.32 }) do
+					Util.part({ Name = "Window", Size = Vector3.new(0.1, 1.6, 2.2), CFrame = CFrame.new(x, 5.6, z), Color = Color3.fromRGB(255, 210, 140), Material = Enum.Material.Neon, Parent = m })
+				end
+			end
+			-- подарки на крыше
+			for j, z in ipairs({ -4, 1, 5 }) do
+				Builder.present(m, Vector3.new((j % 2 == 0) and -1.2 or 1.2, 7.75, z), 1.6 + (j % 2) * 0.5)
+			end
+		end)
+	end
 end
 
 function GameMap.build(): MapInfo
@@ -279,7 +485,7 @@ function GameMap.build(): MapInfo
 	-- База
 	Util.part({
 		Name = "BasePlatform",
-		Size = Vector3.new(70, 1, 66),
+		Size = Vector3.new(80, 1, 80),
 		CFrame = CFrame.new(0, -0.3, 0),
 		Color = Color3.fromRGB(140, 130, 125),
 		Material = Enum.Material.Pavement,
@@ -349,11 +555,15 @@ function GameMap.build(): MapInfo
 	-- Таблички зон
 	for i, zone in ipairs(Config.Zones) do
 		local pos = zone.Sign
+		if not pos then
+			continue -- «Снежная долина» без табличек
+		end
 		Util.part({
 			Name = "SignPost",
 			Size = Vector3.new(0.6, 7, 0.6),
 			CFrame = CFrame.new(pos + Vector3.new(0, 3.5, 0)),
 			Color = Builder.WOOD,
+			CanCollide = false,
 			Parent = folder,
 		})
 		Builder.sign(
@@ -377,47 +587,44 @@ function GameMap.build(): MapInfo
 		end
 	end
 
-	-- Фонари вдоль дорожек от базы
-	for z = 36, 210, 22 do
-		for _, x in ipairs({ -26, 26 }) do
-			if not insideAnyZone(Vector3.new(x, 0, z), 1) then
-				Builder.lamp(folder, Vector3.new(x, 0, z), 10)
-			end
-		end
-	end
-	for _, x in ipairs({ -46, -60, 46, 60 }) do
-		if not insideAnyZone(Vector3.new(x, 0, 20), 1) then
-			Builder.lamp(folder, Vector3.new(x, 0, 20), 10)
-		end
-	end
-	-- Фонари по углам каждой зоны (на дорожках между зонами), чтобы ночью всё было видно
-	local placedLamps: { Vector3 } = {}
-	for _, zone in ipairs(Config.Zones) do
-		local x0, z0 = zone.X0 - 4, zone.Z0 - 4
-		local x1, z1 = zone.X0 + zone.NX * Config.SQ + 4, zone.Z0 + zone.NZ * Config.SQ + 4
-		for _, p in ipairs({ Vector3.new(x0, 0, z0), Vector3.new(x1, 0, z0), Vector3.new(x0, 0, z1), Vector3.new(x1, 0, z1) }) do
-			local free = not insideAnyZone(p, 1) and not (math.abs(p.X) < 38 and p.Z > -36 and p.Z < 36)
-			for _, q in ipairs(placedLamps) do
-				if (q - p).Magnitude < 12 then
-					free = false
+	-- Фонари сеткой по всей долине (столбы не мешают ездить) и по углам базы
+	local c0 = Config.VALLEY_C
+	for x = -240, 240, 60 do
+		for z = -140, 340, 60 do
+			local p = Vector3.new(x, 0, z)
+			local inBase = Config.inRect(x, z, { -44, -44, 44, 44 }) or Config.inRect(x, z, { -104, -44, -40, 24 })
+			if (p - c0).Magnitude < Config.VALLEY_R - 25 and not inBase then
+				local lamp = Builder.lamp(folder, p, 10)
+				for _, d in ipairs(lamp:GetDescendants()) do
+					if d:IsA("BasePart") then
+						d.CanCollide = false
+					end
 				end
 			end
-			if free then
-				table.insert(placedLamps, p)
-				Builder.lamp(folder, p, 10)
-			end
 		end
 	end
+	for _, p in ipairs({ Vector3.new(-37, 0, 37), Vector3.new(37, 0, 37), Vector3.new(37, 0, -37), Vector3.new(-37, 0, -37) }) do
+		Builder.lamp(folder, p, 10)
+	end
 
-	-- Табличка-подсказка про секреты на горах
+	-- Табличка-подсказка про секреты
 	Util.part({
 		Name = "SignPost",
 		Size = Vector3.new(0.6, 7, 0.6),
-		CFrame = CFrame.new(14, 3.5, 30),
+		CFrame = CFrame.new(14, 3.5, 34),
 		Color = Builder.WOOD,
 		Parent = folder,
 	})
-	Builder.sign(folder, CFrame.new(14, 7.5, 30), Vector2.new(13, 3.2), "🔍 На горах спрятаны секреты!", nil, Color3.fromRGB(110, 60, 150))
+	Builder.sign(folder, CFrame.new(14, 7.5, 34), Vector2.new(15, 3.2), "🔍 8 секретов у железной дороги — ищи золотые лучи!", nil, Color3.fromRGB(110, 60, 150))
+
+	local garage = GameMap.buildGarage(folder)
+	GameMap.buildBorder(folder)
+	local eggSpots = {}
+	for i = 1, #Config.Eggs do
+		local a = math.rad(22.5 + (i - 1) * 360 / #Config.Eggs)
+		local p = c0 + Vector3.new(math.cos(a), 0, math.sin(a)) * 188
+		table.insert(eggSpots, CFrame.lookAt(Vector3.new(p.X, Config.FLOOR, p.Z), Vector3.new(c0.X, Config.FLOOR, c0.Z)))
+	end
 
 	-- Снеговики и подарки на базе
 	Builder.snowman(folder, Vector3.new(-30, 0, 26), 1, math.rad(200))
@@ -426,20 +633,9 @@ function GameMap.build(): MapInfo
 		Builder.present(folder, Vector3.new(7 + i * 2.4, 0.2, -4), 1.4 + (i % 2) * 0.6)
 	end
 
-	-- Лес (не ставим деревья на зоны, базу и дорогу для автобуса) и горы
-	Builder.forest(folder, Vector3.new(0, 0, 100), 40, 300, 170, function(pos)
-		if insideAnyZone(pos, 10) then
-			return false
-		end
-		if math.abs(pos.X) < 45 and pos.Z > -45 and pos.Z < 40 then
-			return false -- база
-		end
-		if math.abs(pos.X) < 30 and pos.Z > 0 then
-			return false -- дорога для автобуса
-		end
-		return true
-	end)
-	local peaks = Builder.mountains(Vector3.new(0, 0, 100), 360, 90)
+	-- Лес за железной дорогой и горы вокруг
+	Builder.forest(folder, Config.VALLEY_C, Config.TRACK_R + 12, 345, 190)
+	Builder.mountains(Config.VALLEY_C, 410)
 
 	Builder.animateBulbs(bulbs)
 
@@ -448,7 +644,9 @@ function GameMap.build(): MapInfo
 		sellPad = sellPad,
 		shop = counter,
 		computer = computer,
-		peaks = peaks,
+		unloadPad = garage.unload,
+		salon = garage.kiosk,
+		eggSpots = eggSpots,
 	}
 end
 

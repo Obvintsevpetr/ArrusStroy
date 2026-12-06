@@ -100,9 +100,9 @@ function Builder.nightLighting()
 	atmosphere.Haze = 0.6
 
 	local bloom = ensure("BloomEffect", Lighting)
-	bloom.Intensity = 1.1
-	bloom.Size = 34
-	bloom.Threshold = 0.95
+	bloom.Intensity = 0.35
+	bloom.Size = 20
+	bloom.Threshold = 1.1
 
 	local cc = ensure("ColorCorrectionEffect", Lighting)
 	cc.TintColor = Color3.fromRGB(225, 235, 255)
@@ -154,7 +154,7 @@ function Builder.bulb(parent: Instance, pos: Vector3, size: number, withLight: b
 	b.CanCollide = false
 	b.CastShadow = false
 	if withLight then
-		Util.new("PointLight", { Range = 7, Brightness = 1.2, Color = color, Parent = b })
+		Util.new("PointLight", { Range = 5, Brightness = 0.5, Color = color, Parent = b })
 	end
 	return b
 end
@@ -215,7 +215,7 @@ function Builder.pine(parent: Instance, pos: Vector3, height: number, opts: { [s
 		local starSize = math.max(1.5, height * 0.07)
 		local star = Builder.ball(model, pos + Vector3.new(0, topY + starSize * 0.6, 0), starSize, Color3.fromRGB(255, 215, 80), Enum.Material.Neon)
 		star.Name = "Star"
-		Util.new("PointLight", { Range = 24, Brightness = 2, Color = Color3.fromRGB(255, 220, 140), Parent = star })
+		Util.new("PointLight", { Range = 18, Brightness = 0.9, Color = Color3.fromRGB(255, 220, 140), Parent = star })
 	end
 
 	return model, bulbs
@@ -284,9 +284,10 @@ function Builder.lamp(parent: Instance, pos: Vector3, height: number?)
 		Material = Enum.Material.Metal,
 		Parent = m,
 	})
-	local glow = Builder.ball(m, pos + Vector3.new(0, h + 0.6, 0), 1.6, Color3.fromRGB(255, 225, 160), Enum.Material.Neon)
+	local glow = Builder.ball(m, pos + Vector3.new(0, h + 0.6, 0), 1.2, Color3.fromRGB(205, 175, 125), Enum.Material.Neon)
 	glow.Name = "Glow"
-	Util.new("PointLight", { Range = 30, Brightness = 2.2, Color = Color3.fromRGB(255, 210, 150), Shadows = true, Parent = glow })
+	glow.Transparency = 0.25
+	Util.new("PointLight", { Range = 20, Brightness = 0.7, Color = Color3.fromRGB(255, 210, 150), Parent = glow })
 	return m
 end
 

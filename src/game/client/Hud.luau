@@ -135,7 +135,7 @@ function Hud.build(): ScreenGui
 	-- ---------- Подсказка «сумка полна» ----------
 	local fullHint = UIKit.label({
 		Size = UDim2.fromOffset(560, 40),
-		Position = UDim2.new(0.5, 0, 1, -150),
+		Position = UDim2.new(0.5, 0, 1, -200),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Text = "🎒 Сумка полна! Беги на базу к синему кругу — продай снежки",
 		TextColor3 = Color3.fromRGB(255, 230, 120),
@@ -156,7 +156,7 @@ function Hud.build(): ScreenGui
 		TweenService:Create(bagFill, TweenInfo.new(0.15), { Size = UDim2.fromScale(ratio, 1) }):Play()
 		bagFill.BackgroundColor3 = ratio >= 1 and UIKit.ACCENT or UIKit.ICE
 		bagText.Text = ("❄ Снежки: %s / %s"):format(Util.format(snowballs), Util.format(cap))
-		shovelLabel.Text = ("🧹 %s • ширина %.1f м"):format(shovel.Name, Config.plowWidth(player) / 2)
+		shovelLabel.Text = ("🧹 %s • ширина %.1f м"):format(shovel.Name, (shovel.Width + (player:GetAttribute("UpW") or 0) * 0.4) / 2)
 		bagLabel.Text = "🎒 " .. bag.Name
 		fullHint.Visible = ratio >= 1 and not workspace:GetAttribute("Victory")
 		bagBack.BackgroundColor3 = ratio >= 1 and Color3.fromRGB(60, 10, 15) or Color3.fromRGB(10, 15, 30)

@@ -93,10 +93,15 @@ function Effects.startGuideBeam()
 	beam.Attachment1 = target
 
 	local function update()
-		local full = (player:GetAttribute("Snowballs") or 0) >= Config.bagCapacity(player) - 0.01
+		local full = Config.load(player) >= Config.loadCapacity(player) - 0.01
 		local root = Util.getRoot(player)
 		local map = workspace:FindFirstChild("Map")
 		local sellPad = map and map:FindFirstChild("SellPad") :: BasePart?
+		if Config.driving(player) then
+			-- машина: луч ведёт на площадку выгрузки у гаража
+			local garage = map and map:FindFirstChild("Garage")
+			sellPad = garage and garage:FindFirstChild("UnloadPad") :: BasePart?
+		end
 		if full and root and sellPad and not workspace:GetAttribute("Victory") then
 			local a0 = root:FindFirstChild("GuideAttachment") :: Attachment?
 			if not a0 then
@@ -114,6 +119,8 @@ function Effects.startGuideBeam()
 		end
 	end
 	player:GetAttributeChangedSignal("Snowballs"):Connect(update)
+	player:GetAttributeChangedSignal("VSnow"):Connect(update)
+	player:GetAttributeChangedSignal("Driving"):Connect(update)
 	player:GetAttributeChangedSignal("Bag"):Connect(update)
 	player:GetAttributeChangedSignal("UpBag"):Connect(update)
 	player.CharacterAdded:Connect(function()

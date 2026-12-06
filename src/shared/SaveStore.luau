@@ -3,6 +3,7 @@
 -- В Studio нужно включить Game Settings → Security → «Enable Studio Access to API Services»,
 -- иначе сохранение живёт только до конца теста (в памяти сервера).
 local DataStoreService = game:GetService("DataStoreService")
+local Config = require(script.Parent.Config)
 
 local SaveStore = {}
 
@@ -99,7 +100,7 @@ function SaveStore.summaries(userId: number): { any }
 		local s = slots[i]
 		if s then
 			local done, ups = 0, 0
-			for _, v in ipairs(s.done or {}) do
+			for _, v in ipairs(s.doneV == Config.LAYOUT_VERSION and s.done or {}) do
 				done += v
 			end
 			for _, v in pairs(s.up or {}) do

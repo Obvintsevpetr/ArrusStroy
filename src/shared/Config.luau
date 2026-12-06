@@ -70,17 +70,102 @@ Config.Zones = {
 	{ Name = "Площадь с ёлкой", Sign = Vector3.new(-100, 0, 15), X0 = -140, Z0 = 20, NX = 4, NZ = 4, Depth = 0.25, Floor = Enum.Material.Cobblestone, FloorColor = Color3.fromRGB(126, 112, 100), Hole = 11 },
 	{ Name = "Каток", Sign = Vector3.new(100, 0, 15), X0 = 60, Z0 = 20, NX = 4, NZ = 4, Depth = 0.3, Floor = Enum.Material.Ice, FloorColor = Color3.fromRGB(140, 196, 236) },
 	{ Name = "Парковка для автобуса", Sign = Vector3.new(-47, 0, 190), SignYaw = -math.pi / 2, X0 = -40, Z0 = 160, NX = 4, NZ = 3, Depth = 0.35, Floor = Enum.Material.Asphalt, FloorColor = Color3.fromRGB(52, 52, 62) },
-	-- Новые зоны вокруг курорта (между зонами — дорожки по 10 стадов). Добавлять только в конец:
-	-- номера квадратов в сохранениях идут по порядку зон.
-	{ Name = "Лыжный склон", Sign = Vector3.new(-100, 0, 105), X0 = -140, Z0 = 110, NX = 4, NZ = 4, Depth = 0.4, Floor = Enum.Material.Ground, FloorColor = Color3.fromRGB(96, 84, 72) },
-	{ Name = "Горка для санок", Sign = Vector3.new(100, 0, 105), X0 = 60, Z0 = 110, NX = 4, NZ = 4, Depth = 0.4, Floor = Enum.Material.Ground, FloorColor = Color3.fromRGB(96, 84, 72) },
-	{ Name = "Западная аллея", Sign = Vector3.new(-40, 0, 85), X0 = -50, Z0 = 90, NX = 1, NZ = 3, Depth = 0.3, Floor = Enum.Material.Cobblestone, FloorColor = Color3.fromRGB(120, 108, 98) },
-	{ Name = "Восточная аллея", Sign = Vector3.new(40, 0, 85), X0 = 30, Z0 = 90, NX = 1, NZ = 3, Depth = 0.3, Floor = Enum.Material.Cobblestone, FloorColor = Color3.fromRGB(120, 108, 98) },
-	{ Name = "Сад снеговиков", Sign = Vector3.new(-55, 0, -30), SignYaw = -math.pi / 2, X0 = -140, Z0 = -70, NX = 4, NZ = 4, Depth = 0.45, Floor = Enum.Material.Grass, FloorColor = Color3.fromRGB(60, 92, 58) },
-	{ Name = "Тропа у катка", Sign = Vector3.new(55, 0, -30), SignYaw = math.pi / 2, X0 = 60, Z0 = -70, NX = 4, NZ = 4, Depth = 0.45, Floor = Enum.Material.Slate, FloorColor = Color3.fromRGB(100, 104, 112) },
-	{ Name = "Задний двор", Sign = Vector3.new(0, 0, -45), SignYaw = math.pi, X0 = -40, Z0 = -110, NX = 4, NZ = 3, Depth = 0.5, Floor = Enum.Material.WoodPlanks, FloorColor = Color3.fromRGB(120, 84, 56) },
-	{ Name = "Дорога к горам", Sign = Vector3.new(0, 0, 225), X0 = -40, Z0 = 230, NX = 4, NZ = 4, Depth = 0.55, Floor = Enum.Material.Asphalt, FloorColor = Color3.fromRGB(52, 52, 62) },
+	-- Новые зоны вокруг курорта. Всё стоит на общей сетке 20×20 стадов без дорожек:
+	-- снег лежит везде, кроме базы, гаража и гор. Добавлять только в конец.
+	{ Name = "Лыжный склон", Sign = Vector3.new(-100, 0, 100), X0 = -140, Z0 = 100, NX = 4, NZ = 4, Depth = 0.4, Floor = Enum.Material.Ground, FloorColor = Color3.fromRGB(96, 84, 72) },
+	{ Name = "Горка для санок", Sign = Vector3.new(100, 0, 100), X0 = 60, Z0 = 100, NX = 4, NZ = 4, Depth = 0.4, Floor = Enum.Material.Ground, FloorColor = Color3.fromRGB(96, 84, 72) },
+	{ Name = "Западная аллея", Sign = Vector3.new(-40, 0, 80), X0 = -60, Z0 = 80, NX = 2, NZ = 4, Depth = 0.3, Floor = Enum.Material.Cobblestone, FloorColor = Color3.fromRGB(120, 108, 98) },
+	{ Name = "Восточная аллея", Sign = Vector3.new(40, 0, 80), X0 = 20, Z0 = 80, NX = 2, NZ = 4, Depth = 0.3, Floor = Enum.Material.Cobblestone, FloorColor = Color3.fromRGB(120, 108, 98) },
+	{ Name = "Сад снеговиков", Sign = Vector3.new(-120, 0, 20), X0 = -140, Z0 = -60, NX = 2, NZ = 4, Depth = 0.45, Floor = Enum.Material.Grass, FloorColor = Color3.fromRGB(60, 92, 58) },
+	{ Name = "Тропа у катка", Sign = Vector3.new(100, 0, 20), X0 = 60, Z0 = -60, NX = 4, NZ = 4, Depth = 0.45, Floor = Enum.Material.Slate, FloorColor = Color3.fromRGB(100, 104, 112) },
+	{ Name = "Задний двор", Sign = Vector3.new(0, 0, -40), SignYaw = math.pi, X0 = -40, Z0 = -100, NX = 4, NZ = 3, Depth = 0.5, Floor = Enum.Material.WoodPlanks, FloorColor = Color3.fromRGB(120, 84, 56) },
+	{ Name = "Дорога к горам", Sign = Vector3.new(0, 0, 220), X0 = -40, Z0 = 220, NX = 4, NZ = 4, Depth = 0.55, Floor = Enum.Material.Asphalt, FloorColor = Color3.fromRGB(52, 52, 62) },
 }
+
+-- Версия раскладки квадратов: старые сохранения с другой раскладкой не применяются.
+Config.LAYOUT_VERSION = 2
+
+-- ---------------- Долина ----------------
+-- Всё внутри круга VALLEY_R (центр VALLEY_C) — снег. Его окружает железная дорога с поездом.
+Config.VALLEY_C = Vector3.new(0, 0, 100)
+Config.VALLEY_R = 230
+Config.TRACK_R = 252
+Config.TRAIN_SPEED = 24 -- стадов в секунду
+Config.TRAIN_GAP = 16.5 -- расстояние между вагонами
+Config.TRAIN_Y = 3.4 -- высота центра платформы вагона
+-- База и гараж (без снега): {x0, z0, x1, z1}
+Config.BASE_RECT = { -40, -40, 40, 40 }
+Config.GARAGE_RECT = { -100, -40, -40, 20 }
+-- Салон машин и площадка выгрузки снега (слева от дома)
+Config.SALON_RECT = { -96, -37, -44, -11 }
+Config.UNLOAD_RECT = { -96, -6, -44, 17 }
+
+local function inRect(x: number, z: number, r: { number }): boolean
+	return x >= r[1] and x < r[3] and z >= r[2] and z < r[4]
+end
+Config.inRect = inRect
+
+-- Клетки сетки, занятые зонами выше
+local SQ0 = 20
+local taken: { [string]: boolean } = {}
+for _, zone in ipairs(Config.Zones) do
+	for i = 0, zone.NX - 1 do
+		for j = 0, zone.NZ - 1 do
+			taken[(zone.X0 + i * SQ0) .. "," .. (zone.Z0 + j * SQ0)] = true
+		end
+	end
+end
+local function inValley(x0: number, z0: number): boolean
+	local c, R = Config.VALLEY_C, Config.VALLEY_R
+	for _, p in ipairs({ { x0, z0 }, { x0 + SQ0, z0 }, { x0, z0 + SQ0 }, { x0 + SQ0, z0 + SQ0 } }) do
+		if (p[1] - c.X) ^ 2 + (p[2] - c.Z) ^ 2 > R * R then
+			return false
+		end
+	end
+	return true
+end
+-- Клетка сетки — часть игровой долины (снег, база или гараж)?
+function Config.isValleyCell(x0: number, z0: number): boolean
+	return inValley(x0, z0)
+end
+-- Остальная долина — «Снежная долина»: полосы по рядам, без табличек.
+do
+	local c = Config.VALLEY_C
+	for z0 = -140, 340, SQ0 do
+		local run: { number }? = nil
+		for x0 = -260, 260, SQ0 do
+			local free = inValley(x0, z0)
+				and not taken[x0 .. "," .. z0]
+				and not inRect(x0 + 1, z0 + 1, Config.BASE_RECT)
+				and not inRect(x0 + 1, z0 + 1, Config.GARAGE_RECT)
+			if free and run then
+				run[2] += 1
+			elseif free then
+				run = { x0, 1 }
+			end
+			if run and (not free or x0 == 260) then
+				local dist = math.sqrt((run[1] + run[2] * SQ0 / 2 - c.X) ^ 2 + (z0 + SQ0 / 2 - c.Z) ^ 2)
+				table.insert(Config.Zones, {
+					Name = "Снежная долина",
+					Filler = true,
+					X0 = run[1],
+					Z0 = z0,
+					NX = run[2],
+					NZ = 1,
+					Depth = math.floor((0.3 + 0.3 * dist / Config.VALLEY_R) * 100 + 0.5) / 100,
+					Floor = Enum.Material.Ground,
+					FloorColor = Color3.fromRGB(92, 82, 72),
+				})
+				if not free then
+					run = nil
+				end
+			end
+			if not free then
+				run = nil
+			end
+		end
+	end
+end
 
 -- Всего квадратов на карте.
 Config.TOTAL_SQUARES = 0
@@ -88,8 +173,9 @@ for _, zone in ipairs(Config.Zones) do
 	Config.TOTAL_SQUARES += zone.NX * zone.NZ
 end
 
--- ---------------- Пасхалки на горах ----------------
--- Каждая стоит на вершине горы, рядом светится золотая снежинка: подойди — получишь монеты.
+-- ---------------- Пасхалки ----------------
+-- Спрятаны по краю долины, у железной дороги. Над каждой — золотой луч,
+-- рядом светится золотая снежинка: подойди — получишь монеты.
 Config.Eggs = {
 	{ Name = "Йети", Kind = "yeti", Reward = 500 },
 	{ Name = "Сани Деда Мороза", Kind = "sleigh", Reward = 750 },
@@ -101,6 +187,16 @@ Config.Eggs = {
 	{ Name = "Ледяной кристалл", Kind = "crystal", Reward = 600 },
 }
 Config.EGGS_ALL_BONUS = 5000 -- за все найденные секреты
+
+-- ---------------- Машины для уборки снега ----------------
+-- Width — ширина отвала в стадах (м × 2), Speed — стады/с (м/с × 2), Capacity — бункер в снежках.
+Config.Vehicles = {
+	{ Id = 1, Name = "Снежный трактор", Icon = "🚜", Price = 5000, Width = 8, Speed = 4, Capacity = 4000, Color = Color3.fromRGB(240, 130, 30), Accent = Color3.fromRGB(255, 210, 60) },
+	{ Id = 2, Name = "Снегоход Йети", Icon = "🛷", Price = 15000, Width = 12, Speed = 7, Capacity = 8000, Color = Color3.fromRGB(235, 242, 255), Accent = Color3.fromRGB(90, 160, 230) },
+	{ Id = 3, Name = "Ледяной вездеход", Icon = "🧊", Price = 35000, Width = 16, Speed = 10, Capacity = 13000, Color = Color3.fromRGB(120, 210, 255), Accent = Color3.fromRGB(230, 250, 255) },
+	{ Id = 4, Name = "Трактор Йети-великана", Icon = "🦍", Price = 60000, Width = 20, Speed = 13, Capacity = 18000, Color = Color3.fromRGB(70, 110, 200), Accent = Color3.fromRGB(240, 245, 255) },
+	{ Id = 5, Name = "Сани Деда Мороза", Icon = "🎅", Price = 100000, Width = 24, Speed = 16, Capacity = 23000, Color = Color3.fromRGB(200, 30, 40), Accent = Color3.fromRGB(255, 205, 60) },
+}
 
 -- ---------------- Донат ----------------
 -- Roblox сам выдаёт владельцу игры все его Game Pass. false = владелец играет как обычный игрок.
@@ -126,8 +222,42 @@ local function attr(p: Instance, name: string, default: number): number
 	return typeof(v) == "number" and v or default
 end
 
+-- Машина, на которой игрок сейчас едет (или nil).
+function Config.driving(player: Instance): any
+	local id = player:GetAttribute("Driving")
+	return type(id) == "number" and Config.Vehicles[id] or nil
+end
+
+-- Куда складывается снег: бункер машины или сумка.
+function Config.loadAttr(player: Instance): string
+	return Config.driving(player) and "VSnow" or "Snowballs"
+end
+
+function Config.loadCapacity(player: Instance): number
+	local v = Config.driving(player)
+	return v and v.Capacity or Config.bagCapacity(player)
+end
+
+function Config.load(player: Instance): number
+	return attr(player, Config.loadAttr(player), 0)
+end
+
+-- Убирает ли игрок снег прямо сейчас (лопата в руках или едет на машине).
+function Config.canPlow(player: Player): boolean
+	if Config.driving(player) then
+		return true
+	end
+	local character = player.Character
+	local tool = character and character:FindFirstChildOfClass("Tool")
+	return tool ~= nil and tool:GetAttribute("Shovel") ~= nil
+end
+
 -- Ширина полосы очистки в стадах.
 function Config.plowWidth(player: Instance): number
+	local v = Config.driving(player)
+	if v then
+		return v.Width
+	end
 	local sh = Config.Shovels[attr(player, "Shovel", 1)] or Config.Shovels[1]
 	return sh.Width + attr(player, "UpW", 0) * 0.4
 end
@@ -139,6 +269,10 @@ function Config.bagCapacity(player: Instance): number
 end
 
 function Config.walkSpeed(player: Instance): number
+	local v = Config.driving(player)
+	if v then
+		return v.Speed
+	end
 	local pass = player:GetAttribute("PassSpeed") and 1.3 or 1
 	return Config.WALK * (1 + 0.1 * attr(player, "UpSpd", 0)) * pass
 end

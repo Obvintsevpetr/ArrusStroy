@@ -136,16 +136,22 @@ function SnowView.start()
 		end
 	end)
 
-	local lastSnow = player:GetAttribute("Snowballs") or 0
-	player:GetAttributeChangedSignal("Snowballs"):Connect(function()
-		local now = player:GetAttribute("Snowballs") or 0
-		local delta = now - lastSnow
-		lastSnow = now
-		if delta > 0 then
-			pending = math.max(0, pending - delta)
-		else
-			pending = 0
-		end
+	-- снег копится в сумке (Snowballs) или в бункере машины (VSnow)
+	for _, attr in ipairs({ "Snowballs", "VSnow" }) do
+		local last = player:GetAttribute(attr) or 0
+		player:GetAttributeChangedSignal(attr):Connect(function()
+			local now = player:GetAttribute(attr) or 0
+			local delta = now - last
+			last = now
+			if delta > 0 then
+				pending = math.max(0, pending - delta)
+			else
+				pending = 0
+			end
+		end)
+	end
+	player:GetAttributeChangedSignal("Driving"):Connect(function()
+		pending = 0
 	end)
 
 	local queue: { number } = {}
@@ -156,17 +162,15 @@ function SnowView.start()
 	RunService.RenderStepped:Connect(function()
 		local now = os.clock()
 		local root = Util.getRoot(player)
-		local character = player.Character
-		local tool = character and character:FindFirstChildOfClass("Tool")
-		if root and tool and tool:GetAttribute("Shovel") and not workspace:GetAttribute("Victory") then
+		if root and Config.canPlow(player) and not workspace:GetAttribute("Victory") then
 			local pos = root.Position
 			local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
 			if look.Magnitude > 0.01 then
 				look = look.Unit
 				local moved = lastPos and Vector3.new(pos.X - lastPos.X, 0, pos.Z - lastPos.Z).Magnitude or 0
 				lastPos = pos
-				local cap = Config.bagCapacity(player)
-				local budget = math.max(0, cap - (player:GetAttribute("Snowballs") or 0) - pending)
+				local cap = Config.loadCapacity(player)
+				local budget = math.max(0, cap - Config.load(player) - pending)
 				local hw = Config.plowWidth(player) / 2
 				local _, gained, touched, ahead, cells = grid:plow(pos, look, moved, hw, budget)
 				aheadFlag = aheadFlag or ahead
@@ -189,7 +193,11 @@ function SnowView.start()
 					end
 				elseif ahead and budget < 0.1 and now - fullT > 4 then
 					fullT = now
-					UIKit.toast("🎒 Сумка полна! Неси снежки на базу к синему кругу ❄", Color3.fromRGB(110, 60, 20))
+					if Config.driving(player) then
+						UIKit.toast("🚜 Бункер полон! Вези снег на площадку выгрузки у гаража ⬇", Color3.fromRGB(110, 60, 20))
+					else
+						UIKit.toast("🎒 Сумка полна! Неси снежки на базу к синему кругу ❄", Color3.fromRGB(110, 60, 20))
+					end
 				end
 				if #queue > 0 and now - sendT > 0.05 then
 					sendT = now

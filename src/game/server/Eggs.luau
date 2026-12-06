@@ -1,4 +1,4 @@
--- Пасхалки на вершинах гор: фигурка + золотая снежинка. Подошёл к снежинке — получил монеты.
+-- Пасхалки у края долины (возле железной дороги): фигурка + золотая снежинка. Подошёл к снежинке — получил монеты.
 -- Найденные секреты хранятся в атрибуте игрока "Eggs" ("0101…") и в ячейке сохранения.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -72,7 +72,7 @@ function BUILD.igloo(m: Model, base: CFrame)
 	P(m, Vector3.new(3, 3.6, 0.3), base * CFrame.new(0, 1.8, -9.55), Color3.fromRGB(25, 35, 60))
 	local glow = P(m, Vector3.new(1, 1, 1), base * CFrame.new(0, 3, 0), Color3.fromRGB(255, 180, 90), Enum.Material.Neon)
 	glow.Transparency = 1
-	Util.new("PointLight", { Range = 16, Brightness = 2, Color = Color3.fromRGB(255, 170, 80), Parent = glow })
+	Util.new("PointLight", { Range = 14, Brightness = 0.9, Color = Color3.fromRGB(255, 170, 80), Parent = glow })
 end
 
 function BUILD.penguins(m: Model, base: CFrame)
@@ -107,7 +107,7 @@ function BUILD.chest(m: Model, base: CFrame)
 	end
 	local glow = P(m, Vector3.new(1, 1, 1), base * CFrame.new(0, 5, 0), GOLD, Enum.Material.Neon)
 	glow.Transparency = 1
-	Util.new("PointLight", { Range = 14, Brightness = 2, Color = GOLD, Parent = glow })
+	Util.new("PointLight", { Range = 12, Brightness = 0.9, Color = GOLD, Parent = glow })
 end
 
 function BUILD.giant(m: Model, base: CFrame)
@@ -134,7 +134,7 @@ function BUILD.crystal(m: Model, base: CFrame)
 		c.Transparency = 0.25
 	end
 	local glow = P(m, Vector3.new(1.5, 1.5, 1.5), base * CFrame.new(0, 3, 0), Color3.fromRGB(150, 240, 255), Enum.Material.Neon)
-	Util.new("PointLight", { Range = 18, Brightness = 2.5, Color = Color3.fromRGB(120, 230, 255), Parent = glow })
+	Util.new("PointLight", { Range = 14, Brightness = 1, Color = Color3.fromRGB(120, 230, 255), Parent = glow })
 end
 
 -- Золотая снежинка: три перекрещённые палочки + свет + искры.
@@ -153,43 +153,42 @@ local function makeFlake(parent: Instance, pos: Vector3, id: number): Model
 			d.CastShadow = false
 		end
 	end
-	Util.new("PointLight", { Range = 24, Brightness = 3, Color = GOLD, Parent = core })
+	Util.new("PointLight", { Range = 16, Brightness = 1.2, Color = GOLD, Parent = core })
+	-- золотой луч в небо — видно издалека
+	local beam = P(m, Vector3.new(0.7, 90, 0.7), CFrame.new(pos + Vector3.new(0, 46, 0)), GOLD, Enum.Material.Neon)
+	beam.Name = "Beam"
+	beam.Transparency = 0.55
+	beam.CanCollide = false
+	beam.CanQuery = false
+	beam.CastShadow = false
 	Util.new("Sparkles", { SparkleColor = GOLD, Parent = core })
 	m.PrimaryPart = core
 	return m
 end
 
--- Высота поверхности горы в точке (луч сверху вниз по рельефу).
-local function surfaceAt(x: number, z: number): number
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { workspace.Terrain }
-	local hit = workspace:Raycast(Vector3.new(x, 600, z), Vector3.new(0, -700, 0), params)
-	return hit and hit.Position.Y or 0
-end
-
-function Eggs.build(parent: Instance, peaks: { any })
+-- spots — места у края долины (CFrame смотрит к центру).
+function Eggs.build(parent: Instance, spots: { CFrame })
 	local folder = Instance.new("Folder")
 	folder.Name = "Eggs"
 	folder.Parent = parent
-	local n = #Config.Eggs
-	if #peaks == 0 then
-		return
-	end
 	for i, egg in ipairs(Config.Eggs) do
-		-- вершины берём равномерно по кругу гор
-		local peak = peaks[math.clamp(math.floor((i - 0.5) * #peaks / n) + 1, 1, #peaks)]
-		local x, z = peak.pos.X, peak.pos.Z
-		local y = surfaceAt(x, z)
-		-- смотрим в сторону курорта
-		local base = CFrame.lookAt(Vector3.new(x, y - 0.6, z), Vector3.new(0, y - 0.6, 100))
+		local base = spots[i]
+		if not base then
+			break
+		end
 		local m = Builder.model("Egg_" .. egg.Kind, folder)
 		local build = BUILD[egg.Kind]
 		if build then
 			build(m, base)
 		end
-		local flakePos = (base * CFrame.new(-9, 7, -4)).Position
-		flakePos = Vector3.new(flakePos.X, math.max(flakePos.Y, surfaceAt(flakePos.X, flakePos.Z) + 5), flakePos.Z)
+		-- стоят прямо на снегу: сквозь них можно проехать, снег под ними убирается
+		for _, d in ipairs(m:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.CanCollide = false
+				d.CanQuery = false
+			end
+		end
+		local flakePos = (base * CFrame.new(-9, 6, -4)).Position
 		makeFlake(folder, flakePos, i)
 		flakes[i] = flakePos
 	end
