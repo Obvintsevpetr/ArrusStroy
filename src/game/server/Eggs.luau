@@ -1,4 +1,4 @@
--- Пасхалки у края долины (возле железной дороги): фигурка + золотая снежинка. Подошёл к снежинке — получил монеты.
+-- Пасхалки спрятаны в разных уголках долины (без подсказок): фигурка + золотая снежинка. Подошёл к снежинке — получил монеты.
 -- Найденные секреты хранятся в атрибуте игрока "Eggs" ("0101…") и в ячейке сохранения.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -154,13 +154,6 @@ local function makeFlake(parent: Instance, pos: Vector3, id: number): Model
 		end
 	end
 	Util.new("PointLight", { Range = 16, Brightness = 1.2, Color = GOLD, Parent = core })
-	-- золотой луч в небо — видно издалека
-	local beam = P(m, Vector3.new(0.7, 90, 0.7), CFrame.new(pos + Vector3.new(0, 46, 0)), GOLD, Enum.Material.Neon)
-	beam.Name = "Beam"
-	beam.Transparency = 0.55
-	beam.CanCollide = false
-	beam.CanQuery = false
-	beam.CastShadow = false
 	Util.new("Sparkles", { SparkleColor = GOLD, Parent = core })
 	m.PrimaryPart = core
 	return m
@@ -188,7 +181,7 @@ function Eggs.build(parent: Instance, spots: { CFrame })
 				d.CanQuery = false
 			end
 		end
-		local flakePos = (base * CFrame.new(-9, 6, -4)).Position
+		local flakePos = (base * CFrame.new(-7, 4, -3)).Position
 		makeFlake(folder, flakePos, i)
 		flakes[i] = flakePos
 	end

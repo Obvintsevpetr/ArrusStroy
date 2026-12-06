@@ -15,11 +15,15 @@ local freeReasons: { [string]: boolean } = {}
 local modal: TextButton
 local crosshair: Frame
 
+local function driving(): boolean
+	return (player:GetAttribute("Driving") or 0) > 0
+end
+
 local function update()
 	local free = next(freeReasons) ~= nil
 	-- кнопка с Modal = true отпускает мышь в режиме первого лица
 	modal.Modal = free
-	crosshair.Visible = not free
+	crosshair.Visible = not free and not driving()
 	if free then
 		UserInputService.MouseIconEnabled = true
 	end
@@ -119,9 +123,24 @@ local function makeViewModel()
 	end)
 end
 
+-- На машине — вид от третьего лица (камера сзади), пешком — от первого.
+local function applyCamera()
+	if driving() then
+		player.CameraMode = Enum.CameraMode.Classic
+		player.CameraMaxZoomDistance = 60
+		player.CameraMinZoomDistance = 22
+	else
+		player.CameraMinZoomDistance = 0.5
+		player.CameraMode = Enum.CameraMode.LockFirstPerson
+	end
+	if modal then
+		update()
+	end
+end
+
 function FirstPerson.start()
-	player.CameraMode = Enum.CameraMode.LockFirstPerson
-	player.CameraMinZoomDistance = 0.5
+	applyCamera()
+	player:GetAttributeChangedSignal("Driving"):Connect(applyCamera)
 
 	local gui = Util.new("ScreenGui", {
 		Name = "FirstPersonUI",

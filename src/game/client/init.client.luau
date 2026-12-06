@@ -24,6 +24,7 @@ local TrainView = require(script.TrainView)
 Music.start()
 Snowfall.start(320)
 require(Shared.Aurora).start()
+require(Shared.Aurora).start(180) -- сияние и с другой стороны неба
 
 local gui = Hud.build()
 ShopUI.build(gui)
@@ -38,6 +39,7 @@ Plow.start()
 Effects.startGuideBeam()
 task.spawn(EggView.start)
 task.spawn(TrainView.start)
+require(script.SantaFlight).start()
 
 Remotes.event("Notify").OnClientEvent:Connect(function(text)
 	UIKit.toast(text)

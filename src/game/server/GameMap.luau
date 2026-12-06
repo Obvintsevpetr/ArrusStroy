@@ -464,6 +464,73 @@ function GameMap.buildTrain(folder: Instance)
 	end
 end
 
+-- Украшения по всей долине: ёлочки с гирляндами, снеговики, леденцы, подарки.
+-- Стоят прямо на снегу и не мешают (сквозь них можно пройти и проехать).
+function GameMap.decorate(folder: Instance, avoid: { CFrame }, bulbs: { BasePart })
+	local m = Builder.model("Decorations", folder)
+	local rng = Random.new(1231)
+	local c0, R = Config.VALLEY_C, Config.VALLEY_R
+	local placed: { Vector3 } = {}
+	for _, cf in ipairs(avoid) do
+		table.insert(placed, cf.Position)
+	end
+	table.insert(placed, Vector3.new(-100, 0, 60)) -- большая ёлка
+	local function free(p: Vector3, gap: number): boolean
+		if (p - c0).Magnitude > R - 22 then
+			return false
+		end
+		if Config.inRect(p.X, p.Z, { -48, -48, 48, 48 }) or Config.inRect(p.X, p.Z, { -106, -48, -36, 26 }) then
+			return false
+		end
+		for _, q in ipairs(placed) do
+			if (Vector3.new(q.X, 0, q.Z) - p).Magnitude < gap then
+				return false
+			end
+		end
+		return true
+	end
+	local kinds = { "pine", "pine", "pine", "snowman", "cane", "gifts" }
+	local count, tries = 0, 0
+	while count < 60 and tries < 2000 do
+		tries += 1
+		local a = rng:NextNumber(0, math.pi * 2)
+		local d = math.sqrt(rng:NextNumber(0.02, 1)) * (R - 22)
+		local p = c0 + Vector3.new(math.cos(a) * d, 0, math.sin(a) * d)
+		if free(p, 26) then
+			table.insert(placed, p)
+			count += 1
+			local kind = kinds[rng:NextInteger(1, #kinds)]
+			if kind == "pine" then
+				local _, b = Builder.pine(m, p + Vector3.new(0, Config.FLOOR, 0), rng:NextNumber(10, 16), { lights = true, star = rng:NextNumber() < 0.5, layers = 3, name = "DecoTree" })
+				for _, x in ipairs(b) do
+					table.insert(bulbs, x)
+				end
+			elseif kind == "snowman" then
+				Builder.snowman(m, p + Vector3.new(0, Config.FLOOR, 0), rng:NextNumber(0.8, 1.2), rng:NextNumber(0, math.pi * 2))
+			elseif kind == "cane" then
+				for k = 0, 1 do
+					local q = p + Vector3.new(k * 3 - 1.5, 0, 0)
+					for s = 0, 5 do
+						Util.part({ Name = "Cane", Size = Vector3.new(0.7, 1, 0.7), CFrame = CFrame.new(q + Vector3.new(0, Config.FLOOR + 0.5 + s, 0)), Color = s % 2 == 0 and Color3.fromRGB(220, 30, 40) or Color3.new(1, 1, 1), Parent = m })
+					end
+					Util.part({ Name = "Cane", Size = Vector3.new(0.7, 0.7, 2), CFrame = CFrame.new(q + Vector3.new(0, Config.FLOOR + 6.3, 0.65)), Color = Color3.fromRGB(220, 30, 40), Parent = m })
+				end
+			else
+				for k = 1, 4 do
+					Builder.present(m, p + Vector3.new(rng:NextNumber(-2.5, 2.5), Config.FLOOR, rng:NextNumber(-2.5, 2.5)), rng:NextNumber(1.2, 2.2))
+				end
+			end
+		end
+	end
+	-- украшения без столкновений
+	for _, d in ipairs(m:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.CanCollide = false
+			d.CanQuery = false
+		end
+	end
+end
+
 function GameMap.build(): MapInfo
 	Builder.clearDefault()
 	Builder.nightLighting()
@@ -607,24 +674,24 @@ function GameMap.build(): MapInfo
 		Builder.lamp(folder, p, 10)
 	end
 
-	-- Табличка-подсказка про секреты
-	Util.part({
-		Name = "SignPost",
-		Size = Vector3.new(0.6, 7, 0.6),
-		CFrame = CFrame.new(14, 3.5, 34),
-		Color = Builder.WOOD,
-		Parent = folder,
-	})
-	Builder.sign(folder, CFrame.new(14, 7.5, 34), Vector2.new(15, 3.2), "🔍 8 секретов у железной дороги — ищи золотые лучи!", nil, Color3.fromRGB(110, 60, 150))
-
 	local garage = GameMap.buildGarage(folder)
 	GameMap.buildBorder(folder)
+	-- Секреты в разных уголках долины: смотрят в сторону центра
 	local eggSpots = {}
-	for i = 1, #Config.Eggs do
-		local a = math.rad(22.5 + (i - 1) * 360 / #Config.Eggs)
-		local p = c0 + Vector3.new(math.cos(a), 0, math.sin(a)) * 188
-		table.insert(eggSpots, CFrame.lookAt(Vector3.new(p.X, Config.FLOOR, p.Z), Vector3.new(c0.X, Config.FLOOR, c0.Z)))
+	for _, p in ipairs({
+		Vector3.new(-30, 0, -92), -- йети за шале, на заднем дворе
+		Vector3.new(-128, 0, 172), -- сани на вершине лыжного склона
+		Vector3.new(-132, 0, -48), -- иглу в углу сада снеговиков
+		Vector3.new(132, 0, -48), -- пингвины в конце тропы у катка
+		Vector3.new(-92, 0, 62), -- сундук прямо под большой ёлкой
+		Vector3.new(32, 0, 292), -- снеговик-великан в конце дороги к горам
+		Vector3.new(-205, 0, 95), -- золотая ёлка на западном краю
+		Vector3.new(205, 0, 150), -- кристалл на восточном краю
+	}) do
+		local look = (p - c0).Magnitude > 1 and c0 or p + Vector3.new(0, 0, 1)
+		table.insert(eggSpots, CFrame.lookAt(Vector3.new(p.X, Config.FLOOR, p.Z), Vector3.new(look.X, Config.FLOOR, look.Z)))
 	end
+	GameMap.decorate(folder, eggSpots, bulbs)
 
 	-- Снеговики и подарки на базе
 	Builder.snowman(folder, Vector3.new(-30, 0, 26), 1, math.rad(200))

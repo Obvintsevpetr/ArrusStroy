@@ -76,8 +76,8 @@ function Aurora.start(direction: number?)
 			s.lower.CFrame = face
 			s.upper.CFrame = face * CFrame.new(0, 72, 0)
 			local glow = (math.sin(t * 0.7 + s.ph) + 1) / 2
-			s.lower.Transparency = 0.86 - glow * 0.3
-			s.upper.Transparency = 0.93 - glow * 0.2
+			s.lower.Transparency = 0.74 - glow * 0.36
+			s.upper.Transparency = 0.86 - glow * 0.26
 		end
 	end)
 	return model

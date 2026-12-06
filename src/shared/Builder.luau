@@ -76,14 +76,14 @@ end
 -- Глубокая новогодняя ночь: звёзды, луна, тёмно-синие тени, сильное свечение огней.
 function Builder.nightLighting()
 	Lighting.ClockTime = 0.3
-	Lighting.Brightness = 1.2
-	Lighting.Ambient = Color3.fromRGB(45, 55, 95)
-	Lighting.OutdoorAmbient = Color3.fromRGB(85, 100, 150)
+	Lighting.Brightness = 1.8
+	Lighting.Ambient = Color3.fromRGB(62, 72, 118)
+	Lighting.OutdoorAmbient = Color3.fromRGB(115, 130, 180)
 	Lighting.ColorShift_Top = Color3.fromRGB(120, 140, 200)
 	Lighting.GlobalShadows = true
 	Lighting.EnvironmentDiffuseScale = 0.4
 	Lighting.EnvironmentSpecularScale = 0.8
-	Lighting.ExposureCompensation = 0.25
+	Lighting.ExposureCompensation = 0.45
 
 	local sky = ensure("Sky", Lighting)
 	sky.StarCount = 5000
@@ -362,6 +362,10 @@ end
 
 -- Надпись, висящая в воздухе над объектом.
 function Builder.billboard(adornee: BasePart, text: string, size: UDim2, offset: Vector3, color: Color3?): TextLabel
+	-- размер в стадах (а не в пикселях): вдали надпись уменьшается, как обычный предмет
+	if size.X.Scale == 0 and size.Y.Scale == 0 then
+		size = UDim2.fromScale(size.X.Offset / 20, size.Y.Offset / 20)
+	end
 	local gui = Util.new("BillboardGui", {
 		Size = size,
 		StudsOffsetWorldSpace = offset,
