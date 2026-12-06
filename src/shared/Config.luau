@@ -81,8 +81,10 @@ Config.Passes = {
 	{ Key = "PassVip", Name = "VIP-лопата", Icon = "👑", Price = 299, Id = 0, Desc = "Золотая лопата шире всех (5.2 м) — сразу. Навсегда." },
 }
 Config.Products = {
-	{ Key = "Coins1k", Name = "1 000 монет", Icon = "💰", Price = 25, Id = 0, Desc = "Монеты сразу в твою ячейку сохранения." },
-	{ Key = "Coins10k", Name = "10 000 монет", Icon = "💎", Price = 149, Id = 0, Desc = "Большая пачка монет в твою ячейку." },
+	{ Key = "Coins1k", Name = "1 000 монет", Icon = "💰", Price = 25, Id = 0, Coins = 1000, Desc = "Монеты сразу в твою ячейку сохранения." },
+	{ Key = "Coins10k", Name = "10 000 монет", Icon = "💎", Price = 149, Id = 0, Coins = 10000, Desc = "Большая пачка монет в твою ячейку." },
+	{ Key = "Coins15k", Name = "15 000 монет", Icon = "💎", Price = 199, Id = 0, Coins = 15000, Desc = "Ещё больше монет — на лучшие лопаты." },
+	{ Key = "Coins20k", Name = "20 000 монет", Icon = "👑", Price = 249, Id = 0, Coins = 20000, Desc = "Самая выгодная пачка монет." },
 	{ Key = "AutoSell", Name = "Авто-продажа", Icon = "🚀", Price = 35, Id = 0, Desc = "10 минут снежки продаются сами, где бы ты ни был." },
 }
 

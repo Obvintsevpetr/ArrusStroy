@@ -68,12 +68,15 @@ local function checkPasses(player: Player)
 end
 
 local function grantProduct(player: Player, key: string)
-	if key == "Coins1k" then
-		player:SetAttribute("Coins", (player:GetAttribute("Coins") or 0) + 1000)
-		notifyEvent:FireClient(player, "💰 +1 000 монет! Спасибо за поддержку ❤")
-	elseif key == "Coins10k" then
-		player:SetAttribute("Coins", (player:GetAttribute("Coins") or 0) + 10000)
-		notifyEvent:FireClient(player, "💎 +10 000 монет! Спасибо за поддержку ❤")
+	local product
+	for _, p in ipairs(Config.Products) do
+		if p.Key == key then
+			product = p
+		end
+	end
+	if product and product.Coins then
+		player:SetAttribute("Coins", (player:GetAttribute("Coins") or 0) + product.Coins)
+		notifyEvent:FireClient(player, ("%s +%s монет! Спасибо за поддержку ❤"):format(product.Icon, (product.Name:gsub(" монет", ""))))
 	elseif key == "AutoSell" then
 		local now = workspace:GetServerTimeNow()
 		local untilT = math.max(player:GetAttribute("AutoSellUntil") or 0, now) + 600
