@@ -15,6 +15,7 @@ if arriving then
 end
 
 local LoadingScreen = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("LoadingScreen"))
+require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Lang")).start()
 local data = TeleportService:GetLocalPlayerTeleportData()
 local slot = type(data) == "table" and tonumber(data.slot) or 1
 local names = type(data) == "table" and type(data.names) == "table" and data.names or { player.DisplayName }

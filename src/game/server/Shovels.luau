@@ -3,16 +3,18 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Util = require(Shared.Util)
+local Lang = require(Shared.Lang)
 
 local Shovels = {}
 
 local GRIP = CFrame.new(0, 0, -1.3) * CFrame.Angles(math.rad(-20), 0, 0)
 local SWING = CFrame.new(0, 0, -1.3) * CFrame.Angles(math.rad(-75), 0, 0)
 
-local function makeTool(tier): Tool
+local function makeTool(tier, player: Player): Tool
 	local tool = Instance.new("Tool")
-	tool.Name = tier.Name
-	tool.ToolTip = ("Чистит полосу %.1f м"):format(tier.Width / 2)
+	-- инструмент виден только своему игроку — называем на его языке
+	tool.Name = Lang.t(tier.Name, player)
+	tool.ToolTip = Lang.t(("Чистит полосу %.1f м"):format(tier.Width / 2), player)
 	tool.CanBeDropped = false
 	tool.Grip = GRIP
 	tool:SetAttribute("Shovel", tier.Id)
@@ -75,7 +77,7 @@ function Shovels.give(player: Player, equip: boolean?)
 		end
 	end
 
-	local tool = makeTool(tier)
+	local tool = makeTool(tier, player)
 	tool.Parent = backpack
 	if (wasEquipped or equip) and character then
 		local humanoid = character:FindFirstChildOfClass("Humanoid")

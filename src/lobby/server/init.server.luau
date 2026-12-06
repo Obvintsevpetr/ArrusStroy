@@ -23,10 +23,10 @@ local function onPlayerAdded(player: Player)
 	local leaderstats = Instance.new("Folder")
 	leaderstats.Name = "leaderstats"
 	local wins = Instance.new("IntValue")
-	wins.Name = "Победы"
+	wins.Name = "Wins"
 	wins.Parent = leaderstats
 	local snow = Instance.new("NumberValue")
-	snow.Name = "Снег (м)"
+	snow.Name = "Snow (m³)"
 	snow.Parent = leaderstats
 	leaderstats.Parent = player
 

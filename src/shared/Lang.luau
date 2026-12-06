@@ -1,0 +1,406 @@
+-- Языки: игра написана по-русски, а игрокам с другим языком Roblox тексты
+-- автоматически подменяются на английские (интерфейс, вывески, подсказки, сообщения).
+-- Ключи — русские строки как в коде; %d / %s / %.1f / %02d — подстановки (порядок тот же).
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Lang = {}
+
+local EN: { [string]: string } = {
+	-- ---------- экраны загрузки ----------
+	["Голубая рамка показывает, где лопата снимет снег"] = "The blue frame shows where your shovel will clear snow",
+	["Убери 90% квадрата — остаток растает сам"] = "Clear 90% of a square — the rest melts by itself",
+	["Продавай снежки на синем круге у базы"] = "Sell snowballs on the blue circle at the base",
+	["В шале стоит компьютер улучшений — загляни!"] = "There's an upgrade computer in the chalet — check it out!",
+	["Шире лопата — быстрее уборка"] = "Wider shovel — faster clearing",
+	["Прогресс сохраняется в выбранную ячейку 💾"] = "Progress is saved to your chosen slot 💾",
+	["Загружаем…"] = "Loading…",
+	["Прогреваем гондолу…"] = "Warming up the gondola…",
+	["Насыпаем снег…"] = "Piling up snow…",
+	["Зажигаем гирлянды…"] = "Lighting the garlands…",
+	["Почти готово…"] = "Almost ready…",
+	["Готово! ❄"] = "Ready! ❄",
+	["🎄 Новогодний дом"] = "🎄 Holiday House",
+	["Возвращаемся в лобби"] = "Returning to the lobby",
+	["Добро пожаловать!"] = "Welcome!",
+	["Растапливаем камин…"] = "Lighting the fireplace…",
+	["Наряжаем ёлку…"] = "Decorating the tree…",
+	["Запускаем паровозик…"] = "Starting the toy train…",
+	["🏔 Горный курорт"] = "🏔 Mountain Resort",
+	["Приватный сервер • 💾 Ячейка сохранения %d"] = "Private server • 💾 Save slot %d",
+	["Поднимаемся на гондоле…"] = "Riding up the gondola…",
+	["Насыпаем свежий снег…"] = "Piling up fresh snow…",
+	["Зажигаем гирлянды на шале…"] = "Lighting the chalet garlands…",
+	["Раздаём лопаты…"] = "Handing out shovels…",
+	["Бронируем приватный сервер…"] = "Booking a private server…",
+	["Собираем команду…"] = "Gathering the team…",
+	["Садимся в гондолу…"] = "Boarding the gondola…",
+	["Летим в горы…"] = "Flying to the mountains…",
+	["💡 %s"] = "💡 %s",
+	["👤 %s"] = "👤 %s",
+
+	-- ---------- лопаты и сумки ----------
+	["Деревянная лопата"] = "Wooden Shovel",
+	["Стальная лопата"] = "Steel Shovel",
+	["Широкая лопата"] = "Wide Shovel",
+	["Ручной снегоуборщик"] = "Snow Pusher",
+	["Снегомёт"] = "Snow Blower",
+	["Лопата Деда Мороза"] = "Santa's Shovel",
+	["👑 VIP-лопата"] = "👑 VIP Shovel",
+	["Холщовая сумка"] = "Canvas Bag",
+	["Рюкзак"] = "Backpack",
+	["Большой рюкзак"] = "Big Backpack",
+	["Сани"] = "Sled",
+	["Снежный контейнер"] = "Snow Container",
+	["Мешок Деда Мороза"] = "Santa's Sack",
+	["Чистит полосу %.1f м"] = "Clears a %.1f m strip",
+
+	-- ---------- улучшения ----------
+	["Бонус за квадрат"] = "Square Bonus",
+	["Монеты за каждый очищенный квадрат 10×10 м."] = "Coins for every cleared 10×10 m square.",
+	["Выплата"] = "Payout",
+	["Больше монет за каждый проданный снежок."] = "More coins for every snowball sold.",
+	["Сумка"] = "Bag",
+	["+25% вместимости любой сумки за уровень."] = "+25% capacity for any bag per level.",
+	["Ширина лопаты"] = "Shovel Width",
+	["+0.2 м к ширине очистки за уровень."] = "+0.2 m clearing width per level.",
+	["Скорость ходьбы"] = "Walk Speed",
+	["+10% к скорости ходьбы за уровень."] = "+10% walk speed per level.",
+	["+%d 💰 за квадрат"] = "+%d 💰 per square",
+	["×%s за снежок"] = "×%s per snowball",
+	["+%d%% вместимости"] = "+%d%% capacity",
+	["+%.1f м ширины"] = "+%.1f m width",
+	["+%d%% скорости"] = "+%d%% speed",
+	["🖥 Улучшить снаряжение"] = "🖥 Upgrade Your Gear",
+	["приобретено"] = "unlocked",
+	["КУПИТЬ"] = "BUY",
+	["%s  •  уровень %d / %d"] = "%s  •  level %d / %d",
+	["Сейчас: %s  →  %s"] = "Now: %s  →  %s",
+	["КУПИТЬ  💰 %s"] = "BUY  💰 %s",
+	["Сейчас: %s  •  максимум"] = "Now: %s  •  maxed",
+	["МАКС ✔"] = "MAX ✔",
+
+	-- ---------- зоны ----------
+	["Двор шале"] = "Chalet Yard",
+	["Дорога для гостей"] = "Guest Road",
+	["Площадь с ёлкой"] = "Tree Plaza",
+	["Каток"] = "Ice Rink",
+	["Парковка для автобуса"] = "Bus Parking",
+	["%d. %s • %d квадратов"] = "%d. %s • %d squares",
+
+	-- ---------- донат ----------
+	["×2 монеты"] = "×2 Coins",
+	["Вдвое больше монет за каждый снежок. Навсегда."] = "Double coins for every snowball. Forever.",
+	["Бездонная сумка"] = "Bottomless Bag",
+	["Любая сумка вмещает вдвое больше. Навсегда."] = "Every bag holds twice as much. Forever.",
+	["Быстрые ноги"] = "Fast Feet",
+	["+30% к скорости ходьбы. Навсегда."] = "+30% walk speed. Forever.",
+	["VIP-лопата"] = "VIP Shovel",
+	["Золотая лопата шире всех (5.2 м) — сразу. Навсегда."] = "Golden shovel, the widest of all (5.2 m) — right away. Forever.",
+	["1 000 монет"] = "1,000 Coins",
+	["Монеты сразу в твою ячейку сохранения."] = "Coins go straight to your save slot.",
+	["10 000 монет"] = "10,000 Coins",
+	["Большая пачка монет в твою ячейку."] = "A big stack of coins for your slot.",
+	["15 000 монет"] = "15,000 Coins",
+	["Ещё больше монет — на лучшие лопаты."] = "Even more coins — for the best shovels.",
+	["20 000 монет"] = "20,000 Coins",
+	["Самая выгодная пачка монет."] = "The best-value coin pack.",
+	["Авто-продажа"] = "Auto-Sell",
+	["10 минут снежки продаются сами, где бы ты ни был."] = "For 10 minutes snowballs sell themselves, wherever you are.",
+	["🏪 Магазин"] = "🏪 Shop",
+	["⭐ ХИТ"] = "⭐ HOT",
+	["Есть ✔"] = "Owned ✔",
+	["Скоро в продаже 🎁"] = "Coming soon 🎁",
+	["МАГАЗИН"] = "SHOP",
+	["🚀 Авто-продажа %d:%02d"] = "🚀 Auto-Sell %d:%02d",
+	["%s +%s монет! Спасибо за поддержку ❤"] = "%s +%s coins! Thanks for your support ❤",
+	["🚀 Авто-продажа включена на 10 минут!"] = "🚀 Auto-Sell is on for 10 minutes!",
+	["%s %s — куплено навсегда! Спасибо ❤"] = "%s %s — yours forever! Thank you ❤",
+
+	-- ---------- магазин базы ----------
+	["🛒 Магазин базы"] = "🛒 Base Shop",
+	["Ширина очистки %.1f м — за один проход"] = "Clears %.1f m in a single pass",
+	["Вмещает %s снежков"] = "Holds %s snowballs",
+	["В руках ✔"] = "Equipped ✔",
+	["Хуже"] = "Worse",
+	["🧹 Лопаты"] = "🧹 Shovels",
+	["🎒 Сумки"] = "🎒 Bags",
+	["Куплено: %s 🎁"] = "Bought: %s 🎁",
+	["У тебя уже есть это или лучше"] = "You already have this or better",
+	["Подойди к магазину на базе"] = "Go to the shop at the base",
+	["Не хватает %s монет"] = "You need %s more coins",
+	["Ошибка"] = "Error",
+	["Подойди к компьютеру в шале"] = "Go to the computer in the chalet",
+	["Уже максимум ✔"] = "Already maxed ✔",
+	["Улучшено: %s — уровень %d ⬆"] = "Upgraded: %s — level %d ⬆",
+
+	-- ---------- карта курорта ----------
+	["🖥 УЛУЧШЕНИЯ"] = "🖥 UPGRADES",
+	["⬆ УЛУЧШЕНИЯ\nнажми E"] = "⬆ UPGRADES\npress E",
+	["Открыть улучшения"] = "Open upgrades",
+	["Компьютер улучшений"] = "Upgrade computer",
+	["❄ ПРОДАТЬ СНЕЖКИ ❄"] = "❄ SELL SNOWBALLS ❄",
+	["🛒 МАГАЗИН"] = "🛒 SHOP",
+	["Открыть магазин"] = "Open shop",
+	["Лопаты и сумки"] = "Shovels and bags",
+
+	-- ---------- интерфейс курорта ----------
+	["🎄 Готовим курорт к Новому году"] = "🎄 Getting the resort ready for the holidays",
+	["Снег убран: %d%%  •  квадратов %d / %d"] = "Snow cleared: %d%%  •  squares %d / %d",
+	["🎉 Гости приехали! С Новым годом!"] = "🎉 The guests have arrived! Happy New Year!",
+	["🎒 Сумка полна! Беги на базу к синему кругу — продай снежки"] = "🎒 Bag full! Run to the blue circle at the base — sell your snowballs",
+	["💰 %s монет"] = "💰 %s coins",
+	["❄ Снежки: %s / %s"] = "❄ Snowballs: %s / %s",
+	["🧹 %s • ширина %.1f м"] = "🧹 %s • width %.1f m",
+	["🎒 %s"] = "🎒 %s",
+	["▦ Квадрат очищен! +%s ❄ и бонус +%s 💰  •  %s"] = "▦ Square cleared! +%s ❄ and a +%s 💰 bonus  •  %s",
+	["▦ Квадрат очищен! +%s ❄  •  %s"] = "▦ Square cleared! +%s ❄  •  %s",
+	["Продано %s снежков → +%s 💰"] = "Sold %s snowballs → +%s 💰",
+	["🎒 Сумка полна! Неси снежки на базу к синему кругу ❄"] = "🎒 Bag full! Take your snowballs to the blue circle at the base ❄",
+	["💾 Загружена ячейка %d"] = "💾 Loaded save slot %d",
+	["💾 Новая игра в ячейке %d"] = "💾 New game in save slot %d",
+	["Убери снег до приезда гостей! Иди с лопатой по снегу — он убирается полосой ❄"] = "Clear the snow before the guests arrive! Walk over the snow with your shovel — it clears a strip ❄",
+	["🎉 Весь снег убран! Гости уже едут!"] = "🎉 All the snow is cleared! The guests are on their way!",
+	["🎉 ГОСТИ ПРИЕХАЛИ! 🎉"] = "🎉 THE GUESTS ARE HERE! 🎉",
+	["🎉 С НОВЫМ ГОДОМ! 🎉"] = "🎉 HAPPY NEW YEAR! 🎉",
+	["Весь снег убран — гости приехали!"] = "All the snow is cleared — the guests have arrived!",
+	["⏱ Время: %02d:%02d   •   ❄ Ты убрал: %s м"] = "⏱ Time: %02d:%02d   •   ❄ You cleared: %s m",
+	["Возвращение в лобби через %d с"] = "Back to the lobby in %d s",
+	["Летим в лобби…"] = "Flying to the lobby…",
+
+	-- ---------- лобби ----------
+	["❄ НОВОГОДНИЙ СНЕГОПАД ❄"] = "❄ HOLIDAY SNOWFALL ❄",
+	["ЯЧЕЙКА %d"] = "PAD %d",
+	["Свободно"] = "Free",
+	["Летим в горы! ✈"] = "Off to the mountains! ✈",
+	["Старт через %d…"] = "Starting in %d…",
+	["Игроков: %d / %d"] = "Players: %d / %d",
+	["Хозяин выбирает…"] = "Host is choosing…",
+	["Теперь ты хозяин ячейки 👑"] = "You're the pad host now 👑",
+	["Подожди: хозяин ячейки ещё выбирает число игроков"] = "Wait: the pad host is still choosing the player count",
+	["Эта ячейка заполнена — выбери другую ❄"] = "This pad is full — pick another one ❄",
+	["Ты в команде! Ждём остальных"] = "You're on the team! Waiting for the others",
+	["В Studio телепорт не работает — открой Game.rbxl и нажми Play. После публикации всё заработает"] = "Teleport doesn't work in Studio — open Game.rbxl and press Play. It works once published",
+	["Не получилось запустить игру, попробуй ещё раз"] = "Couldn't start the game, please try again",
+	["В ячейке уже больше игроков"] = "There are already more players on this pad",
+	["Телепорт не удался, попробуй ещё раз"] = "Teleport failed, please try again",
+	["🎄 С наступающим Новым годом! 🎄"] = "🎄 Happy Holidays! 🎄",
+	["Встань в ячейку, чтобы начать игру ❄"] = "Step onto a pad to start the game ❄",
+	["Ячейка"] = "Pad",
+	["Сколько вас будет?"] = "How many players?",
+	["✖ Выйти"] = "✖ Leave",
+	["💾 Ячейки сохранения"] = "💾 Save Slots",
+	["только что"] = "just now",
+	["%d мин назад"] = "%d min ago",
+	["%d ч назад"] = "%d h ago",
+	["%d дн назад"] = "%d d ago",
+	["Ячейка %d очищена"] = "Slot %d cleared",
+	["Нажми 🗑 ещё раз, чтобы удалить сохранение"] = "Press 🗑 again to delete the save",
+	["Ячейка %d%s"] = "Slot %d%s",
+	["Пусто — новая игра ❄"] = "Empty — new game ❄",
+	["💰 %s  •  🧹 %s"] = "💰 %s  •  🧹 %s",
+	["▦ %d/60 квадратов  •  ⬆ %d/17  •  🏆 %d"] = "▦ %d/60 squares  •  ⬆ %d/17  •  🏆 %d",
+	["🕒 %s"] = "🕒 %s",
+	["✔ %s"] = "✔ %s",
+	["⏳ ожидание…"] = "⏳ waiting…",
+	["⏳ Ожидание игроков %d / %d — зови друзей в эту ячейку!"] = "⏳ Waiting for players %d / %d — invite friends to this pad!",
+	["Игроков %d / %d"] = "Players %d / %d",
+	["Хозяин выбирает число игроков…"] = "Host is choosing the player count…",
+}
+
+-- ---------------- язык игрока ----------------
+local RU_LOCALES = { ru = true, be = true, kk = true }
+
+function Lang.isRu(player: Player?): boolean
+	local p = player or Players.LocalPlayer
+	local id = p and p.LocaleId or "ru-ru"
+	return RU_LOCALES[string.lower(string.sub(id, 1, 2))] == true
+end
+
+-- ---------------- разбор шаблонов ----------------
+local function hasCyrillic(s: string): boolean
+	-- кириллица в UTF-8 начинается с байтов 0xD0 / 0xD1
+	return string.find(s, "[\208\209]") ~= nil
+end
+
+local MAGIC = "([%^%$%(%)%.%[%]%*%+%-%?])"
+
+type Entry = { pat: string, en: string, kinds: { string }, literal: number, endsWithText: boolean }
+
+local exact: { [string]: string } = {}
+local patterns: { Entry } = {}
+
+-- ключ → шаблон Lua; kinds — тип каждой подстановки ("s" — текст, переводим тоже)
+local function compile(key: string, en: string)
+	local out, kinds, literal = {}, {}, 0
+	local i = 1
+	local lastWasCapture = false
+	while i <= #key do
+		local c = string.sub(key, i, i)
+		if c == "%" then
+			local spec = string.match(key, "^%%[%-%d%.]*[dsf%%]", i)
+			if spec == "%%" then
+				table.insert(out, "%%")
+				literal += 1
+				lastWasCapture = false
+			elseif spec then
+				local kind = string.sub(spec, -1)
+				table.insert(kinds, kind)
+				table.insert(out, kind == "s" and "(.-)" or kind == "d" and "(%-?%d+)" or "(%-?[%d%.]+)")
+				lastWasCapture = kind == "s"
+			end
+			i += spec and #spec or 1
+		else
+			table.insert(out, (string.gsub(c, MAGIC, "%%%1")))
+			literal += 1
+			lastWasCapture = false
+			i += 1
+		end
+	end
+	if #kinds == 0 then
+		exact[key] = en
+	else
+		table.insert(patterns, {
+			pat = table.concat(out),
+			en = en,
+			kinds = kinds,
+			literal = literal,
+			endsWithText = lastWasCapture,
+		})
+	end
+end
+
+for key, en in pairs(EN) do
+	compile(key, en)
+end
+-- сначала более длинные (конкретные) шаблоны
+table.sort(patterns, function(a, b)
+	return a.literal > b.literal
+end)
+local exactList = {}
+for key in pairs(exact) do
+	table.insert(exactList, key)
+end
+table.sort(exactList, function(a, b)
+	return #a > #b
+end)
+
+local translate: (string, number?) -> string
+
+-- подставить захваченные значения в английский шаблон
+local function fill(en: string, caps: { string }, kinds: { string }, depth: number): string
+	local n = 0
+	return (
+		string.gsub(en, "%%[%-%d%.]*[dsf%%]", function(spec)
+			if spec == "%%" then
+				return "%"
+			end
+			n += 1
+			local v = caps[n] or ""
+			if kinds[n] == "s" then
+				v = translate(v, depth + 1)
+			end
+			return v
+		end)
+	)
+end
+
+translate = function(text: string, depth: number?): string
+	local d = depth or 0
+	if d > 4 or text == "" or not hasCyrillic(text) then
+		return text
+	end
+	local hit = exact[text]
+	if hit then
+		return hit
+	end
+	-- целиком по шаблону
+	for _, e in ipairs(patterns) do
+		local caps = { string.match(text, "^" .. e.pat .. "$") }
+		if #caps > 0 then
+			return fill(e.en, caps, e.kinds, d)
+		end
+	end
+	-- части строки: известные фразы внутри
+	local out = text
+	for _, e in ipairs(patterns) do
+		if not hasCyrillic(out) then
+			break
+		end
+		local onlyNumbers = not table.find(e.kinds, "s")
+		if onlyNumbers then
+			out = string.gsub(out, e.pat, function(...)
+				return fill(e.en, { ... }, e.kinds, d)
+			end)
+		end
+	end
+	for _, key in ipairs(exactList) do
+		if not hasCyrillic(out) then
+			break
+		end
+		if #key >= 4 then
+			out = string.gsub(out, (string.gsub(key, MAGIC, "%%%1")), (string.gsub(exact[key], "%%", "%%%%")))
+		end
+	end
+	return out
+end
+
+-- Перевести строку для игрока (на клиенте — для себя).
+function Lang.t(text: string, player: Player?): string
+	if Lang.isRu(player) then
+		return text
+	end
+	return translate(text)
+end
+
+-- ---------------- автоперевод интерфейса на клиенте ----------------
+local watched = setmetatable({}, { __mode = "k" })
+
+local function hookText(obj: Instance, prop: string)
+	local function apply()
+		local v = (obj :: any)[prop]
+		if type(v) == "string" and hasCyrillic(v) then
+			local tr = translate(v)
+			if tr ~= v then
+				(obj :: any)[prop] = tr
+			end
+		end
+	end
+	apply()
+	obj:GetPropertyChangedSignal(prop):Connect(apply)
+end
+
+local function watch(obj: Instance)
+	if watched[obj] then
+		return
+	end
+	if obj:IsA("TextLabel") or obj:IsA("TextButton") then
+		watched[obj] = true
+		hookText(obj, "Text")
+	elseif obj:IsA("ProximityPrompt") then
+		watched[obj] = true
+		hookText(obj, "ActionText")
+		hookText(obj, "ObjectText")
+	end
+end
+
+local started = false
+function Lang.start()
+	if started or not RunService:IsClient() then
+		return
+	end
+	started = true
+	if Lang.isRu() then
+		return
+	end
+	local function cover(root: Instance)
+		for _, d in ipairs(root:GetDescendants()) do
+			watch(d)
+		end
+		root.DescendantAdded:Connect(watch)
+	end
+	cover(Players.LocalPlayer:WaitForChild("PlayerGui"))
+	cover(workspace)
+end
+
+return Lang

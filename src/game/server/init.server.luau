@@ -45,8 +45,8 @@ local function syncLeaderstats(player: Player)
 	if not ls then
 		return
 	end
-	local coins = ls:FindFirstChild("Монеты") :: IntValue?
-	local cleared = ls:FindFirstChild("Снег (м³)") :: NumberValue?
+	local coins = ls:FindFirstChild("Coins") :: IntValue?
+	local cleared = ls:FindFirstChild("Snow (m³)") :: NumberValue?
 	if coins then
 		coins.Value = player:GetAttribute("Coins") or 0
 	end
@@ -156,10 +156,10 @@ local function onPlayerAdded(player: Player)
 	local ls = Instance.new("Folder")
 	ls.Name = "leaderstats"
 	local coins = Instance.new("IntValue")
-	coins.Name = "Монеты"
+	coins.Name = "Coins"
 	coins.Parent = ls
 	local cleared = Instance.new("NumberValue")
-	cleared.Name = "Снег (м³)"
+	cleared.Name = "Snow (m³)"
 	cleared.Parent = ls
 	ls.Parent = player
 

@@ -1,6 +1,7 @@
 -- Клиент ИГРЫ: музыка, снегопад, интерфейс, магазин, копание, эффекты.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+require(Shared.Lang).start() -- английский для игроков не из России
 local Music = require(Shared.Music)
 local Snowfall = require(Shared.Snowfall)
 local UIKit = require(Shared.UIKit)
