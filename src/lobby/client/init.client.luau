@@ -2,6 +2,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 require(Shared.Lang).start() -- английский для игроков не из России
+require(Shared.Fonts).start() -- единый шрифт Nunito (как Gagalin)
 local Music = require(Shared.Music)
 local Snowfall = require(Shared.Snowfall)
 local UIKit = require(Shared.UIKit)

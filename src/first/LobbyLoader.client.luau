@@ -15,6 +15,7 @@ end
 
 local LoadingScreen = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("LoadingScreen"))
 require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Lang")).start()
+require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Fonts")).start()
 local screen = LoadingScreen.create("🎄 Новогодний дом", arriving and "Возвращаемся в лобби" or "Добро пожаловать!", {})
 screen.gui.Parent = playerGui
 if arriving then
