@@ -12,6 +12,7 @@ local SnowField = require(script.SnowField)
 local Shovels = require(script.Shovels)
 local Victory = require(script.Victory)
 local SaveStore = require(Shared.SaveStore)
+local Donate = require(script.Donate)
 
 local plowFxEvent = Remotes.event("PlowFx")
 local gainEvent = Remotes.event("Gain")
@@ -96,6 +97,7 @@ loadSlot = function(player: Player)
 			local lvl = s.up and tonumber(s.up[u.Key]) or 0
 			player:SetAttribute(u.Key, math.clamp(math.floor(lvl), 0, #u.Prices))
 		end
+		Donate.apply(player)
 		Shovels.give(player, true)
 		applySpeed(player)
 		syncLeaderstats(player)
@@ -338,13 +340,26 @@ task.spawn(function()
 end)
 
 -- ---------------- Продажа ----------------
+local lastAutoSell: { [Player]: number } = {}
+Players.PlayerRemoving:Connect(function(p)
+	lastAutoSell[p] = nil
+end)
 task.spawn(function()
 	while true do
 		task.wait(0.25)
-		for _, player in ipairs(Util.playersInCircle(map.sellPad.Position, 7, 8)) do
+		local sellers = Util.playersInCircle(map.sellPad.Position, 7, 8)
+		-- авто-продажа (донат): продаём где угодно
+		local now = workspace:GetServerTimeNow()
+		for _, p in ipairs(Players:GetPlayers()) do
+			if (p:GetAttribute("AutoSellUntil") or 0) > now and not table.find(sellers, p) and now - (lastAutoSell[p] or 0) > 3 then
+				lastAutoSell[p] = now
+				table.insert(sellers, p)
+			end
+		end
+		for _, player in ipairs(sellers) do
 			local snowballs = math.floor(player:GetAttribute("Snowballs") or 0)
 			if snowballs > 0 then
-				local mult = Config.PAY_MULT[(player:GetAttribute("UpPay") or 0) + 1] or 1
+				local mult = (Config.PAY_MULT[(player:GetAttribute("UpPay") or 0) + 1] or 1) * (player:GetAttribute("PassX2") and 2 or 1)
 				local coins = math.floor(snowballs * Config.COINS_PER_SNOWBALL * mult)
 				player:SetAttribute("Snowballs", 0)
 				player:SetAttribute("Coins", (player:GetAttribute("Coins") or 0) + coins)
@@ -369,7 +384,7 @@ buyFunc.OnServerInvoke = function(player, kind, id)
 		return false, "Ошибка"
 	end
 	local item = list[id]
-	if not item then
+	if not item or item.Vip then
 		return false, "Ошибка"
 	end
 	if (player:GetAttribute(attr) or 1) >= id then
@@ -421,6 +436,17 @@ upgradeFunc.OnServerInvoke = function(player, key)
 	syncLeaderstats(player)
 	return true, ("Улучшено: %s — уровень %d ⬆"):format(u.Name, lvl + 1)
 end
+
+-- ---------------- Донат ----------------
+Donate.onGranted = function(player, key)
+	if key == "PassVip" then
+		Shovels.give(player, true)
+	end
+	applySpeed(player)
+	syncLeaderstats(player)
+	task.spawn(saveSlot, player)
+end
+Donate.start()
 
 -- ---------------- Победа ----------------
 SnowField.onAllCleared = function()

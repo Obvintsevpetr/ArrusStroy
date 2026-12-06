@@ -152,7 +152,7 @@ function Hud.build(): ScreenGui
 		fullHint.Visible = ratio >= 1 and not workspace:GetAttribute("Victory")
 		bagBack.BackgroundColor3 = ratio >= 1 and Color3.fromRGB(60, 10, 15) or Color3.fromRGB(10, 15, 30)
 	end
-	for _, attr in ipairs({ "Coins", "Snowballs", "Bag", "Shovel", "UpBag", "UpW" }) do
+	for _, attr in ipairs({ "Coins", "Snowballs", "Bag", "Shovel", "UpBag", "UpW", "PassBag" }) do
 		player:GetAttributeChangedSignal(attr):Connect(updatePlayer)
 	end
 	updatePlayer()

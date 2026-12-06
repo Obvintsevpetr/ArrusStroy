@@ -83,6 +83,9 @@ function ShopUI.build(parentGui: ScreenGui)
 		Util.new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = scroll })
 
 		for _, item in ipairs(list) do
+			if item.Vip then
+				continue -- VIP-лопата только за донат
+			end
 			local card = Util.new("Frame", {
 				Size = UDim2.new(1, -10, 0, 70),
 				BackgroundColor3 = Color3.fromRGB(35, 50, 90),

@@ -39,6 +39,8 @@ Config.Shovels = {
 	{ Id = 4, Name = "Ручной снегоуборщик", Width = 5.6, Price = 1200, Color = Color3.fromRGB(230, 90, 40), Material = Enum.Material.SmoothPlastic },
 	{ Id = 5, Name = "Снегомёт", Width = 7, Price = 3000, Color = Color3.fromRGB(40, 200, 120), Material = Enum.Material.SmoothPlastic },
 	{ Id = 6, Name = "Лопата Деда Мороза", Width = 8.8, Price = 7000, Color = Color3.fromRGB(255, 200, 60), Material = Enum.Material.Neon },
+	-- только за донат (Game Pass «VIP-лопата»), в магазине не продаётся
+	{ Id = 7, Name = "👑 VIP-лопата", Width = 10.4, Price = 0, Vip = true, Color = Color3.fromRGB(255, 215, 90), Material = Enum.Material.Neon },
 }
 
 Config.Bags = {
@@ -70,6 +72,20 @@ Config.Zones = {
 	{ Name = "Парковка для автобуса", Sign = Vector3.new(-47, 0, 190), SignYaw = -math.pi / 2, X0 = -40, Z0 = 160, NX = 4, NZ = 3, Depth = 0.35, Floor = Enum.Material.Asphalt, FloorColor = Color3.fromRGB(52, 52, 62) },
 }
 
+-- ---------------- Донат ----------------
+-- Id — номер товара с create.roblox.com (0 = ещё не создан, кнопка пишет «скоро»).
+Config.Passes = {
+	{ Key = "PassX2", Name = "×2 монеты", Icon = "💰", Price = 99, Id = 0, Desc = "Вдвое больше монет за каждый снежок. Навсегда." },
+	{ Key = "PassBag", Name = "Бездонная сумка", Icon = "🎒", Price = 149, Id = 0, Desc = "Любая сумка вмещает вдвое больше. Навсегда." },
+	{ Key = "PassSpeed", Name = "Быстрые ноги", Icon = "⚡", Price = 79, Id = 0, Desc = "+30% к скорости ходьбы. Навсегда." },
+	{ Key = "PassVip", Name = "VIP-лопата", Icon = "👑", Price = 299, Id = 0, Desc = "Золотая лопата шире всех (5.2 м) — сразу. Навсегда." },
+}
+Config.Products = {
+	{ Key = "Coins1k", Name = "1 000 монет", Icon = "💰", Price = 25, Id = 0, Desc = "Монеты сразу в твою ячейку сохранения." },
+	{ Key = "Coins10k", Name = "10 000 монет", Icon = "💎", Price = 149, Id = 0, Desc = "Большая пачка монет в твою ячейку." },
+	{ Key = "AutoSell", Name = "Авто-продажа", Icon = "🚀", Price = 35, Id = 0, Desc = "10 минут снежки продаются сами, где бы ты ни был." },
+}
+
 -- ---------------- Формулы (общие для сервера и клиента) ----------------
 local function attr(p: Instance, name: string, default: number): number
 	local v = p:GetAttribute(name)
@@ -84,11 +100,13 @@ end
 
 function Config.bagCapacity(player: Instance): number
 	local bag = Config.Bags[attr(player, "Bag", 1)] or Config.Bags[1]
-	return math.floor(bag.Capacity * (1 + 0.25 * attr(player, "UpBag", 0)) + 0.5)
+	local pass = player:GetAttribute("PassBag") and 2 or 1
+	return math.floor(bag.Capacity * (1 + 0.25 * attr(player, "UpBag", 0)) * pass + 0.5)
 end
 
 function Config.walkSpeed(player: Instance): number
-	return Config.WALK * (1 + 0.1 * attr(player, "UpSpd", 0))
+	local pass = player:GetAttribute("PassSpeed") and 1.3 or 1
+	return Config.WALK * (1 + 0.1 * attr(player, "UpSpd", 0)) * pass
 end
 
 return Config
