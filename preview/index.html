@@ -355,18 +355,98 @@ function animAvatar(av,a,dt,speed){const u=av.userData;u.walk+=speed*dt*.55;cons
 // ================= ЛОББИ =================
 seed=77;
 ground(LOBBY,0,10,190);
+// ---------- Новогодний дом (лобби внутри) ----------
+const HX0=-60,HX1=60,HZ0=-62,HZ1=66,HH=34;
+const repT=(t,rx,ry)=>{const c=t.clone();c.wrapS=c.wrapT=T.RepeatWrapping;c.repeat.set(rx,ry);c.needsUpdate=true;return c};
+const plankTex=canvasTex(256,256,(g,w,h)=>{for(let r=0;r<8;r++){const off=(r*97)%256;g.fillStyle='#8a5a34';g.fillRect(0,r*32,w,32);for(let k=-2;k<3;k++){const x=off+k*128,v=Math.random()*26;g.fillStyle=`rgb(${150+v|0},${96+v*.7|0},${56+v*.4|0})`;g.fillRect(x,r*32,128,32);
+ for(let i=0;i<14;i++){g.fillStyle=`rgba(80,45,20,${.08+Math.random()*.1})`;g.fillRect(x,r*32+Math.random()*32,128,1)}g.fillStyle='rgba(50,28,12,.75)';g.fillRect(x,r*32,2,32)}g.fillStyle='rgba(45,25,10,.8)';g.fillRect(0,r*32,w,2)}});
+const logTex=canvasTex(64,128,(g,w,h)=>{for(let r=0;r<4;r++){const gr=g.createLinearGradient(0,r*32,0,r*32+32);gr.addColorStop(0,'#4a2c18');gr.addColorStop(.18,'#9a6438');gr.addColorStop(.5,'#b47a46');gr.addColorStop(.82,'#8a5630');gr.addColorStop(1,'#3a2212');g.fillStyle=gr;g.fillRect(0,r*32,w,32);
+ for(let i=0;i<10;i++){g.fillStyle=`rgba(60,32,14,${.1+Math.random()*.15})`;g.fillRect(Math.random()*w,r*32+5+Math.random()*22,8+Math.random()*30,1)}}});
+const stoneTex=canvasTex(128,128,(g,w,h)=>{g.fillStyle='#3a3430';g.fillRect(0,0,w,h);for(let r=0;r<6;r++)for(let c=0;c<4;c++){const v=90+Math.random()*50|0,x=c*32+(r%2)*16-16;g.fillStyle=`rgb(${v},${v-8},${v-16})`;g.beginPath();g.roundRect?g.roundRect(x+2,r*21.3+2,28,18,5):g.rect(x+2,r*21.3+2,28,18);g.fill()}});
+const rugTex=canvasTex(256,256,(g,w,h)=>{const cs=['#8c1820','#b02a2a','#e8d4a8','#1e5a3c','#b02a2a','#8c1820','#e8d4a8','#8c1820'];cs.forEach((c,i)=>{g.fillStyle=c;g.beginPath();g.arc(128,128,128-i*16,0,6.283);g.fill()});
+ g.fillStyle='#e8d4a8';for(let i=0;i<16;i++){const a=i/16*6.283;g.beginPath();g.arc(128+Math.cos(a)*100,128+Math.sin(a)*100,5,0,6.283);g.fill()}});
+const wallM=(len,h)=>new T.MeshStandardMaterial({map:repT(logTex,len/18,h/18),roughness:.88});
+const WOODM=mat(0x7a4a28,{roughness:.7}),DARKW=mat(0x4a2c18,{roughness:.8}),FRAME=mat(0xf1e8d8,{roughness:.6}),RED=mat(0xb01e28,{roughness:.8}),WHITE=mat(0xf6f2ea,{roughness:.9});
+const GLASS=new T.MeshStandardMaterial({color:0x9fb8ff,transparent:true,opacity:.1,roughness:.05,metalness:.4,depthWrite:false,side:T.DoubleSide});
 {const W=LOBBY,R0=W.root;
- mesh(CYL,mat(0xa49b95,{roughness:.95}),R0,0,.05,10,65,.2,65,false);mesh(CYL,mat(0x87483c,{roughness:.9}),R0,0,.25,50,17,.3,17,false);
- for(let i=0;i<40;i++){const a=i/40*6.283;box(R0,0x8c8580,Math.cos(a)*64.5,.3,10+Math.sin(a)*64.5,3,.4,1.2).rotation.y=-a}
- box(R0,0xc83c3c,0,.25,-48,10,.5,10);
- bigTree(W,0,50,46,.4);for(let i=0;i<16;i++){const a=i/16*6.283,r=11+(i%3)*1.6;present(W,Math.cos(a)*r,50+Math.sin(a)*r,1.6+(i%3)*.7,LIGHTS[i%5])}
- for(const x of[-22,22]){mesh(CYL,mat(0x6e4a2e),R0,x,9,-28,1,18,1);W.circles.push({x,z:-28,r:1.4})}
- sign(R0,0,16,-28,46,6,'❄ НОВОГОДНИЙ СНЕГОПАД ❄',0x962832);addBulbs(W,garland(V3(-22,12.6,-28.8),V3(22,12.6,-28.8),34,1.6));
- pines(W,[...forest(0,10,82,230,130),{x:-28,z:-28,h:14},{x:28,z:-28,h:14}]);
- const lp=[];for(let i=0;i<12;i++){const a=i/12*6.283;lp.push([Math.cos(a)*62,10+Math.sin(a)*62])}lp.forEach(([x,z])=>lamp(W,x,z));
- lp.forEach(([x,z],i)=>{const[x2,z2]=lp[(i+1)%12];addBulbs(W,garland(V3(x,11,z),V3(x2,11,z2),18,2.6))});
- [[-40,-30,-.5],[40,-30,.5],[-30,45,-2],[30,45,2]].forEach(([x,z,r])=>snowman(W,x,z,r));
- mountains(W,0,10,340);}
+ // пол и потолок
+ const fl=new T.Mesh(new T.PlaneGeometry(HX1-HX0,HZ1-HZ0),new T.MeshStandardMaterial({map:repT(plankTex,(HX1-HX0)/24,(HZ1-HZ0)/24),roughness:.55,metalness:.05}));fl.rotation.x=-Math.PI/2;fl.position.set((HX0+HX1)/2,.02,(HZ0+HZ1)/2);fl.receiveShadow=true;R0.add(fl);
+ const ce=box(R0,new T.MeshStandardMaterial({map:repT(plankTex,6,6),color:0x8a6a50,roughness:.8}),(HX0+HX1)/2,HH+.5,(HZ0+HZ1)/2,HX1-HX0+4,1,HZ1-HZ0+4);ce.castShadow=true;
+ const roof=box(R0,mat(0xeef2ff,{roughness:.95}),(HX0+HX1)/2,HH+2,(HZ0+HZ1)/2,HX1-HX0+10,2,HZ1-HZ0+10);roof.castShadow=true; // снег на крыше
+ for(let z=HZ0+8;z<HZ1;z+=16){box(R0,DARKW,0,HH-1.2,z,HX1-HX0,2.4,2.4);addBulbs(W,garland(V3(HX0+2,HH-2.6,z+1.4),V3(HX1-2,HH-2.6,z+1.4),44,3.2))}
+ // стены с окнами
+ function seg(x0,x1,z0,z1,y0,y1){const w=x1-x0,d=z1-z0,h=y1-y0;const m=box(R0,wallM(Math.max(w,d),h),(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,w,h,d);m.castShadow=true;return m}
+ function windowAt(alongX,fixed,c,w,inward){const y0=7,y1=25,cx=alongX?c:fixed,cz=alongX?fixed:c,sx=alongX?1:0,sz=alongX?0:1;
+  const bx=(x,y,z,a,h,t,m)=>box(R0,m,cx+sx*x+ (alongX?0:z),y,cz+sz*x+(alongX?z:0),alongX?a:t,h,alongX?t:a);
+  bx(0,y0-.4,0,w+1.6,.8,3,FRAME);bx(0,y1+.4,0,w+1.6,.8,2.6,FRAME);bx(-w/2-.4,(y0+y1)/2,0,.8,y1-y0,2.6,FRAME);bx(w/2+.4,(y0+y1)/2,0,.8,y1-y0,2.6,FRAME);
+  bx(0,(y0+y1)/2,0,.35,y1-y0,1,FRAME);bx(0,y0+(y1-y0)*.6,0,w,.35,1,FRAME);bx(0,y0+.2,-inward*1.6,w,.5,.9,WHITE);
+  const g=new T.Mesh(new T.PlaneGeometry(w,y1-y0),GLASS);g.position.set(cx,(y0+y1)/2,cz);if(!alongX)g.rotation.y=Math.PI/2;R0.add(g);
+  const a=alongX?V3(c-w/2,y1+1.2,fixed+inward*1.4):V3(fixed+inward*1.4,y1+1.2,c-w/2),b=alongX?V3(c+w/2,y1+1.2,fixed+inward*1.4):V3(fixed+inward*1.4,y1+1.2,c+w/2);addBulbs(W,garland(a,b,16,1.4))}
+ function wall(alongX,fixed,a0,a1,wins,door){const t=2,cuts=[...wins.map(([c,w])=>[c-w/2-.8,c+w/2+.8,7-.8,25+.8]),...(door?[[door[0]-door[1]/2,door[0]+door[1]/2,0,0]]:[])].sort((p,q)=>p[0]-q[0]);
+  let p=a0;const mk=(u0,u1,y0,y1)=>alongX?seg(u0,u1,fixed-t/2,fixed+t/2,y0,y1):seg(fixed-t/2,fixed+t/2,u0,u1,y0,y1);
+  for(const[c0,c1,y0,y1]of cuts){if(c0>p)mk(p,c0,0,HH);if(y0>0)mk(c0,c1,0,y0);mk(c0,c1,y1||0,HH);p=c1}if(p<a1)mk(p,a1,0,HH);
+  W.boxes.push(alongX?{x0:a0,x1:a1,z0:fixed-t/2,z1:fixed+t/2,top:99}:{x0:fixed-t/2,x1:fixed+t/2,z0:a0,z1:a1,top:99});
+  wins.forEach(([c,w])=>windowAt(alongX,fixed,c,w,fixed>0?-1:1))}
+ wall(false,HX1,HZ0-1,HZ1+1,[[-34,16],[-2,16],[30,16]]);wall(false,HX0,HZ0-1,HZ1+1,[[-32,16],[50,14]]);
+ wall(true,HZ1,HX0,HX1,[[-36,18],[36,18]]);wall(true,HZ0,HX0,HX1,[[-36,16],[36,16]],[0,12]);
+ // входная дверь с венком
+ box(R0,mat(0x6a3a1c,{roughness:.7}),0,8,HZ0+1.2,11,16,.6);box(R0,FRAME,0,16.4,HZ0+1.3,12.6,.8,.8);for(const s of[-1,1])box(R0,FRAME,s*5.9,8,HZ0+1.3,.8,16.4,.8);
+ mesh(SPH,mat(0xd8b040,{metalness:.8,roughness:.3}),R0,3.8,8,HZ0+1.7,.4,.4,.4);
+ const wr=new T.Mesh(new T.TorusGeometry(2.2,.7,10,28),mat(0x1e5a32,{roughness:.9}));wr.position.set(0,12,HZ0+1.9);R0.add(wr);box(R0,RED,0,10,HZ0+2.3,1.2,1,.4);
+ for(let i=0;i<14;i++){const a=i/14*6.283;addBulbs(W,[Object.assign(V3(Math.cos(a)*2.2,12+Math.sin(a)*2.2,HZ0+2.6),{s:.18})])}
+ box(R0,mat(0x5a2e22,{roughness:1}),0,.08,HZ0+6,12,.12,6,false); // коврик у входа
+ // камин
+ const ST=new T.MeshStandardMaterial({map:repT(stoneTex,3,2),roughness:.95}),fz=20;
+ box(R0,ST,HX0+3.5,8,fz,5,16,26).castShadow=true;box(R0,new T.MeshStandardMaterial({map:repT(stoneTex,1.5,4),roughness:.95}),HX0+2.5,(16+HH)/2,fz,4,HH-16,14);
+ box(R0,mat(0x140c08,{roughness:1}),HX0+5.85,5.2,fz,.4,8.4,13);box(R0,ST,HX0+7,.6,fz,4,1.2,28);
+ box(R0,WOODM,HX0+4,16.6,fz,7,1.2,30);W.boxes.push({x0:HX0,x1:HX0+7.5,z0:fz-14,z1:fz+14,top:99});
+ const logs=[];for(let i=0;i<3;i++){const l=mesh(CYL,mat(0x5a3418),R0,HX0+4.6,1.6+(i===2?1:0),fz-2+i*2-(i===2?2:0),.6,7,.6);l.rotation.x=Math.PI/2;l.rotation.z=(i-1)*.3;logs.push(l)}
+ const flames=[];for(let i=0;i<7;i++){const c=[0xff5a14,0xff8a1e,0xffc040][i%3],f=mesh(CONE,glowM(c),R0,HX0+4.6,3.6,fz-4+i*1.35,.9-(i%3)*.15,4-(i%2),.9-(i%3)*.15,false);f.userData.b=f.scale.y;flames.push(f)}
+ const fireL=new T.PointLight(0xff8a3c,2.4,85,1.6);fireL.position.set(HX0+9,6,fz);R0.add(fireL);W.warm.push(V3(HX0+5,4,fz),V3(HX0+5,5,fz));
+ [0,1,2,3].forEach(i=>{const z=fz-9+i*6,c=[0xc8202a,0x1e6a3c,0xc8202a,0x2850b4][i];box(R0,c,HX0+7.7,13.4,z,.8,3.6,1.8);box(R0,0xffffff,HX0+7.7,15.3,z,1,1,2.1);box(R0,c,HX0+7.7,11.9,z+1,.8,1.4,2.6)});
+ const wr2=new T.Mesh(new T.TorusGeometry(3.2,.9,10,30),mat(0x1e5a32,{roughness:.9}));wr2.position.set(HX0+4.6,25,fz);wr2.rotation.y=Math.PI/2;R0.add(wr2);box(R0,RED,HX0+5,22.2,fz,.6,1.4,1.8);
+ for(let i=0;i<18;i++){const a=i/18*6.283;addBulbs(W,[Object.assign(V3(HX0+5.6,25+Math.sin(a)*3.2,fz+Math.cos(a)*3.2),{s:.2})])}
+ addBulbs(W,garland(V3(HX0+7.8,17.4,fz-15),V3(HX0+7.8,17.4,fz+15),22,1.6));
+ // уголок у камина: ковёр, диван, кресла, столик
+ const rug=mesh(CYL,new T.MeshStandardMaterial({map:rugTex,roughness:1}),R0,HX0+24,.08,fz,13,.1,13,false);rug.receiveShadow=true;
+ const sofa=(x,z,ry,len,c)=>{const g=new T.Group();g.position.set(x,0,z);g.rotation.y=ry;R0.add(g);const M=mat(c,{roughness:.95});box(g,M,0,1.6,0,len,2.4,5.5);box(g,M,0,4.4,2.2,len,4.4,1.4);
+  for(const s of[-1,1])box(g,M,s*(len/2+.7),2.8,0,1.4,3.4,5.5);for(let i=0;i<Math.round(len/4.6);i++)box(g,mat(0xf0e2c0),-len/2+2.3+i*4.6,3.4,-.2,4.2,1,4.6);
+  const c2=Math.cos(ry),s2=Math.sin(ry),hx=Math.abs(c2)*(len/2+1.4)+Math.abs(s2)*2.8,hz=Math.abs(s2)*(len/2+1.4)+Math.abs(c2)*2.8;W.boxes.push({x0:x-hx,x1:x+hx,z0:z-hz,z1:z+hz,top:3.9})};
+ sofa(HX0+35,fz,-Math.PI/2,15,0x8c1c24);sofa(HX0+24,fz-14,0,6,0x1e5a3c);sofa(HX0+24,fz+14,Math.PI,6,0x1e5a3c);
+ box(R0,WOODM,HX0+24,1.5,fz,5,.5,8);for(const[a,b]of[[-2,-3.5],[2,-3.5],[-2,3.5],[2,3.5]])box(R0,WOODM,HX0+24+a,.7,fz+b,.4,1.4,.4);W.boxes.push({x0:HX0+21.5,x1:HX0+26.5,z0:fz-4,z1:fz+4,top:1.8});
+ [[-1,-2],[1,1.5]].forEach(([a,b])=>{mesh(CYL,mat(0xd23c3c),R0,HX0+24+a,2.3,fz+b,.45,1,.45);mesh(CYL,WHITE,R0,HX0+24+a,2.75,fz+b,.38,.1,.38)});
+ mesh(CYL,mat(0xe6c890),R0,HX0+24,1.85,fz-.2,1.3,.12,1.3);for(let i=0;i<5;i++)mesh(CYL,mat(0xa8642c),R0,HX0+24+Math.cos(i)*.7,2.0,fz-.2+Math.sin(i)*.7,.35,.15,.35);
+ // люстры
+ [[0,-30],[0,18]].forEach(([x,z])=>{mesh(CYL,DARKW,R0,x,HH-3.5,z,.12,7,.12,false);const r=new T.Mesh(new T.TorusGeometry(4,.25,8,40),mat(0x2a2a30,{metalness:.7,roughness:.3}));r.rotation.x=Math.PI/2;r.position.set(x,HH-7,z);R0.add(r);
+  for(let i=0;i<8;i++){const a=i/8*6.283,cx=x+Math.cos(a)*4,cz=z+Math.sin(a)*4;mesh(CYL,WHITE,R0,cx,HH-6.2,cz,.22,1.4,.22,false);mesh(SPH,glowM(0xffd890),R0,cx,HH-5.2,cz,.3,.45,.3,false);W.warm.push(V3(cx,HH-5.2,cz))}
+  const L=new T.PointLight(0xffd6a0,.8,90,1.4);L.position.set(x,HH-8,z);R0.add(L)});
+ R0.add(new T.AmbientLight(0xffcf9e,.12));
+ // ёлка, подарки и игрушечная железная дорога
+ bigTree(W,0,50,30,.1);for(let i=0;i<16;i++){const a=i/16*6.283,r=7+(i%3)*1.4;present(W,Math.cos(a)*r,50+Math.sin(a)*r,1.4+(i%3)*.6,LIGHTS[i%5])}
+ const tr=new T.Mesh(new T.TorusGeometry(13,.35,6,80),mat(0x3a3a44,{metalness:.6,roughness:.4}));tr.rotation.x=Math.PI/2;tr.position.set(0,.2,50);R0.add(tr);
+ const train=[];[0xc8202a,0x1e6a3c,0x2850b4,0xe8b020].forEach((c,i)=>{const g=new T.Group();R0.add(g);box(g,c,0,.9,0,1.4,1.2,2.6);if(i===0){mesh(CYL,mat(0x222222),g,0,1.9,-.6,.3,1,.3);box(g,0xffe08a,0,1.1,-1.35,.6,.4,.1)}
+  for(const s of[-1,1])for(const t of[-.8,.8])mesh(CYL,mat(0x111111),g,s*.75,.35,t,.3,.15,.3).rotation.z=Math.PI/2;train.push(g)});
+ // обеденный стол с печеньем
+ const tx=38,tz=36;box(R0,WOODM,tx,5,tz,9,.6,18);for(const[a,b]of[[-3.8,-8],[3.8,-8],[-3.8,8],[3.8,8]])box(R0,DARKW,tx+a,2.4,tz+b,.6,4.8,.6);box(R0,mat(0xb02a2a,{roughness:1}),tx,5.32,tz,3,.05,18.4);
+ W.boxes.push({x0:tx-4.5,x1:tx+4.5,z0:tz-9,z1:tz+9,top:5.3});
+ for(let i=0;i<3;i++){const z=tz-6+i*6;mesh(CYL,WHITE,R0,tx,5.45,z,1.3,.1,1.3);for(let k=0;k<4;k++)mesh(CYL,mat(0xa8642c),R0,tx+Math.cos(k*1.6)*.6,5.6,z+Math.sin(k*1.6)*.6,.4,.15,.4);
+  mesh(CYL,mat(0xf0e6c8),R0,tx+1.2,6.6,z+1.5,.12,2,.12,false);mesh(SPH,glowM(0xffc060),R0,tx+1.2,7.8,z+1.5,.18,.3,.18,false);W.warm.push(V3(tx+1.2,7.8,z+1.5))}
+ const gh=new T.Group();gh.position.set(tx-2.2,5.3,tz+7);R0.add(gh);box(gh,0xa8642c,0,.8,0,2.2,1.6,2.2);const rf=mesh(CONE,mat(0xf6f2ea),gh,0,2.2,0,1.9,1.4,1.9);rf.rotation.y=Math.PI/4;box(gh,0xd8283a,0,.5,1.12,.6,1,.05);
+ for(let i=0;i<4;i++){const z=tz-6+i*4;for(const s of[-1,1]){box(R0,WOODM,tx+s*6.5,2.6,z,2.6,.4,2.6);box(R0,WOODM,tx+s*7.6,4.6,z,.4,4,2.6);W.circles.push({x:tx+s*6.5,z,r:1.4})}}
+ // книжный шкаф и часы
+ box(R0,DARKW,HX1-1.4,9,-18,.8,18,12);for(const s2 of[-1,1])box(R0,DARKW,HX1-2.6,9,-18+s2*6,3.2,18,.6);for(let r=0;r<5;r++){box(R0,WOODM,HX1-2.6,.3+r*4.4,-18,3.2,.4,12);if(r<4)for(let b=0;b<9;b++)box(R0,LIGHTS[(b+r)%5],HX1-2.6,1.9+r*4.4,-23+b*1.2,2,2.4+((b*7+r)%3)*.3,.9,{roughness:.8})}
+ W.boxes.push({x0:HX1-4,x1:HX1,z0:-24,z1:-12,top:99});
+ box(R0,DARKW,HX0+2.5,7,-50,3,14,4);mesh(CYL,mat(0xf6f0dc),R0,HX0+4.1,11,-50,1.3,.2,1.3).rotation.z=Math.PI/2;mesh(CYL,mat(0xd8b040,{metalness:.8,roughness:.3}),R0,HX0+4.1,5.5,-50,.7,.15,.7).rotation.z=Math.PI/2;W.boxes.push({x0:HX0,x1:HX0+4,z0:-52,z1:-48,top:99});
+ // вывеска под потолком
+ sign(R0,0,22,-28,46,6,'❄ НОВОГОДНИЙ СНЕГОПАД ❄',0x962832);for(const s of[-1,1])mesh(CYL,mat(0xc8b090),R0,s*20,(25+HH)/2,-28,.08,HH-25,.08,false);addBulbs(W,garland(V3(-23,18.6,-28.8),V3(23,18.6,-28.8),34,1.2));
+ // снаружи: лес, фонари, снеговики, горы
+ pines(W,forest(0,2,105,240,120));
+ const lp=[];for(let i=0;i<14;i++){const a=i/14*6.283;lp.push([Math.cos(a)*96,2+Math.sin(a)*96])}lp.forEach(([x,z])=>lamp(W,x,z));
+ lp.forEach(([x,z],i)=>{const[x2,z2]=lp[(i+1)%14];addBulbs(W,garland(V3(x,11,z),V3(x2,11,z2),18,2.6))});
+ [[78,-34,1.6],[78,8,1.4],[-36,84,3],[36,84,-3],[-78,-30,-1.4]].forEach(([x,z,r])=>snowman(W,x,z,r));
+ mountains(W,0,10,340);
+ W.anim=dt=>{const t=now;flames.forEach((f,i)=>{f.scale.y=f.userData.b*(.75+.35*Math.abs(Math.sin(t*7+i*1.7)));f.position.y=1.8+f.scale.y/2});fireL.intensity=2.1+Math.sin(t*13)*.25+Math.sin(t*7.3)*.2;
+  train.forEach((g,i)=>{const a=t*.45-i*.24;g.position.set(Math.cos(a)*13,.2,50+Math.sin(a)*13);g.rotation.y=-a})}}
 const PADS=[0,1,2,3].map(i=>{const x=-36+i*24,z=-4,W=LOBBY,R0=W.root;mesh(CYL,mat(0x1e2846,{roughness:.4,metalness:.3}),R0,x,.22,z,CFG.PAD_R+.4,.45,CFG.PAD_R+.4);
  const pt=portal(W,x,z,CFG.PAD_R+.6,0x50dcff);
  for(const dx of[-CFG.PAD_R-1.2,CFG.PAD_R+1.2]){for(let k=0;k<6;k++)mesh(CYL,mat(k%2?0xd8283a:0xf6f6fa,{roughness:.35}),R0,x+dx,.9+k*1.8,z,.55,1.8,.55);W.circles.push({x:x+dx,z,r:.8})}
@@ -461,7 +541,8 @@ finishLights(GAME);
 
 // ================= Частицы =================
 const FL=2600,flG=new T.BufferGeometry(),flP=new Float32Array(FL*3),flV=new Float32Array(FL);for(let i=0;i<FL;i++){flP.set([(Math.random()-.5)*170,Math.random()*80,(Math.random()-.5)*170],i*3);flV[i]=4+Math.random()*4}
-flG.setAttribute('position',new T.BufferAttribute(flP,3));const flakes=new T.Points(flG,new T.PointsMaterial({size:.42,map:flakeTex,transparent:true,depthWrite:false,opacity:.9,color:0xdfe8ff}));flakes.frustumCulled=false;scene.add(flakes);
+flG.setAttribute('position',new T.BufferAttribute(flP,3));const flakes=new T.Points(flG,new T.PointsMaterial({size:.42,map:flakeTex,transparent:true,depthWrite:false,opacity:.9,color:0xdfe8ff}));flakes.frustumCulled=false;scene.add(flakes);const ROOM={value:new T.Vector4(1e5,1e5,1e5,1e5)};
+flakes.material.onBeforeCompile=sh=>{sh.uniforms.uRoom=ROOM;sh.vertexShader='uniform vec4 uRoom;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nif(position.x>uRoom.x&&position.x<uRoom.z&&position.z>uRoom.y&&position.z<uRoom.w&&position.y<36.0)gl_Position=vec4(2.0,2.0,2.0,1.0);')};
 function particles(n,size,add,tex){const g=new T.BufferGeometry(),p=new Float32Array(n*3).fill(-9999),c=new Float32Array(n*3).fill(1);g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('color',new T.BufferAttribute(c,3));
  const pts=new T.Points(g,new T.PointsMaterial({size,map:tex||flakeTex,vertexColors:true,transparent:true,depthWrite:false,blending:add?T.AdditiveBlending:T.NormalBlending}));pts.frustumCulled=false;scene.add(pts);
  const v=new Float32Array(n*3),life=new Float32Array(n);let k=0;
@@ -555,7 +636,7 @@ function choose(n){const p=myPad;if(!p)return;joinTimers.forEach(clearTimeout);j
 function leavePad(push){const p=myPad;if(!p)return;joinTimers.forEach(clearTimeout);p.members=[];p.size=0;p.cd=0;padAvatars(p);myPad=null;if(push){me.x=p.x;me.z=p.z-(CFG.PAD_R+6);yaw=Math.PI}padPanel()}
 
 // ================= Сцены =================
-function setWorld(w){LOBBY.root.visible=w===LOBBY;GAME.root.visible=w===GAME;world=w}
+function setWorld(w){ROOM.value.set(...(w===LOBBY?[-61,-63,61,67]:[1e5,1e5,1e5,1e5]));LOBBY.root.visible=w===LOBBY;GAME.root.visible=w===GAME;world=w}
 function clearBots(){actors.forEach(a=>{if(a.bot&&a.av)scene.remove(a.av)});actors=[me]}
 function toLobby(){scene_='lobby';setWorld(LOBBY);victory=null;clearBots();Object.assign(me,{x:0,y:.5,z:-48,vy:0,equipped:false,plowP:0});yaw=Math.PI;pitch=-.08;leavePad(false);GU.uSq.value.set(1e5,1e5);
  if(bus){GAME.root.remove(bus);bus=null}['prog','stats','hotbar','full','vic','shop','prompt'].forEach(i=>show(i,false));$('progT').textContent='🎄 Готовим курорт к Новому году';board()}
@@ -618,7 +699,7 @@ function update(dt){
  const shopOpen=isOpen('shop');let mx=(keys.d||keys['в']||keys.arrowright?1:0)-(keys.a||keys['ф']||keys.arrowleft?1:0)+stickV.x,mz=(keys.w||keys['ц']||keys.arrowup?1:0)-(keys.s||keys['ы']||keys.arrowdown?1:0)-stickV.y;
  const m=Math.hypot(mx,mz),px=me.x,pz=me.z;me.spd=0;if(m>.05&&!shopOpen){const k=Math.min(1,m)/m,fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);
   walk(me,(fx*mz+rx*mx)*k,(fz*mz+rz*mx)*k,dt);me.spd=CFG.WALK*speedMul*Math.min(1,m);bob+=dt*me.spd*.5}
- if(world===LOBBY){me.x=clamp(me.x,-200,200);me.z=clamp(me.z,-200,220)}else{const d=Math.hypot(me.x,me.z-100);if(d>320){me.x*=320/d;me.z=100+(me.z-100)*320/d}}
+ if(world===LOBBY){me.x=clamp(me.x,HX0+1.5,HX1-1.5);me.z=clamp(me.z,HZ0+1.5,HZ1-1.5)}else{const d=Math.hypot(me.x,me.z-100);if(d>320){me.x*=320/d;me.z=100+(me.z-100)*320/d}}
  physics(me,dt);me.face=yaw;
  if(scene_==='lobby'){const inPad=PADS.find(p=>Math.hypot(me.x-p.x,me.z-p.z)<CFG.PAD_R);
   if(inPad&&!myPad){myPad=inPad;inPad.members=['Ты'];inPad.size=0;inPad.cd=0;padPanel();if(document.pointerLockElement)document.exitPointerLock();updHint()}else if(!inPad&&myPad){leavePad(false);updHint()}
@@ -643,7 +724,7 @@ function update(dt){
  if(world===GAME&&(smT-=dt)<0){smT=.18;smoke.emit(GAME.chimney.x,GAME.chimney.y,GAME.chimney.z,1,1.2,0xb8bcd0,1.5,.2)}
  for(const f of flashes)if(f.visible){f.userData.t-=dt*1.2;f.position.y+=dt*2.5;f.material.opacity=Math.max(0,f.userData.t*.7);if(f.userData.t<=0)f.visible=false}
  for(const s of floats)if(s.visible){s.userData.t-=dt*1.1;s.position.y+=dt*3;s.material.opacity=Math.max(0,s.userData.t);if(s.userData.t<=0)s.visible=false}
- if((lbT-=dt)<0){lbT=.3;board()}if((blT-=dt)<0){blT=.6;animateBulbs(world)}
+ if((lbT-=dt)<0){lbT=.3;board()}if((blT-=dt)<0){blT=.6;animateBulbs(world)}if(world.anim)world.anim(dt);
  if((litT-=dt)<0){litT=.4;const sp=world.spots.slice().sort((a,b)=>a.p.distanceToSquared(cam.position)-b.p.distanceToSquared(cam.position));pool.forEach((l,i)=>{const s=sp[i];if(s){l.position.copy(s.p);l.color.setHex(s.c);l.intensity=s.i;l.distance=s.d}else l.intensity=0})}
  for(const p of PADS)p.pt.col.rotation.y+=dt*.4;if(GAME.sellP)GAME.sellP.col.rotation.y+=dt*.5}
 function render(dt){
