@@ -32,7 +32,7 @@ header p{margin:0;color:var(--mute);max-width:72ch}
 button{font:inherit;cursor:pointer}
 button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #chrome{top:12px;left:12px;display:flex;gap:8px}
-#musicBtn{top:12px;right:12px;font-size:20px}
+#musicBtn{top:12px;right:12px;font-size:20px}#pickBtn{top:12px;right:64px;font-size:20px}
 #lb{top:66px;right:12px;width:250px;background:rgba(25,27,30,.62);border-radius:8px;font:14px/1.3 system-ui,sans-serif;padding:6px 0;pointer-events:none!important}
 #lb div{display:grid;grid-template-columns:1fr 70px 70px;padding:3px 10px;gap:4px}
 #lb div span:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
@@ -119,7 +119,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
       <button class="rbx" id="camBtn" title="Камера: 1-е / 3-е лицо (V)" aria-label="Сменить камеру">👁</button>
       <button class="rbx" id="fsBtn" title="Во весь экран" aria-label="Во весь экран">⛶</button>
     </div>
-    <button class="ui rbx" id="musicBtn" aria-label="Музыка">🔊</button>
+    <button class="ui rbx" id="musicBtn" aria-label="Музыка">🔊</button><button class="ui rbx" id="pickBtn" aria-label="Выбрать свою музыку" title="Своя музыка">🎵</button><input type="file" id="pickF" accept="audio/*" hidden>
     <div class="ui" id="lb"></div>
     <div class="ui pnl hidden" id="prog"><b id="progT">🎄 Готовим курорт к Новому году</b><div class="bar"><i></i><span></span></div><div id="timer"></div></div>
     <div class="ui pnl hidden" id="stats"><div class="c" id="coins"></div><div class="bar bag" id="bagBar"><i></i><span></span></div><div class="s" id="sqT"></div><div class="s" id="shovelT"></div><div class="s" id="bagT" style="color:#bed7ff"></div></div>
@@ -172,7 +172,7 @@ const $=id=>document.getElementById(id);
 const stage=$('stage'),cv=$('cv'),hudEl=$('hud');
 // ================= Настройки =================
 const CFG={VIS:1,CELL_M2:.25,SPB:10,CD:.3,WALK:16,JUMP:50,GRAV:196,MAX:4,PAD_R:6.5,FLOOR:.2,SQ:20,AUTO:.7,RETURN:40,
- shovels:[["Деревянная лопата",.3,2.2,0,0xa06e41],["Стальная лопата",.5,2.6,100,0xaab0b9],["Широкая лопата",.5,4,400,0x4682dc],["Ручной снегоуборщик",.8,4.4,1200,0xe65a28],["Снегомёт",1.2,5.8,3000,0x28c878],["Лопата Деда Мороза",2,6.6,7000,0xffc83c]].map(([n,d,w,p,c],i)=>({id:i+1,n,d,w,p,c})),
+ shovels:[["Деревянная лопата",0,2.4,0,0xa06e41],["Стальная лопата",0,3.4,100,0xaab0b9],["Широкая лопата",0,4.4,400,0x4682dc],["Ручной снегоуборщик",0,5.6,1200,0xe65a28],["Снегомёт",0,7,3000,0x28c878],["Лопата Деда Мороза",0,8.8,7000,0xffc83c]].map(([n,d,w,p,c],i)=>({id:i+1,n,d,w,p,c})),
  bags:[["Холщовая сумка",50,0],["Рюкзак",120,75],["Большой рюкзак",300,300],["Сани",700,1000],["Снежный контейнер",1600,2500],["Мешок Деда Мороза",4000,6000]].map(([n,cap,p],i)=>({id:i+1,n,cap,p})),
  zones:[{n:"Двор шале",x0:-40,z0:40,nx:4,nz:2,d:.6,f:0x6d6460,r:.95,s:[0,36,Math.PI]},
   {n:"Дорога для гостей",x0:-20,z0:80,nx:2,nz:4,d:.9,f:0x3a3a44,r:.9,s:[-27,120,-Math.PI/2]},
@@ -192,12 +192,15 @@ const BASS=[0,0,0,0,5,0,7,7,0,0,0,0,5,0,7,0],BEAT=.27;
 function bell(semi,vol,t,dest){const f=523.25*2**(semi/12);[[1,1,1.4],[2,.35,.6],[3.01,.15,.4]].forEach(([m,v,dur])=>{const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f*m;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol*v,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g);g.connect(dest);o.start(t);o.stop(t+dur+.05)})}
 function audio(){try{if(!AC){AC=new(window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=.22;master.connect(AC.destination);
  const d=AC.createDelay(),fb=AC.createGain(),wet=AC.createGain();d.delayTime.value=.19;fb.gain.value=.32;wet.gain.value=.3;master.connect(d);d.connect(fb);fb.connect(d);d.connect(wet);wet.connect(AC.destination);
- musicG=AC.createGain();musicG.gain.value=musicOn?1:0;musicG.connect(master);loopStart=AC.currentTime+.2;setInterval(sched,90)}if(AC.state!=='running')AC.resume()}catch(e){}}
-function sched(){const n=AC.currentTime;for(;;){const e=ev[idx],t=loopStart+e.b*BEAT;if(t>n+.35)break;if(t>=n-.05)bell(e.s,e.v,t,musicG);if(++idx>=ev.length){idx=0;loopStart+=loopB*BEAT}}}
+ musicG=AC.createGain();musicG.gain.value=musicOn?1:0;musicG.connect(master);loopStart=AC.currentTime+.2;setInterval(sched,90);playBgm()}if(AC.state!=='running')AC.resume()}catch(e){}}
+const BGM=new Audio('music.mp3');BGM.loop=true;BGM.volume=.55;let bgm=false;
+function playBgm(){BGM.muted=!musicOn;return BGM.play().then(()=>{bgm=true;if(musicG)musicG.gain.value=0}).catch(()=>{bgm=false;if(musicG)musicG.gain.value=musicOn?1:0})}
+function sched(){if(bgm)return;const n=AC.currentTime;for(;;){const e=ev[idx],t=loopStart+e.b*BEAT;if(t>n+.35)break;if(t>=n-.05)bell(e.s,e.v,t,musicG);if(++idx>=ev.length){idx=0;loopStart+=loopB*BEAT}}}
 function chime(hi){if(!AC)return;const t=AC.currentTime;[0,4,7,12].forEach((n,i)=>bell(n+(hi?12:7),.45,t+i*.07,master))}
 function scrapeSnd(){if(!AC)return;if(!noiseBuf){noiseBuf=AC.createBuffer(1,AC.sampleRate*.18|0,AC.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length)}
  const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=noiseBuf;f.type='bandpass';f.frequency.value=700+Math.random()*600;f.Q.value=.9;g.gain.value=.55;s.connect(f);f.connect(g);g.connect(master);s.start()}
-$('musicBtn').onclick=()=>{audio();musicOn=!musicOn;if(musicG)musicG.gain.value=musicOn?1:0;$('musicBtn').textContent=musicOn?'🔊':'🔇'};
+$('pickBtn').onclick=()=>$('pickF').click();$('pickF').onchange=e=>{const f=e.target.files[0];if(!f)return;audio();BGM.src=URL.createObjectURL(f);musicOn=true;$('musicBtn').textContent='🔊';playBgm();toast('🎵 Играет: '+f.name,'#2a3c6e')};
+$('musicBtn').onclick=()=>{audio();musicOn=!musicOn;BGM.muted=!musicOn;if(musicG)musicG.gain.value=musicOn&&!bgm?1:0;$('musicBtn').textContent=musicOn?'🔊':'🔇'};
 addEventListener('pointerdown',audio);addEventListener('keydown',audio);
 
 // ================= Интерфейс =================
@@ -342,7 +345,7 @@ function avatar(torso,name){const g=new T.Group(),b=new T.Group();g.add(b);const
  mesh(CYL,skin,b,0,4.6,0,.62,1.2,.62);const f=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:faceTex,transparent:true}));f.position.set(0,4.62,-.63);f.rotation.y=Math.PI;b.add(f);
  const tag=label(name,1.6);tag.position.y=6.6;g.add(tag);const sh=new T.Group();sh.position.set(0,-1.85,0);sh.rotation.x=-Math.PI/2-.5;rArm.add(sh);
  g.userData={lArm,rArm,lLeg,rLeg,sh,walk:0,tier:-1};return g}
-function setAvatarShovel(av,a){const u=av.userData,tier=a.equipped?a.shovel:0;if(u.tier===tier)return;u.tier=tier;while(u.sh.children.length)u.sh.remove(u.sh.children[0]);if(tier){const s=CFG.shovels[tier-1];u.sh.add(shovelModel(s.c,s.w))}}
+function setAvatarShovel(av,a){const u=av.userData,tier=a.equipped?a.shovel:0;if(u.tier===tier)return;u.tier=tier;while(u.sh.children.length)u.sh.remove(u.sh.children[0]);if(tier){const s=CFG.shovels[tier-1];u.sh.add(shovelModel(s.c,Math.min(s.w,6.6)))}}
 function animAvatar(av,a,dt,speed){const u=av.userData;u.walk+=speed*dt*.55;const sw=Math.sin(u.walk)*Math.min(1,speed/8)*.9;
  u.lLeg.rotation.x=sw;u.rLeg.rotation.x=-sw;u.lArm.rotation.x=a.equipped?lerp(Math.PI/2+.1,1.25,a.plowP):-sw;u.rArm.rotation.x=a.equipped?lerp(Math.PI/2+.1,1.22,a.plowP)+(a.plowing?Math.sin(now*30)*.03:0):sw;setAvatarShovel(av,a)}
 
@@ -440,6 +443,14 @@ function cellAt(x,z){for(const Zo of Z){const i=Math.floor(x-Zo.q.x0),j=Math.flo
 function sqAt(x,z){const c=cellAt(x,z);return c?sqOf(c[0],c[2],c[3]):null}
 // Вспышки над очищенными квадратами
 const flashes=[...Array(4)].map(()=>{const m=new T.Mesh(new T.PlaneGeometry(20,20),new T.MeshBasicMaterial({color:0x9fe0ff,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide}));m.rotation.x=-Math.PI/2;m.visible=false;GAME.root.add(m);return m});let flashK=0;
+const wl=new T.Group(),wlM=new T.MeshBasicMaterial({color:0x5ff2ff,transparent:true,opacity:1,fog:false,depthWrite:false,toneMapped:false});
+const wlB=[0,1,2,3].map(()=>{const m=new T.Mesh(new T.BoxGeometry(1,.06,1),wlM);m.renderOrder=5;wl.add(m);return m});
+const wlG=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({color:0x5ff2ff,transparent:true,opacity:.22,fog:false,depthWrite:false,toneMapped:false,blending:T.AdditiveBlending}));wlG.rotation.x=-Math.PI/2;wl.add(wlG);wl.visible=false;GAME.root.add(wl);
+function widthLine(r,full){if(!r){wl.visible=false;return}const w=r.hw*2,L=.7,t=.22,fwd=6.5;wl.visible=true;
+ wlB[0].scale.set(w,1,t);wlB[0].position.set(0,0,-L/2);wlB[1].scale.set(w,1,t);wlB[1].position.set(0,0,L/2);
+ wlB[2].scale.set(t,1,L);wlB[2].position.set(-w/2,0,0);wlB[3].scale.set(t,1,L);wlB[3].position.set(w/2,0,0);wlG.scale.set(w,L,1);
+ const x=me.x+r.fx*fwd,z=me.z+r.fz*fwd;let h=0;for(const u of[-r.hw,0,r.hw])h=Math.max(h,groundAt(x+r.rx*u,z+r.rz*u));
+ wl.position.set(x,h+.05,z);wl.rotation.y=me.face;const pu=.75+.25*Math.sin(now*6);wlM.color.setHex(full?0xff4040:0x22e6ff);wlM.opacity=.8+.2*pu;wlG.material.color.setHex(full?0xff5a5a:0x5ff2ff)}
 finishLights(GAME);
 
 // ================= Частицы =================
@@ -458,7 +469,7 @@ function floatText(x,y,z,txt){const s=floats[floatK++%floats.length];s.userData.
 // ================= Вид от первого лица: рука с лопатой =================
 const vm=new T.Group();vmScene.add(vm);const vmArm=new T.Group();vm.add(vmArm);
 mesh(BOX,new T.MeshStandardMaterial({color:SKIN,roughness:.6}),vmArm,.95,-1.25,-.2,.9,.9,2.6,false);let vmShovel=null,vmTier=0;
-function vmUpdate(){const tier=me.equipped?me.shovel:0;if(tier===vmTier)return;vmTier=tier;if(vmShovel)vmArm.remove(vmShovel);vmShovel=null;if(tier){const s=CFG.shovels[tier-1];vmShovel=shovelModel(s.c,s.w,true);vmShovel.scale.setScalar(.62);vmArm.add(vmShovel)}}
+function vmUpdate(){const tier=me.equipped?me.shovel:0;if(tier===vmTier)return;vmTier=tier;if(vmShovel)vmArm.remove(vmShovel);vmShovel=null;if(tier){const s=CFG.shovels[tier-1];vmShovel=shovelModel(s.c,Math.min(s.w,6.6),true);vmShovel.scale.setScalar(.62);vmArm.add(vmShovel)}}
 
 // ================= Состояние игры =================
 let world=LOBBY,scene_='lobby',speedMul=1,victory=null,startTime=0,now=0,firstPerson=true,yaw=Math.PI,pitch=-.08,bus=null,vicTimer=0;
@@ -483,7 +494,7 @@ function plow(a,moved){const sh=CFG.shovels[a.shovel-1],hw=sh.w/2,fx=-Math.sin(a
   let hit=false,ci0=1e9,ci1=-1,cj0=1e9,cj1=-1;
   for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const k=j*Zo.W+i,dv=Zo.d[k];if(dv<=0)continue;const cx=q.x0+i+.5-a.x,cz=q.z0+j+.5-a.z,f=cx*fx+cz*fz,u=cx*rx+cz*rz;if(f<f0||f>f1||Math.abs(u)>hw)continue;
    const sq=sqOf(Zo,i,j);if(sq.done)continue;ahead=true;if(budget<=1e-4||now-Zo.last[k]<CFG.CD)continue;
-   let nd=dv-Math.min(sh.d,budget);if(nd<.01)nd=0;const real=dv-nd;Zo.d[k]=nd;Zo.last[k]=now;budget-=real;removed+=real;sq.left-=real;touched.add(sq);hit=true;ci0=Math.min(ci0,i);ci1=Math.max(ci1,i);cj0=Math.min(cj0,j);cj1=Math.max(cj1,j)}
+   let nd=dv-Math.min(dv,budget);if(nd<.01)nd=0;const real=dv-nd;Zo.d[k]=nd;Zo.last[k]=now;budget-=real;removed+=real;sq.left-=real;touched.add(sq);hit=true;ci0=Math.min(ci0,i);ci1=Math.max(ci1,i);cj0=Math.min(cj0,j);cj1=Math.max(cj1,j)}
   if(hit)markDirty(Zo,ci0,ci1,cj0,cj1)}
  if(removed>0){const g=removed*SPC;a.snow=Math.min(bag.cap,a.snow+g);a.gainAcc+=g;a.cleared+=removed*CFG.CELL_M2;left-=removed;for(const s of touched)if(!s.done&&s.left<=s.init*(1-CFG.AUTO))autoClear(s,a)}
  return{removed,ahead,fx,fz,rx,rz,hw}}
@@ -502,7 +513,7 @@ let curSq=null;
 function hud(){if(scene_!=='game')return;const bag=CFG.bags[me.bag-1],sh=CFG.shovels[me.shovel-1],full=me.snow>=bag.cap-.01;
  $('coins').textContent=`💰 ${fmt(me.coins)} монет`;setBar($('bagBar'),me.snow/bag.cap,`❄ Снежки: ${fmt(me.snow)} / ${fmt(bag.cap)}`);$('bagBar').classList.toggle('full',full);
  $('sqT').textContent=curSq?(curSq.done?'▦ Квадрат очищен ✔':`▦ Квадрат: ${Math.floor((1-curSq.left/curSq.init)*100)}% (сам уберётся при ${CFG.AUTO*100}%)`):'▦ Подойди к снегу — лопата сама начнёт чистить';
- $('shovelT').textContent=`🧹 ${sh.n} (${sh.d} м, ширина ${(sh.w/2).toFixed(1)} м)`;$('bagT').textContent='🎒 '+bag.n;
+ $('shovelT').textContent=`🧹 ${sh.n} (ширина ${(sh.w/2).toFixed(1)} м)`;$('bagT').textContent='🎒 '+bag.n;
  $('slotName').textContent=me.equipped?'Убрать':'Взять';$('bladeIco').setAttribute('fill','#'+sh.c.toString(16).padStart(6,'0'));$('slot1').classList.toggle('on',me.equipped);
  show('full',full&&!victory);const done=1-left/total,cnt=ALLSQ.filter(s=>s.done).length;setBar($('prog').querySelector('.bar'),done,`Снег убран: ${Math.floor(done*100)}%  •  квадратов ${cnt} / ${ALLSQ.length}`)}
 function board(){const rows=scene_==='game'?[['Игрок','Монеты','Снег (м³)'],...actors.map(a=>[a.name,fmt(a.coins),a.cleared.toFixed(1)])]:[['Игрок','Победы','Снег (м³)'],[me.name,life.wins,life.snow.toFixed(1)]];
@@ -511,7 +522,7 @@ function shopUI(){$('shopCoins').textContent='💰 '+fmt(me.coins);
  const fill=(el,list,key,desc)=>{el.innerHTML='';list.forEach(it=>{const c=document.createElement('div');c.className='card';const b=document.createElement('b');b.textContent=it.n;const sp=document.createElement('span');sp.textContent=desc(it);
   const bt=document.createElement('button'),own=me[key];if(own===it.id){bt.textContent='В руках ✔';bt.style.background='#3c7850'}else if(own>it.id){bt.textContent='Хуже';bt.style.background='#46464f'}
   else{bt.textContent='💰 '+fmt(it.p);bt.style.background=me.coins>=it.p?'#3cbe64':'#783c3c';bt.onclick=()=>buy(me,key,it.id)}c.append(b,sp,bt);el.append(c)})};
- fill($('shovelList'),CFG.shovels,'shovel',it=>`Снимает ${it.d} м • ширина ${(it.w/2).toFixed(1)} м`);fill($('bagList'),CFG.bags,'bag',it=>`Вмещает ${fmt(it.cap)} снежков`)}
+ fill($('shovelList'),CFG.shovels,'shovel',it=>`Чистит до земли • ширина ${(it.w/2).toFixed(1)} м`);fill($('bagList'),CFG.bags,'bag',it=>`Вмещает ${fmt(it.cap)} снежков`)}
 function buy(a,key,id){const it=(key==='shovel'?CFG.shovels:CFG.bags)[id-1];if(a[key]>=id)return;if(a.coins<it.p){if(!a.bot)toast(`Не хватает ${fmt(it.p-a.coins)} монет`,'#6e1e28');return}
  a.coins-=it.p;a[key]=id;if(!a.bot){toast(`Куплено: ${it.n} 🎁`,'#1e6440');chime(true);if(key==='shovel')me.equipped=true;shopUI()}}
 const nearShop=()=>scene_==='game'&&Math.hypot(me.x-SHOP.x,me.z-SHOP.z)<14;
@@ -609,7 +620,7 @@ function update(dt){
  }else{
   curSq=sqAt(me.x,me.z);if(curSq&&!curSq.done)GU.uSq.value.set(curSq.x0,curSq.z0);else GU.uSq.value.set(1e5,1e5);
   const bag=CFG.bags[me.bag-1];let r=null;
-  if(me.equipped&&!victory&&!shopOpen){r=plow(me,Math.hypot(me.x-px,me.z-pz));plowFx(me,r,dt)}
+  if(me.equipped&&!victory&&!shopOpen){r=plow(me,Math.hypot(me.x-px,me.z-pz));plowFx(me,r,dt)}widthLine(r,me.snow>=bag.cap-.01);
   me.plowing=!!(r&&r.removed>0);me.plowP=lerp(me.plowP,r&&r.ahead&&me.snow<bag.cap-.01?1:0,Math.min(1,dt*10));
   if(me.gainAcc>=1){me.txtT-=dt;if(me.txtT<=0){me.txtT=.6;const n=Math.floor(me.gainAcc);me.gainAcc-=n;const fx=-Math.sin(yaw),fz=-Math.cos(yaw);floatText(me.x+fx*4,groundAt(me.x+fx*4,me.z+fz*4)+3,me.z+fz*4,`+${n} ❄`)}}
   for(const a of actors){if(a.bot){if(!victory)bot(a,dt);else a.spd=0;const g=groundAt(a.x,a.z);a.y+=(g-a.y)*Math.min(1,dt*10)}
@@ -648,7 +659,7 @@ toLobby();updHint();setTimeout(()=>toast('Встань в ячейку, чтоб
 let last=performance.now();
 function frame(t){let dt=Math.min(.25,(t-last)/1000);last=t;now+=dt;const full=dt;while(dt>0){const st=Math.min(dt,.033);update(st);dt-=st}render(full);requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
-window.__game={me,Z,ALLSQ,get scene(){return scene_},get actors(){return actors},start:n=>startGame(n),look:(y,p)=>{yaw=y;pitch=p},cam:v=>{firstPerson=v},get left(){return left},get total(){return total}};
+window.__game={bgm:()=>BGM,me,Z,ALLSQ,get scene(){return scene_},get actors(){return actors},start:n=>startGame(n),look:(y,p)=>{yaw=y;pitch=p},cam:v=>{firstPerson=v},get left(){return left},get total(){return total}};
 }
 }
 </script>
