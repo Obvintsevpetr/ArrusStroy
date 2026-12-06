@@ -92,6 +92,27 @@ function UIKit.button(props: { [string]: any }, onClick: () -> ()): TextButton
 	return btn
 end
 
+-- ---------------- Масштаб под экран ----------------
+-- На телефоне экран маленький: панели уменьшаются пропорционально (ПК 1280×760 и больше — 1).
+function UIKit.screenScale(): number
+	local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 760)
+	return math.clamp(math.min(vp.X / 1280, vp.Y / 760), 0.5, 1)
+end
+
+-- Добавить объекту UIScale, который следит за размером экрана. mult — дополнительный множитель.
+function UIKit.autoScale(obj: GuiObject, mult: number?): UIScale
+	local scale = Util.new("UIScale", { Parent = obj }) :: UIScale
+	local function fit()
+		scale.Scale = UIKit.screenScale() * (mult or 1)
+	end
+	fit()
+	local cam = workspace.CurrentCamera
+	if cam then
+		cam:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+	end
+	return scale
+end
+
 -- ---------------- Всплывающие сообщения ----------------
 local toastHolder: Frame? = nil
 
@@ -113,6 +134,7 @@ local function getHolder(): Frame
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		Parent = holder,
 	})
+	UIKit.autoScale(holder)
 	toastHolder = holder
 	return holder
 end
@@ -156,6 +178,9 @@ function UIKit.musicButton(parent: Instance)
 		Music.setMuted(not Music.isMuted())
 		btn.Text = Music.isMuted() and "🔇" or "🔊"
 	end)
+	btn.AnchorPoint = Vector2.new(1, 0)
+	btn.Position = UDim2.new(1, -12, 0, 12)
+	UIKit.autoScale(btn)
 	return btn
 end
 

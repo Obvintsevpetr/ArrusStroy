@@ -353,12 +353,12 @@ function DonateUI.build(parentGui: ScreenGui): Frame
 	})
 	UIKit.corner(keyHint, 8)
 	shopText.TextStrokeTransparency = 0.4
-	local btnScale = Util.new("UIScale", { Parent = shopBtn })
+	local btnScale = UIKit.autoScale(shopBtn)
 	shopBtn.MouseEnter:Connect(function()
-		TweenService:Create(btnScale, TweenInfo.new(0.15), { Scale = 1.08 }):Play()
+		TweenService:Create(btnScale, TweenInfo.new(0.15), { Scale = UIKit.screenScale() * 1.08 }):Play()
 	end)
 	shopBtn.MouseLeave:Connect(function()
-		TweenService:Create(btnScale, TweenInfo.new(0.15), { Scale = 1 }):Play()
+		TweenService:Create(btnScale, TweenInfo.new(0.15), { Scale = UIKit.screenScale() }):Play()
 	end)
 	shopBtn.Activated:Connect(function()
 		if opened then

@@ -2,6 +2,7 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
@@ -49,6 +50,7 @@ function Hud.build(): ScreenGui
 		AnchorPoint = Vector2.new(0.5, 0),
 		Parent = gui,
 	})
+	UIKit.autoScale(top)
 	local title = UIKit.label({
 		Size = UDim2.new(1, -20, 0, 28),
 		Position = UDim2.fromOffset(10, 6),
@@ -99,6 +101,12 @@ function Hud.build(): ScreenGui
 		AnchorPoint = Vector2.new(0, 1),
 		Parent = gui,
 	})
+	UIKit.autoScale(stats)
+	-- на телефоне внизу слева джойстик — панель игрока переносим наверх слева
+	if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
+		stats.AnchorPoint = Vector2.new(0, 0)
+		stats.Position = UDim2.new(0, 12, 0, 56)
+	end
 	local coinsLabel = UIKit.label({
 		Size = UDim2.new(1, -20, 0, 32),
 		Position = UDim2.fromOffset(10, 6),
@@ -135,6 +143,7 @@ function Hud.build(): ScreenGui
 		Parent = gui,
 	})
 	fullHint.TextStrokeTransparency = 0.2
+	UIKit.autoScale(fullHint)
 
 	local function updatePlayer()
 		local coins = player:GetAttribute("Coins") or 0

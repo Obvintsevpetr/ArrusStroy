@@ -23,14 +23,16 @@ local gui = UIKit.screen("LobbyUI")
 UIKit.musicButton(gui)
 
 -- Заголовок
-UIKit.label({
+local lobbyTitle = UIKit.label({
 	Size = UDim2.new(0, 520, 0, 50),
 	Position = UDim2.new(0.5, 0, 0, 14),
 	AnchorPoint = Vector2.new(0.5, 0),
 	Text = "🎄 С наступающим Новым годом! 🎄",
 	TextColor3 = UIKit.GOLD,
 	Parent = gui,
-}).TextStrokeTransparency = 0.3
+})
+lobbyTitle.TextStrokeTransparency = 0.3
+UIKit.autoScale(lobbyTitle)
 
 task.delay(1.5, function()
 	UIKit.toast("Встань в ячейку, чтобы начать игру ❄", nil, 6)
@@ -49,6 +51,7 @@ local panel = UIKit.panel({
 	Visible = false,
 	Parent = gui,
 })
+UIKit.autoScale(panel)
 
 local title = UIKit.label({
 	Size = UDim2.new(1, -20, 0, 36),
@@ -173,6 +176,13 @@ local slotsPanel = UIKit.panel({
 	Visible = false,
 	Parent = gui,
 })
+UIKit.autoScale(slotsPanel)
+-- панель сохранений держится справа от меню ячейки при любом масштабе
+local function placeSlots()
+	slotsPanel.Position = UDim2.new(0.5, math.floor(232 * UIKit.screenScale()), 1, -24)
+end
+placeSlots()
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(placeSlots)
 UIKit.label({
 	Size = UDim2.new(1, -20, 0, 30),
 	Position = UDim2.fromOffset(10, 8),
