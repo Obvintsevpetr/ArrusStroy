@@ -106,7 +106,7 @@ end
 function SantaFlight.start()
 	local m = build()
 	local c = Config.VALLEY_C
-	local R, H, SPEED = 170, 95, 30
+	local R, H, SPEED = 340, 140, 45
 	RunService.RenderStepped:Connect(function()
 		local t = workspace:GetServerTimeNow()
 		-- летит по кругу против часовой и покачивается по высоте

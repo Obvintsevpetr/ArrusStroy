@@ -491,7 +491,7 @@ function GameMap.decorate(folder: Instance, avoid: { CFrame }, bulbs: { BasePart
 	end
 	local kinds = { "pine", "pine", "pine", "snowman", "cane", "gifts" }
 	local count, tries = 0, 0
-	while count < 60 and tries < 2000 do
+	while count < 190 and tries < 6000 do
 		tries += 1
 		local a = rng:NextNumber(0, math.pi * 2)
 		local d = math.sqrt(rng:NextNumber(0.02, 1)) * (R - 22)
@@ -542,8 +542,8 @@ function GameMap.build(): MapInfo
 
 	Util.part({
 		Name = "Ground",
-		Size = Vector3.new(1000, 2, 1000),
-		CFrame = CFrame.new(0, -1, 100),
+		Size = Vector3.new(2040, 2, 2040),
+		CFrame = CFrame.new(Config.VALLEY_C.X, -1, Config.VALLEY_C.Z),
 		Color = Builder.SNOW,
 		Material = Enum.Material.Snow,
 		Parent = folder,
@@ -656,8 +656,8 @@ function GameMap.build(): MapInfo
 
 	-- Фонари сеткой по всей долине (столбы не мешают ездить) и по углам базы
 	local c0 = Config.VALLEY_C
-	for x = -240, 240, 60 do
-		for z = -140, 340, 60 do
+	for x = -480, 480, 80 do
+		for z = -380, 580, 80 do
 			local p = Vector3.new(x, 0, z)
 			local inBase = Config.inRect(x, z, { -44, -44, 44, 44 }) or Config.inRect(x, z, { -104, -44, -40, 24 })
 			if (p - c0).Magnitude < Config.VALLEY_R - 25 and not inBase then
@@ -685,8 +685,8 @@ function GameMap.build(): MapInfo
 		Vector3.new(132, 0, -48), -- пингвины в конце тропы у катка
 		Vector3.new(-92, 0, 62), -- сундук прямо под большой ёлкой
 		Vector3.new(32, 0, 292), -- снеговик-великан в конце дороги к горам
-		Vector3.new(-205, 0, 95), -- золотая ёлка на западном краю
-		Vector3.new(205, 0, 150), -- кристалл на восточном краю
+		Vector3.new(-420, 0, 95), -- золотая ёлка на дальнем западном краю
+		Vector3.new(380, 0, 330), -- кристалл на дальнем северо-востоке
 	}) do
 		local look = (p - c0).Magnitude > 1 and c0 or p + Vector3.new(0, 0, 1)
 		table.insert(eggSpots, CFrame.lookAt(Vector3.new(p.X, Config.FLOOR, p.Z), Vector3.new(look.X, Config.FLOOR, look.Z)))
@@ -700,9 +700,10 @@ function GameMap.build(): MapInfo
 		Builder.present(folder, Vector3.new(7 + i * 2.4, 0.2, -4), 1.4 + (i % 2) * 0.6)
 	end
 
-	-- Лес за железной дорогой и горы вокруг
-	Builder.forest(folder, Config.VALLEY_C, Config.TRACK_R + 12, 345, 190)
-	Builder.mountains(Config.VALLEY_C, 410)
+	-- Лес у подножия гор и за железной дорогой, горы кольцом вокруг долины
+	Builder.forest(folder, Config.VALLEY_C, Config.VALLEY_R + 25, Config.MOUNTAIN_D - 110, 200)
+	Builder.forest(folder, Config.VALLEY_C, Config.TRACK_R + 15, 1000, 160)
+	Builder.mountains(Config.VALLEY_C, Config.MOUNTAIN_D, nil, 9)
 
 	Builder.animateBulbs(bulbs)
 

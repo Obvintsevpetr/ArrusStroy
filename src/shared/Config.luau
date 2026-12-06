@@ -86,11 +86,13 @@ Config.Zones = {
 Config.LAYOUT_VERSION = 2
 
 -- ---------------- Долина ----------------
--- Всё внутри круга VALLEY_R (центр VALLEY_C) — снег. Его окружает железная дорога с поездом.
+-- Всё внутри круга VALLEY_R (центр VALLEY_C) — снег. Дальше горы, за горами ходит поезд.
 Config.VALLEY_C = Vector3.new(0, 0, 100)
-Config.VALLEY_R = 230
-Config.TRACK_R = 252
-Config.TRAIN_SPEED = 24 -- стадов в секунду
+Config.VALLEY_R = 460
+-- горы стоят кольцом за долиной, железная дорога — за горами
+Config.MOUNTAIN_D = 640
+Config.TRACK_R = 830
+Config.TRAIN_SPEED = 40 -- стадов в секунду
 Config.TRAIN_GAP = 16.5 -- расстояние между вагонами
 Config.TRAIN_Y = 3.4 -- высота центра платформы вагона
 -- База и гараж (без снега): {x0, z0, x1, z1}
@@ -131,9 +133,12 @@ end
 -- Остальная долина — «Снежная долина»: полосы по рядам, без табличек.
 do
 	local c = Config.VALLEY_C
-	for z0 = -140, 340, SQ0 do
+	local R = Config.VALLEY_R
+	local zFrom, zTo = (c.Z - R) // SQ0 * SQ0 - SQ0, (c.Z + R) // SQ0 * SQ0
+	local xFrom, xTo = (c.X - R) // SQ0 * SQ0 - SQ0, (c.X + R) // SQ0 * SQ0
+	for z0 = zFrom, zTo, SQ0 do
 		local run: { number }? = nil
-		for x0 = -260, 260, SQ0 do
+		for x0 = xFrom, xTo, SQ0 do
 			local free = inValley(x0, z0)
 				and not taken[x0 .. "," .. z0]
 				and not inRect(x0 + 1, z0 + 1, Config.BASE_RECT)
@@ -143,7 +148,7 @@ do
 			elseif free then
 				run = { x0, 1 }
 			end
-			if run and (not free or x0 == 260) then
+			if run and (not free or x0 == xTo) then
 				local dist = math.sqrt((run[1] + run[2] * SQ0 / 2 - c.X) ^ 2 + (z0 + SQ0 / 2 - c.Z) ^ 2)
 				table.insert(Config.Zones, {
 					Name = "Снежная долина",

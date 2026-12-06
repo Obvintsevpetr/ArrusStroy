@@ -390,11 +390,12 @@ end
 
 -- Кольцо гор вокруг центра. gapAngle — направление (в градусах), где оставить проход.
 -- Возвращает вершины гор: { pos = центр горы на земле, r = радиус }.
-function Builder.mountains(center: Vector3, distance: number, gapAngle: number?): { any }
+function Builder.mountains(center: Vector3, distance: number, gapAngle: number?, step: number?): { any }
 	local terrain = workspace.Terrain
 	local rng = Random.new(2025)
 	local peaks = {}
-	for deg = 0, 345, 15 do
+	local st = step or 15
+	for deg = 0, 360 - st, st do
 		local skip = false
 		if gapAngle then
 			local diff = math.abs(((deg - gapAngle + 180) % 360) - 180)

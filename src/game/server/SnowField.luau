@@ -81,8 +81,7 @@ function SnowField.applyCells(cells: { number }, pos: Vector3, hw: number, budge
 	for n = 1, #cells - 1, 2 do
 		local zi, k = cells[n], cells[n + 1]
 		if type(zi) == "number" and type(k) == "number" and grid.zones[zi] and k % 1 == 0 then
-			local z = grid.zones[zi]
-			local dv = (k >= 1 and k <= z.W * z.D) and z.d[k] or 0
+			local dv = grid:cellDepth(zi, k)
 			if dv > 0 then
 				local x, zz = grid:cellCenter(zi, k)
 				local far = (x - pos.X) ^ 2 + (zz - pos.Z) ^ 2 > reach * reach

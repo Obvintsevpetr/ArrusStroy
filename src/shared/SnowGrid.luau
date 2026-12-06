@@ -38,7 +38,7 @@ function SnowGrid.new()
 	for zi, cfg in ipairs(Config.Zones) do
 		local W, D = cfg.NX * SQC, cfg.NZ * SQC
 		local cx, cz = cfg.X0 + cfg.NX * SQ / 2, cfg.Z0 + cfg.NZ * SQ / 2
-		local z = { cfg = cfg, zi = zi, W = W, D = D, d = table.create(W * D, 0), sqs = {} }
+		local z = { cfg = cfg, zi = zi, W = W, D = D, b = buffer.create(W * D), sqs = {} }
 		for sj = 0, cfg.NZ - 1 do
 			for si = 0, cfg.NX - 1 do
 				local x0, z0 = cfg.X0 + si * SQ, cfg.Z0 + sj * SQ
@@ -59,15 +59,22 @@ function SnowGrid.new()
 				table.insert(self.squares, sq)
 			end
 		end
-		for j = 0, D - 1 do
-			for i = 0, W - 1 do
-				local x, zz = cfg.X0 + (i + 0.5) / RES, cfg.Z0 + (j + 0.5) / RES
-				local inHole = cfg.Hole and math.sqrt((x - cx) ^ 2 + (zz - cz) ^ 2) < cfg.Hole
-				if not inHole then
-					local sq = z.sqs[(j // SQC) * cfg.NX + (i // SQC) + 1]
-					z.d[j * W + i + 1] = sq.depth
-					sq.init += sq.depth
+		-- клетки храним байтами (1 — снег есть, 0 — убран): карта большая, так экономнее
+		if cfg.Hole then
+			for j = 0, D - 1 do
+				for i = 0, W - 1 do
+					local x, zz = cfg.X0 + (i + 0.5) / RES, cfg.Z0 + (j + 0.5) / RES
+					if math.sqrt((x - cx) ^ 2 + (zz - cz) ^ 2) >= cfg.Hole then
+						local sq = z.sqs[(j // SQC) * cfg.NX + (i // SQC) + 1]
+						buffer.writeu8(z.b, j * W + i, 1)
+						sq.init += sq.depth
+					end
 				end
+			end
+		else
+			buffer.fill(z.b, 0, 1)
+			for _, sq in ipairs(z.sqs) do
+				sq.init = sq.depth * SQC * SQC
 			end
 		end
 		for _, sq in ipairs(z.sqs) do
@@ -90,20 +97,30 @@ function SnowGrid:heightAt(x: number, zz: number): number
 	for _, z in ipairs(self.zones) do
 		local i, j = math.floor((x - z.cfg.X0) * RES), math.floor((zz - z.cfg.Z0) * RES)
 		if i >= 0 and j >= 0 and i < z.W and j < z.D then
-			return Config.FLOOR + z.d[j * z.W + i + 1] * Config.VIS
+			return Config.FLOOR + self:cellDepth(z.zi, j * z.W + i + 1) * Config.VIS
 		end
 	end
 	return Config.FLOOR
 end
 
+-- Глубина снега в клетке (0 — убрано или нет такой клетки).
+function SnowGrid:cellDepth(zi: number, k: number): number
+	local z = self.zones[zi]
+	if not z or k < 1 or k > z.W * z.D or k % 1 ~= 0 or buffer.readu8(z.b, k - 1) == 0 then
+		return 0
+	end
+	local i, j = (k - 1) % z.W, (k - 1) // z.W
+	return z.sqs[(j // SQC) * z.cfg.NX + (i // SQC) + 1].depth
+end
+
 -- Очистить одну клетку (k — индекс в зоне, с 1). Возвращает снятую глубину.
 function SnowGrid:clearCell(zi: number, k: number): (number, Square?)
 	local z = self.zones[zi]
-	local dv = z and z.d[k]
-	if not dv or dv <= 0 then
+	local dv = self:cellDepth(zi, k)
+	if dv <= 0 then
 		return 0, nil
 	end
-	z.d[k] = 0
+	buffer.writeu8(z.b, k - 1, 0)
 	local i, j = (k - 1) % z.W, (k - 1) // z.W
 	local sq = z.sqs[(j // SQC) * z.cfg.NX + (i // SQC) + 1]
 	sq.left -= dv
@@ -114,7 +131,7 @@ end
 -- Вернуть снег в клетку (сервер отклонил предсказание клиента).
 function SnowGrid:restoreCell(zi: number, k: number): Square?
 	local z = self.zones[zi]
-	if not z or not z.d[k] or z.d[k] > 0 then
+	if not z or k < 1 or k > z.W * z.D or k % 1 ~= 0 or buffer.readu8(z.b, k - 1) == 1 then
 		return nil
 	end
 	local i, j = (k - 1) % z.W, (k - 1) // z.W
@@ -131,7 +148,7 @@ function SnowGrid:restoreCell(zi: number, k: number): Square?
 			return nil
 		end
 	end
-	z.d[k] = sq.depth
+	buffer.writeu8(z.b, k - 1, 1)
 	sq.left += sq.depth
 	self.left += sq.depth
 	return sq
@@ -155,9 +172,7 @@ function SnowGrid:clearSquare(sq: Square): number
 	sq.left = 0
 	local z = self.zones[sq.zi]
 	for j = sq.sj * SQC, sq.sj * SQC + SQC - 1 do
-		for i = sq.si * SQC, sq.si * SQC + SQC - 1 do
-			z.d[j * z.W + i + 1] = 0
-		end
+		buffer.fill(z.b, j * z.W + sq.si * SQC, 0, SQC)
 	end
 	return rest
 end
@@ -188,25 +203,25 @@ function SnowGrid:plow(pos: Vector3, look: Vector3, moved: number, hw: number, b
 		local j0 = math.max(0, math.floor((minz - c.Z0) * RES))
 		local j1 = math.min(z.D - 1, math.floor((maxz - c.Z0) * RES))
 		if i0 <= i1 and j0 <= j1 then
-			local d, W = z.d, z.W
+			local b, W = z.b, z.W
 			for j = j0, j1 do
 				local cz = c.Z0 + (j + 0.5) / RES - pos.Z
 				for i = i0, i1 do
 					local k = j * W + i + 1
-					local dv = d[k]
-					if dv > 0 then
+					if buffer.readu8(b, k - 1) == 1 then
 						local cx = c.X0 + (i + 0.5) / RES - pos.X
 						local f = cx * fx + cz * fz
 						local u = cx * rx + cz * rz
 						if f >= f0 and f <= f1 and math.abs(u) <= hw then
 							local sq = z.sqs[(j // SQC) * c.NX + (i // SQC) + 1]
+							local dv = sq.depth
 							if not sq.done then
 								ahead = true
 								local g = dv * SPC
 								if g > budget + 1e-6 then
 									budget = 0 -- сумка полна: клетку не трогаем, край остаётся ровным
 								else
-									d[k] = 0
+									buffer.writeu8(b, k - 1, 0)
 									budget -= g
 									gained += g
 									removed += dv
@@ -229,7 +244,7 @@ end
 -- Прямоугольники снега квадрата (соседние клетки сливаются — деталей мало).
 function SnowGrid:rects(sq: Square): { any }
 	local z = self.zones[sq.zi]
-	local d, W = z.d, z.W
+	local b, W = z.b, z.W
 	local bi, bj = sq.si * SQC, sq.sj * SQC
 	local rects = {}
 	local open: { [number]: any } = {}
@@ -238,9 +253,9 @@ function SnowGrid:rects(sq: Square): { any }
 		local newOpen = {}
 		local li = 0
 		while li < SQC do
-			if d[row + li + 1] > 0 then
+			if buffer.readu8(b, row + li) == 1 then
 				local i0 = li
-				while li < SQC and d[row + li + 1] > 0 do
+				while li < SQC and buffer.readu8(b, row + li) == 1 do
 					li += 1
 				end
 				local key = i0 * 100 + li
@@ -274,7 +289,7 @@ function SnowGrid:encode(): any
 		-- серии: чередуем «есть снег/нет снега», начиная со «снег есть»
 		local runs, cur, n = {}, true, 0
 		for k = 1, z.W * z.D do
-			local has = z.d[k] > 0
+			local has = buffer.readu8(z.b, k - 1) == 1
 			if has == cur then
 				n += 1
 			else
