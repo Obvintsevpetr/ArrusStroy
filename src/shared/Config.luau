@@ -6,7 +6,7 @@ Config.LOBBY_PLACE_ID = 0
 Config.GAME_PLACE_ID = 0
 
 -- Музыка: rbxassetid музыки из Creator Store ("" = встроенная мелодия).
-Config.MUSIC_ID = ""
+Config.MUSIC_ID = "rbxassetid://1839945406"
 Config.MUSIC_VOLUME = 0.5
 
 -- Лобби
