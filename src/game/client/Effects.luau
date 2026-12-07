@@ -165,8 +165,72 @@ local function firework(origin: Vector3)
 	Debris:AddItem(rocket, 3)
 end
 
--- Экран победы + салют.
-function Effects.victory(elapsed: number, returnAfter: number)
+-- Залпы салюта вокруг точки.
+function Effects.fireworks(count: number, center: Vector3, spread: number, interval: number?)
+	task.spawn(function()
+		for _ = 1, count do
+			local origin = center + Vector3.new(math.random(-spread, spread), 1, math.random(-spread, spread))
+			task.spawn(firework, origin)
+			task.wait((interval or 0.4) * math.random(6, 14) / 10)
+		end
+	end)
+end
+
+-- Грустный конец: праздника не будет.
+local function tragicScreen(returnAfter: number)
+	local gui = UIKit.screen("VictoryUI", 20)
+	local panel = UIKit.panel({
+		Size = UDim2.fromOffset(600, 210),
+		Position = UDim2.fromScale(0.5, 0.45),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = Color3.fromRGB(20, 24, 40),
+		Parent = gui,
+	})
+	panel.BackgroundTransparency = 1
+	UIKit.autoScale(panel)
+	TweenService:Create(panel, TweenInfo.new(3), { BackgroundTransparency = 0.15 }):Play()
+	local title = UIKit.label({
+		Size = UDim2.new(1, -30, 0, 56),
+		Position = UDim2.fromOffset(15, 18),
+		Text = "КОНЕЦ",
+		TextColor3 = Color3.fromRGB(170, 180, 210),
+		TextTransparency = 1,
+		Parent = panel,
+	})
+	local sub = UIKit.label({
+		Size = UDim2.new(1, -30, 0, 60),
+		Position = UDim2.fromOffset(15, 80),
+		Text = "В этом году Новый год так и не наступил…\nМожет, в следующий раз ты решишься помочь Деду Морозу?",
+		TextColor3 = Color3.fromRGB(200, 205, 225),
+		TextWrapped = true,
+		TextTransparency = 1,
+		Parent = panel,
+	})
+	sub.TextScaled = true
+	TweenService:Create(title, TweenInfo.new(3), { TextTransparency = 0 }):Play()
+	TweenService:Create(sub, TweenInfo.new(4), { TextTransparency = 0 }):Play()
+	local countdown = UIKit.label({
+		Size = UDim2.new(1, -30, 0, 26),
+		Position = UDim2.fromOffset(15, 160),
+		Text = "",
+		TextColor3 = Color3.fromRGB(150, 150, 170),
+		Parent = panel,
+	})
+	task.spawn(function()
+		for t = returnAfter, 1, -1 do
+			countdown.Text = ("Возвращение в лобби через %d с"):format(t)
+			task.wait(1)
+		end
+		countdown.Text = "Летим в лобби…"
+	end)
+end
+
+-- Экран победы + салют. mode = "tragic" — грустный конец.
+function Effects.victory(elapsed: number, returnAfter: number, mode: string?)
+	if mode == "tragic" then
+		tragicScreen(returnAfter)
+		return
+	end
 	Music.chime(true)
 	local gui = UIKit.screen("VictoryUI", 20)
 	local panel = UIKit.panel({
@@ -177,9 +241,13 @@ function Effects.victory(elapsed: number, returnAfter: number)
 		Parent = gui,
 	})
 	local scale = Instance.new("UIScale")
-	scale.Scale = 0.2
+	scale.Scale = 0.1
 	scale.Parent = panel
-	TweenService:Create(scale, TweenInfo.new(0.5, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	-- панель влетает сверху, раскручиваясь
+	panel.Position = UDim2.fromScale(0.5, -0.3)
+	panel.Rotation = -25
+	TweenService:Create(panel, TweenInfo.new(1.1, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0.5, 0.42), Rotation = 0 }):Play()
+	TweenService:Create(scale, TweenInfo.new(1.1, Enum.EasingStyle.Back), { Scale = UIKit.screenScale() }):Play()
 
 	UIKit.label({
 		Size = UDim2.new(1, -30, 0, 60),
@@ -191,7 +259,7 @@ function Effects.victory(elapsed: number, returnAfter: number)
 	UIKit.label({
 		Size = UDim2.new(1, -30, 0, 34),
 		Position = UDim2.fromOffset(15, 82),
-		Text = "Весь снег убран — гости приехали!",
+		Text = mode == "saved" and "Ты спас Деда Мороза — праздник состоялся!" or "Весь снег убран — гости приехали!",
 		Parent = panel,
 	})
 	UIKit.label({

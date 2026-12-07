@@ -342,4 +342,45 @@ function Config.walkSpeed(player: Instance): number
 	return Config.WALK * (1 + 0.1 * attr(player, "UpSpd", 0)) * pass
 end
 
+-- ---------------- Финальная миссия (после уборки всего снега) ----------------
+-- Фазы (атрибут workspace "Story"): gohome → crash → wreck → (tragic | broken → parts → ready →
+-- flyout → lair → mixed → flyback → heal → finale). "StoryT" — время сервера начала фазы.
+Config.HOUSE_POS = Vector3.new(0, 0, -18) -- шале на базе
+Config.HOUSE_R = 24 -- подошёл к дому ближе — начинается сцена
+Config.CRASH_POS = Vector3.new(4, 0, 64) -- куда падают сани (двор шале)
+Config.CRASH_YAW = math.rad(35)
+Config.PARK_POS = Config.CRASH_POS + Vector3.new(-20, 0, 2) -- где встают починенные сани по возвращении
+Config.SANTA_BODY = Config.CRASH_POS + Vector3.new(9, 0, 3) -- где лежит Дед Мороз
+Config.SLEIGH_LIFT = 2.2 -- корень модели саней над землёй
+Config.CRASH_SHAKE = 3.5 -- сани качаются
+Config.CRASH_FALL = 9 -- после взрыва плавно спускаются
+Config.BROKEN_T = 6 -- попытка взлететь на сломанных санях
+Config.FLIGHT_T = 24 -- полёт в логово и обратно
+Config.FINALE_T = 14 -- Дед Мороз взлетает, огни и салют
+Config.TRAGIC_T = 30 -- грустная концовка
+
+-- Логово Деда Мороза: гора втрое выше остальных, за железной дорогой на севере
+Config.LAIR_C = Vector3.new(0, 0, 1900)
+Config.LAIR_H = 225 -- высота горы
+Config.LAIR_R0 = 380 -- радиус у подножия
+Config.LAIR_R1 = 70 -- радиус плоской вершины
+Config.LAIR_WALL = 640 -- невидимая стена вокруг логова
+Config.LAIR_LAND = Config.LAIR_C + Vector3.new(0, Config.LAIR_H, 40) -- где садятся сани
+function Config.lairRadius(y: number): number
+	return Config.LAIR_R0 - (Config.LAIR_R0 - Config.LAIR_R1) * math.clamp(y / Config.LAIR_H, 0, 1)
+end
+
+-- Детали для саней (места выбирает сервер по подсказкам)
+Config.StoryParts = {
+	{ Name = "Золотой полоз", Icon = "🔩", Hint = "упал за горами на севере, у железной дороги" },
+	{ Name = "Звёздный кристалл", Icon = "💎", Hint = "сверкает на вершине горы на востоке" },
+	{ Name = "Волшебный колокольчик", Icon = "🔔", Hint = "звенит на юге, у подножия гор" },
+}
+-- Зелья в домиках на склоне горы-логова: угол (градусы) и высота домика
+Config.Potions = {
+	{ Name = "Огненное зелье", Color = Color3.fromRGB(255, 70, 50), Angle = 300, Y = 60 },
+	{ Name = "Ледяное зелье", Color = Color3.fromRGB(80, 170, 255), Angle = 60, Y = 115 },
+	{ Name = "Еловое зелье", Color = Color3.fromRGB(70, 220, 100), Angle = 180, Y = 165 },
+}
+
 return Config

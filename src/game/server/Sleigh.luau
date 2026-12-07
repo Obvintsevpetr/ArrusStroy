@@ -91,6 +91,9 @@ local function onRequest(player: Player, action: any): (boolean, string)
 	if workspace:GetAttribute("Victory") then
 		return false, ""
 	end
+	if workspace:GetAttribute("Story") then
+		return false, Lang.t("Сейчас не до полётов — Деду Морозу нужна помощь!", player)
+	end
 	local flying = player:GetAttribute("Flying")
 	if action == "ride" then
 		if flying then

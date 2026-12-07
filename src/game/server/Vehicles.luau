@@ -152,7 +152,7 @@ local function onRequest(player: Player, action: any, id: any): (boolean, string
 		if not Vehicles.owns(player, id) then
 			return false, Lang.t("Сначала купи машину в автосалоне у гаража", player)
 		end
-		if workspace:GetAttribute("Victory") then
+		if workspace:GetAttribute("Victory") or workspace:GetAttribute("StoryLock") then
 			return false, ""
 		end
 		player:SetAttribute("VehSel", id)

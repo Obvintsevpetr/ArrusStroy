@@ -12,12 +12,13 @@ local player = Players.LocalPlayer
 local FirstPerson = {}
 
 local freeReasons: { [string]: boolean } = {}
+local cinematic = false
 local modal: TextButton
 local crosshair: Frame
 
 -- едет на машине или летит на санях — тогда вид от третьего лица
 local function driving(): boolean
-	return (player:GetAttribute("Driving") or 0) > 0 or player:GetAttribute("Flying") ~= nil
+	return cinematic or (player:GetAttribute("Driving") or 0) > 0 or player:GetAttribute("Flying") ~= nil
 end
 
 local function update()
@@ -96,7 +97,7 @@ local function makeViewModel()
 		local character = player.Character
 		local tool = character and character:FindFirstChildOfClass("Tool")
 		local holding = tool ~= nil and tool:GetAttribute("Shovel") ~= nil
-		model.Parent = holding and workspace.CurrentCamera or nil
+		model.Parent = holding and not cinematic and workspace.CurrentCamera or nil
 		if tool then
 			-- настоящую лопату в руке персонажа прячем (видим только руку в кадре)
 			for _, d in ipairs(tool:GetDescendants()) do
@@ -138,6 +139,12 @@ local function applyCamera()
 	if modal then
 		update()
 	end
+end
+
+-- Кат-сцена: камеру ведёт сюжет, вид от третьего лица, рука с лопатой спрятана.
+function FirstPerson.setCinematic(on: boolean)
+	cinematic = on
+	applyCamera()
 end
 
 function FirstPerson.start()

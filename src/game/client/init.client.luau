@@ -41,6 +41,7 @@ task.spawn(EggView.start)
 task.spawn(TrainView.start)
 require(script.SantaFlight).start()
 require(script.SleighFlight).start(gui)
+require(script.StoryView).start(gui)
 
 Remotes.event("Notify").OnClientEvent:Connect(function(text)
 	UIKit.toast(text)
@@ -65,8 +66,8 @@ Remotes.event("Sold").OnClientEvent:Connect(function(snowballs, coins)
 	UIKit.toast(("Продано %s снежков → +%s 💰"):format(Util.format(snowballs), Util.format(coins)), Color3.fromRGB(30, 90, 60))
 end)
 
-Remotes.event("Victory").OnClientEvent:Connect(function(elapsed, returnAfter)
-	Effects.victory(elapsed, returnAfter)
+Remotes.event("Victory").OnClientEvent:Connect(function(elapsed, returnAfter, mode)
+	Effects.victory(elapsed, returnAfter, mode)
 	FirstPerson.setFree("victory", true)
 	-- экран, который покажется при возвращении в лобби
 	local LoadingScreen = require(Shared.LoadingScreen)

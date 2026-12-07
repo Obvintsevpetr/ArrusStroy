@@ -1,4 +1,4 @@
--- Финал: весь снег убран → приезжает автобус с гостями, салют, сохранение побед,
+-- Финал: Деда Мороза спасли → приезжает автобус с гостями, салют, сохранение побед,
 -- затем всех возвращает в лобби.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -130,7 +130,7 @@ function Victory.trigger(mapFolder: Instance)
 	local started = workspace:GetAttribute("StartTime") or workspace:GetServerTimeNow()
 	local elapsed = workspace:GetServerTimeNow() - started
 	workspace:SetAttribute("Victory", true)
-	victoryEvent:FireAllClients(elapsed, Config.RETURN_TO_LOBBY_AFTER)
+	victoryEvent:FireAllClients(elapsed, Config.RETURN_TO_LOBBY_AFTER, "saved")
 
 	driveBus(mapFolder)
 
@@ -138,6 +138,18 @@ function Victory.trigger(mapFolder: Instance)
 		task.spawn(StatsStore.add, player.UserId, 1, player:GetAttribute("Cleared") or 0)
 	end
 
+	task.delay(Config.RETURN_TO_LOBBY_AFTER, returnToLobby)
+end
+
+-- Грустный конец: игрок остался, праздника не будет. Без автобуса и без победы в статистике.
+function Victory.tragic()
+	if done then
+		return
+	end
+	done = true
+	local started = workspace:GetAttribute("StartTime") or workspace:GetServerTimeNow()
+	workspace:SetAttribute("Victory", true)
+	victoryEvent:FireAllClients(workspace:GetServerTimeNow() - started, Config.RETURN_TO_LOBBY_AFTER, "tragic")
 	task.delay(Config.RETURN_TO_LOBBY_AFTER, returnToLobby)
 end
 

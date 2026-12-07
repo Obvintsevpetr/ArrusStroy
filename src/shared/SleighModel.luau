@@ -59,8 +59,9 @@ local function reindeer(m: Model, z: number, x: number, rudolph: boolean)
 	end
 end
 
--- opts.santa — с Дедом Морозом за вожжами; opts.name — имя модели.
-function SleighModel.build(opts: { santa: boolean?, name: string? }?): Model
+-- opts.santa — с Дедом Морозом за вожжами; opts.deer = false — без оленей (разбитые сани);
+-- opts.name — имя модели.
+function SleighModel.build(opts: { santa: boolean?, deer: boolean?, name: string? }?): Model
 	local o = opts or {}
 	local m = Instance.new("Model")
 	m.Name = o.name or "SantaSleigh"
@@ -92,13 +93,15 @@ function SleighModel.build(opts: { santa: boolean?, name: string? }?): Model
 		P(m, Vector3.new(0.7, 0.7, 0.7), CFrame.new(0, 7.3, 4.1), WHITE, Enum.Material.Fabric, Enum.PartType.Ball)
 	end
 	-- олени: две пары и Рудольф впереди
-	reindeer(m, -7, -1.8, false)
-	reindeer(m, -7, 1.8, false)
-	reindeer(m, -14, -1.8, false)
-	reindeer(m, -14, 1.8, false)
-	reindeer(m, -21, 0, true)
-	-- вожжи
-	P(m, Vector3.new(0.15, 0.15, 21), CFrame.new(0, 0.6, -9.5), GOLD, Enum.Material.Neon)
+	if o.deer ~= false then
+		reindeer(m, -7, -1.8, false)
+		reindeer(m, -7, 1.8, false)
+		reindeer(m, -14, -1.8, false)
+		reindeer(m, -14, 1.8, false)
+		reindeer(m, -21, 0, true)
+		-- вожжи
+		P(m, Vector3.new(0.15, 0.15, 21), CFrame.new(0, 0.6, -9.5), GOLD, Enum.Material.Neon)
+	end
 	local glow = P(m, Vector3.new(0.5, 0.5, 0.5), CFrame.new(0, 0, 9.5), GOLD, Enum.Material.Neon, Enum.PartType.Ball)
 	glow.Transparency = 1
 	sparkleTrail(glow)

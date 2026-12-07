@@ -16,6 +16,7 @@ local Donate = require(script.Donate)
 local Eggs = require(script.Eggs)
 local Vehicles = require(script.Vehicles)
 local Sleigh = require(script.Sleigh)
+local Story = require(script.Story)
 
 local plowFxEvent = Remotes.event("PlowFx")
 local gainEvent = Remotes.event("Gain")
@@ -35,6 +36,7 @@ Sleigh.start(map.folder)
 Sleigh.exitVehicle = function(player: Player)
 	Vehicles.setDriving(player, 0)
 end
+Story.init(map.folder)
 workspace:SetAttribute("StartTime", workspace:GetServerTimeNow())
 
 local UP_KEYS = { "UpW", "UpBag", "UpSpd", "UpPay", "UpSq" }
@@ -501,14 +503,29 @@ end
 Donate.start()
 
 -- ---------------- Победа ----------------
-SnowField.onAllCleared = function()
-	notify(nil, "🎉 Весь снег убран! Гости уже едут!")
-	for _, p in ipairs(Players:GetPlayers()) do
-		task.spawn(saveSlot, p, true)
-	end
+-- Весь снег убран → финальная миссия (Story). Спасли Деда Мороза — победа, остались — грустный конец.
+Story.notify = notify
+Story.stopRides = function()
 	for _, p in ipairs(Players:GetPlayers()) do
 		Vehicles.setDriving(p, 0)
 	end
 	Sleigh.stopAll()
+end
+Story.onWin = function()
+	for _, p in ipairs(Players:GetPlayers()) do
+		task.spawn(saveSlot, p, true)
+	end
 	Victory.trigger(map.folder)
+end
+Story.onTragic = function()
+	for _, p in ipairs(Players:GetPlayers()) do
+		task.spawn(saveSlot, p)
+	end
+	Victory.tragic()
+end
+SnowField.onAllCleared = function()
+	for _, p in ipairs(Players:GetPlayers()) do
+		task.spawn(saveSlot, p)
+	end
+	Story.start()
 end
