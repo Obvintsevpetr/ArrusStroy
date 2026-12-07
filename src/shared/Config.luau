@@ -88,10 +88,53 @@ Config.LAYOUT_VERSION = 2
 -- ---------------- Долина ----------------
 -- Всё внутри круга VALLEY_R (центр VALLEY_C) — снег. Дальше горы, за горами ходит поезд.
 Config.VALLEY_C = Vector3.new(0, 0, 100)
-Config.VALLEY_R = 460
+Config.VALLEY_R = 560
 -- горы стоят кольцом за долиной, железная дорога — за горами
-Config.MOUNTAIN_D = 640
-Config.TRACK_R = 830
+Config.MOUNTAIN_D = 560
+Config.TRACK_R = 740
+Config.BORDER_R = 732 -- невидимая стена прямо перед рельсами: дальше поезда не уйти
+
+-- Горы: одинаковые на сервере и у игроков (свой генератор случайных чисел, без Random).
+-- Снег лежит до самого подножия: клетки под горой снега не имеют.
+Config.MOUNTAIN_FOOT = 0.94 -- радиус подножия = r × 0.94 (шар горы утоплен в землю)
+Config.Mountains = {}
+do
+	local seed = 20251
+	local function rnd(a: number, b: number): number
+		seed = (seed * 16807) % 2147483647
+		return a + (b - a) * seed / 2147483647
+	end
+	for deg = 0, 351, 9 do
+		local a = math.rad(deg + rnd(-3, 3))
+		local r = rnd(90, 118)
+		local d = Config.MOUNTAIN_D + rnd(0, 25)
+		table.insert(Config.Mountains, {
+			x = Config.VALLEY_C.X + math.cos(a) * d,
+			z = Config.VALLEY_C.Z + math.sin(a) * d,
+			r = r,
+		})
+	end
+end
+
+-- Точка под горой (margin — запас в стадах)?
+function Config.inMountain(x: number, z: number, margin: number?): boolean
+	local m = margin or 0
+	for _, mt in ipairs(Config.Mountains) do
+		local f = mt.r * Config.MOUNTAIN_FOOT + m
+		if (x - mt.x) ^ 2 + (z - mt.z) ^ 2 < f * f then
+			return true
+		end
+	end
+	return false
+end
+
+-- Полёт с Дедом Морозом: круг над долиной
+Config.SANTA_R = 340
+Config.SANTA_H = 140
+Config.SANTA_SPEED = 45
+Config.SANTA_RIDE_PRICE = 5000
+Config.SANTA_LAP = 2 * math.pi * Config.SANTA_R / Config.SANTA_SPEED -- один круг, секунд
+Config.FLY_SPEED = 70 -- свои сани (Game Pass)
 Config.TRAIN_SPEED = 40 -- стадов в секунду
 Config.TRAIN_GAP = 16.5 -- расстояние между вагонами
 Config.TRAIN_Y = 3.4 -- высота центра платформы вагона
@@ -117,10 +160,23 @@ for _, zone in ipairs(Config.Zones) do
 		end
 	end
 end
+-- Квадрат в долине: центр внутри круга и квадрат не целиком под одной горой.
 local function inValley(x0: number, z0: number): boolean
 	local c, R = Config.VALLEY_C, Config.VALLEY_R
-	for _, p in ipairs({ { x0, z0 }, { x0 + SQ0, z0 }, { x0, z0 + SQ0 }, { x0 + SQ0, z0 + SQ0 } }) do
-		if (p[1] - c.X) ^ 2 + (p[2] - c.Z) ^ 2 > R * R then
+	local cx, cz = x0 + SQ0 / 2, z0 + SQ0 / 2
+	if (cx - c.X) ^ 2 + (cz - c.Z) ^ 2 > R * R then
+		return false
+	end
+	for _, mt in ipairs(Config.Mountains) do
+		local f = mt.r * Config.MOUNTAIN_FOOT - 1
+		local all = true
+		for _, p in ipairs({ { x0, z0 }, { x0 + SQ0, z0 }, { x0, z0 + SQ0 }, { x0 + SQ0, z0 + SQ0 } }) do
+			if (p[1] - mt.x) ^ 2 + (p[2] - mt.z) ^ 2 > f * f then
+				all = false
+				break
+			end
+		end
+		if all then
 			return false
 		end
 	end
@@ -211,6 +267,7 @@ Config.Passes = {
 	{ Key = "PassX2", Name = "×2 монеты", Icon = "💰", Price = 99, Id = 2109572215, Desc = "Вдвое больше монет за каждый снежок. Навсегда." },
 	{ Key = "PassBag", Name = "Бездонная сумка", Icon = "🎒", Price = 149, Id = 2107863147, Desc = "Любая сумка вмещает вдвое больше. Навсегда." },
 	{ Key = "PassSpeed", Name = "Быстрые ноги", Icon = "⚡", Price = 79, Id = 2111013120, Desc = "+30% к скорости ходьбы. Навсегда." },
+	{ Key = "PassSleigh", Name = "Сани Деда Мороза", Icon = "🛷", Price = 199, Id = 0, Desc = "Свои летающие сани: летай над долиной когда захочешь. Навсегда." },
 	{ Key = "PassVip", Name = "VIP-лопата", Icon = "👑", Price = 299, Id = 2107899148, Desc = "Золотая лопата шире всех (5.2 м) — сразу. Навсегда." },
 }
 Config.Products = {
@@ -247,8 +304,11 @@ function Config.load(player: Instance): number
 	return attr(player, Config.loadAttr(player), 0)
 end
 
--- Убирает ли игрок снег прямо сейчас (лопата в руках или едет на машине).
+-- Убирает ли игрок снег прямо сейчас (лопата в руках или едет на машине; в полёте — нет).
 function Config.canPlow(player: Player): boolean
+	if player:GetAttribute("Flying") then
+		return false
+	end
 	if Config.driving(player) then
 		return true
 	end

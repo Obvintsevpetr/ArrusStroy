@@ -15,6 +15,7 @@ local SaveStore = require(Shared.SaveStore)
 local Donate = require(script.Donate)
 local Eggs = require(script.Eggs)
 local Vehicles = require(script.Vehicles)
+local Sleigh = require(script.Sleigh)
 
 local plowFxEvent = Remotes.event("PlowFx")
 local gainEvent = Remotes.event("Gain")
@@ -29,6 +30,11 @@ local map = GameMap.build()
 SnowField.build(map.folder)
 Eggs.build(map.folder, map.eggSpots)
 Vehicles.start(map.folder)
+Sleigh.kiosk = map.santaKiosk
+Sleigh.start(map.folder)
+Sleigh.exitVehicle = function(player: Player)
+	Vehicles.setDriving(player, 0)
+end
 workspace:SetAttribute("StartTime", workspace:GetServerTimeNow())
 
 local UP_KEYS = { "UpW", "UpBag", "UpSpd", "UpPay", "UpSq" }
@@ -163,6 +169,9 @@ Eggs.notify = function(player: Player, text: string)
 	notify(player, text)
 end
 Eggs.start()
+Sleigh.onCoins = function(player: Player)
+	syncLeaderstats(player)
+end
 Vehicles.onChanged = function(player: Player)
 	applySpeed(player)
 	syncLeaderstats(player)
@@ -500,5 +509,6 @@ SnowField.onAllCleared = function()
 	for _, p in ipairs(Players:GetPlayers()) do
 		Vehicles.setDriving(p, 0)
 	end
+	Sleigh.stopAll()
 	Victory.trigger(map.folder)
 end

@@ -37,7 +37,6 @@ function SnowGrid.new()
 	self.left = 0
 	for zi, cfg in ipairs(Config.Zones) do
 		local W, D = cfg.NX * SQC, cfg.NZ * SQC
-		local cx, cz = cfg.X0 + cfg.NX * SQ / 2, cfg.Z0 + cfg.NZ * SQ / 2
 		local z = { cfg = cfg, zi = zi, W = W, D = D, b = buffer.create(W * D), sqs = {} }
 		for sj = 0, cfg.NZ - 1 do
 			for si = 0, cfg.NX - 1 do
@@ -59,12 +58,23 @@ function SnowGrid.new()
 				table.insert(self.squares, sq)
 			end
 		end
+		-- горы, подножие которых заходит на зону: под ними снега нет
+		local mts = {}
+		local x1, z1 = cfg.X0 + cfg.NX * SQ, cfg.Z0 + cfg.NZ * SQ
+		for _, mt in ipairs(Config.Mountains) do
+			local f = mt.r * Config.MOUNTAIN_FOOT
+			local nx, nz = math.clamp(mt.x, cfg.X0, x1), math.clamp(mt.z, cfg.Z0, z1)
+			if (nx - mt.x) ^ 2 + (nz - mt.z) ^ 2 < f * f then
+				table.insert(mts, { x = mt.x, z = mt.z, f2 = f * f })
+			end
+		end
+		z.mts = mts
 		-- клетки храним байтами (1 — снег есть, 0 — убран): карта большая, так экономнее
-		if cfg.Hole then
+		if cfg.Hole or #mts > 0 then
 			for j = 0, D - 1 do
 				for i = 0, W - 1 do
 					local x, zz = cfg.X0 + (i + 0.5) / RES, cfg.Z0 + (j + 0.5) / RES
-					if math.sqrt((x - cx) ^ 2 + (zz - cz) ^ 2) >= cfg.Hole then
+					if not self:blocked(z, x, zz) then
 						local sq = z.sqs[(j // SQC) * cfg.NX + (i // SQC) + 1]
 						buffer.writeu8(z.b, j * W + i, 1)
 						sq.init += sq.depth
@@ -80,11 +90,31 @@ function SnowGrid.new()
 		for _, sq in ipairs(z.sqs) do
 			sq.left = sq.init
 			self.total += sq.init
+			if sq.init <= 0 then
+				sq.done = true -- квадрат целиком под горой — считается убранным
+			end
 		end
 		self.zones[zi] = z
 	end
 	self.left = self.total
 	return self
+end
+
+-- Нет снега в этой точке зоны: лунка под ёлкой или подножие горы.
+function SnowGrid:blocked(z: any, x: number, zz: number): boolean
+	local cfg = z.cfg
+	if cfg.Hole then
+		local cx, cz = cfg.X0 + cfg.NX * SQ / 2, cfg.Z0 + cfg.NZ * SQ / 2
+		if (x - cx) ^ 2 + (zz - cz) ^ 2 < cfg.Hole * cfg.Hole then
+			return true
+		end
+	end
+	for _, mt in ipairs(z.mts) do
+		if (x - mt.x) ^ 2 + (zz - mt.z) ^ 2 < mt.f2 then
+			return true
+		end
+	end
+	return false
 end
 
 function SnowGrid:squareAt(zi: number, i: number, j: number): Square
@@ -139,14 +169,10 @@ function SnowGrid:restoreCell(zi: number, k: number): Square?
 	if sq.done then
 		return nil
 	end
-	-- клетки в лунке под ёлкой снега не имеют
+	-- клетки в лунке под ёлкой и под горами снега не имеют
 	local cfg = z.cfg
-	if cfg.Hole then
-		local x, zz = cfg.X0 + (i + 0.5) / RES, cfg.Z0 + (j + 0.5) / RES
-		local cx, cz = cfg.X0 + cfg.NX * SQ / 2, cfg.Z0 + cfg.NZ * SQ / 2
-		if math.sqrt((x - cx) ^ 2 + (zz - cz) ^ 2) < cfg.Hole then
-			return nil
-		end
+	if self:blocked(z, cfg.X0 + (i + 0.5) / RES, cfg.Z0 + (j + 0.5) / RES) then
+		return nil
 	end
 	buffer.writeu8(z.b, k - 1, 1)
 	sq.left += sq.depth

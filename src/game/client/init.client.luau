@@ -40,6 +40,7 @@ Effects.startGuideBeam()
 task.spawn(EggView.start)
 task.spawn(TrainView.start)
 require(script.SantaFlight).start()
+require(script.SleighFlight).start(gui)
 
 Remotes.event("Notify").OnClientEvent:Connect(function(text)
 	UIKit.toast(text)

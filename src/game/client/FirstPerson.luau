@@ -15,8 +15,9 @@ local freeReasons: { [string]: boolean } = {}
 local modal: TextButton
 local crosshair: Frame
 
+-- едет на машине или летит на санях — тогда вид от третьего лица
 local function driving(): boolean
-	return (player:GetAttribute("Driving") or 0) > 0
+	return (player:GetAttribute("Driving") or 0) > 0 or player:GetAttribute("Flying") ~= nil
 end
 
 local function update()
@@ -126,9 +127,10 @@ end
 -- На машине — вид от третьего лица (камера сзади), пешком — от первого.
 local function applyCamera()
 	if driving() then
+		local flying = player:GetAttribute("Flying") ~= nil
 		player.CameraMode = Enum.CameraMode.Classic
-		player.CameraMaxZoomDistance = 60
-		player.CameraMinZoomDistance = 22
+		player.CameraMaxZoomDistance = flying and 90 or 60
+		player.CameraMinZoomDistance = flying and 26 or 22
 	else
 		player.CameraMinZoomDistance = 0.5
 		player.CameraMode = Enum.CameraMode.LockFirstPerson
@@ -141,6 +143,7 @@ end
 function FirstPerson.start()
 	applyCamera()
 	player:GetAttributeChangedSignal("Driving"):Connect(applyCamera)
+	player:GetAttributeChangedSignal("Flying"):Connect(applyCamera)
 
 	local gui = Util.new("ScreenGui", {
 		Name = "FirstPersonUI",

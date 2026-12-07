@@ -18,6 +18,11 @@ SnowField.onSquareCleared = nil :: ((any, Player?, number) -> ())?
 SnowField.onAllCleared = nil :: (() -> ())?
 
 local doneCount = 0
+for _, sq in ipairs(grid.squares) do
+	if sq.done then
+		doneCount += 1 -- квадраты целиком под горой
+	end
+end
 local dirtyStats = false
 
 local function publish()

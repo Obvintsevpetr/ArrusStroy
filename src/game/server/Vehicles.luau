@@ -138,12 +138,17 @@ local function onRequest(player: Player, action: any, id: any): (boolean, string
 		local s = mask(player)
 		player:SetAttribute("Vehicles", string.sub(s, 1, id - 1) .. "1" .. string.sub(s, id + 1))
 		player:SetAttribute("VehSel", id)
-		Vehicles.setDriving(player, id)
+		if not player:GetAttribute("Flying") then
+			Vehicles.setDriving(player, id)
+		end
 		if Vehicles.onChanged then
 			Vehicles.onChanged(player)
 		end
 		return true, Lang.t(("Куплено: %s 🎁"):format(v.Name), player)
 	elseif action == "drive" then
+		if player:GetAttribute("Flying") then
+			return false, Lang.t("Сначала приземлись", player)
+		end
 		if not Vehicles.owns(player, id) then
 			return false, Lang.t("Сначала купи машину в автосалоне у гаража", player)
 		end

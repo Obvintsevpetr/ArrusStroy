@@ -16,6 +16,7 @@ export type MapInfo = {
 	computer: BasePart,
 	unloadPad: BasePart,
 	salon: BasePart,
+	santaKiosk: BasePart,
 	eggSpots: { CFrame },
 }
 
@@ -329,44 +330,56 @@ function GameMap.buildGarage(folder: Instance): { unload: BasePart, kiosk: BaseP
 	return { unload = unload, kiosk = kiosk }
 end
 
+-- Киоск «Полёт с Дедом Морозом» на базе справа от шале.
+function GameMap.buildSantaKiosk(folder: Instance): BasePart
+	local m = Builder.model("SantaKiosk", folder)
+	local pos = Vector3.new(29, 0, -14)
+	local stand = Util.part({
+		Name = "SantaStand",
+		Size = Vector3.new(8, 3.6, 3),
+		CFrame = CFrame.new(pos + Vector3.new(0, 1.8, 0)) * CFrame.Angles(0, math.rad(-90), 0),
+		Color = Color3.fromRGB(190, 30, 40),
+		Parent = m,
+	})
+	Util.part({ Name = "Trim", Size = Vector3.new(8.4, 0.4, 3.4), CFrame = stand.CFrame * CFrame.new(0, 1.9, 0), Color = Color3.fromRGB(255, 205, 60), Material = Enum.Material.Metal, Parent = m })
+	-- маленькие сани с оленем на крыше киоска
+	Util.part({ Name = "MiniSleigh", Size = Vector3.new(2.6, 1.2, 4), CFrame = stand.CFrame * CFrame.new(0, 2.8, 0.5), Color = Color3.fromRGB(200, 30, 40), Parent = m })
+	Util.part({ Name = "MiniDeer", Size = Vector3.new(1, 1.4, 2.2), CFrame = stand.CFrame * CFrame.new(0, 2.9, -2.6), Color = Color3.fromRGB(120, 80, 50), Parent = m })
+	local nose = Util.part({ Name = "MiniNose", Shape = Enum.PartType.Ball, Size = Vector3.new(0.5, 0.5, 0.5), CFrame = stand.CFrame * CFrame.new(0, 3.4, -3.8), Color = Color3.fromRGB(255, 40, 40), Material = Enum.Material.Neon, Parent = m })
+	Util.new("PointLight", { Range = 8, Brightness = 0.8, Color = Color3.fromRGB(255, 60, 60), Parent = nose })
+	Builder.billboard(stand, "🎅 ПОЛЁТ С ДЕДОМ МОРОЗОМ", UDim2.fromOffset(320, 50), Vector3.new(0, 7.5, 0), Color3.fromRGB(255, 220, 120))
+	Builder.billboard(stand, ("💰 %s монет • один круг над долиной"):format(Util.format(Config.SANTA_RIDE_PRICE)), UDim2.fromOffset(320, 30), Vector3.new(0, 5.6, 0), Color3.fromRGB(200, 230, 255))
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "SantaPrompt"
+	prompt.ActionText = "Полететь с Дедом Морозом"
+	prompt.ObjectText = ("💰 %s"):format(Util.format(Config.SANTA_RIDE_PRICE))
+	prompt.HoldDuration = 0.5
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = stand
+	return stand
+end
+
 -- Граница долины: невидимая стена по краю снега и железная дорога с поездом вокруг.
 function GameMap.buildBorder(folder: Instance)
-	local SQ = Config.SQ
-	local cells: { [string]: boolean } = {}
-	local function mark(x0: number, z0: number, nx: number, nz: number)
-		for i = 0, nx - 1 do
-			for j = 0, nz - 1 do
-				cells[(x0 + i * SQ) .. "," .. (z0 + j * SQ)] = true
-			end
-		end
-	end
-	for _, zone in ipairs(Config.Zones) do
-		mark(zone.X0, zone.Z0, zone.NX, zone.NZ)
-	end
-	for _, r in ipairs({ Config.BASE_RECT, Config.GARAGE_RECT }) do
-		mark(r[1], r[2], (r[3] - r[1]) // SQ, (r[4] - r[2]) // SQ)
-	end
+	-- невидимая стена кольцом прямо перед рельсами: ходить можно везде, но за поезд не выйти
 	local walls = Instance.new("Folder")
 	walls.Name = "Border"
 	walls.Parent = folder
-	local H = 140
-	for key in pairs(cells) do
-		local x0, z0 = string.match(key, "^(-?%d+),(-?%d+)$")
-		local x, z = tonumber(x0) :: number, tonumber(z0) :: number
-		for _, n in ipairs({ { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }) do
-			if not cells[(x + n[1] * SQ) .. "," .. (z + n[2] * SQ)] then
-				local cxw = x + SQ / 2 + n[1] * SQ / 2
-				local czw = z + SQ / 2 + n[2] * SQ / 2
-				Util.part({
-					Name = "Wall",
-					Size = n[1] ~= 0 and Vector3.new(1, H, SQ + 1) or Vector3.new(SQ + 1, H, 1),
-					CFrame = CFrame.new(cxw + n[1] * 0.5, H / 2 - 1, czw + n[2] * 0.5),
-					Transparency = 1,
-					CastShadow = false,
-					Parent = walls,
-				})
-			end
-		end
+	local H, BR = 400, Config.BORDER_R
+	local NW = 160
+	local segLen = 2 * math.pi * BR / NW + 1
+	for k = 0, NW - 1 do
+		local a = (k + 0.5) / NW * math.pi * 2
+		local p = Config.VALLEY_C + Vector3.new(math.cos(a) * BR, H / 2 - 20, math.sin(a) * BR)
+		Util.part({
+			Name = "Wall",
+			Size = Vector3.new(segLen, H, 2),
+			CFrame = CFrame.lookAt(p, Vector3.new(Config.VALLEY_C.X, p.Y, Config.VALLEY_C.Z)),
+			Transparency = 1,
+			CastShadow = false,
+			Parent = walls,
+		})
 	end
 
 	-- железная дорога: насыпь, шпалы и два рельса по кругу
@@ -476,7 +489,7 @@ function GameMap.decorate(folder: Instance, avoid: { CFrame }, bulbs: { BasePart
 	end
 	table.insert(placed, Vector3.new(-100, 0, 60)) -- большая ёлка
 	local function free(p: Vector3, gap: number): boolean
-		if (p - c0).Magnitude > R - 22 then
+		if (p - c0).Magnitude > R - 22 or Config.inMountain(p.X, p.Z, 12) then
 			return false
 		end
 		if Config.inRect(p.X, p.Z, { -48, -48, 48, 48 }) or Config.inRect(p.X, p.Z, { -106, -48, -36, 26 }) then
@@ -660,7 +673,7 @@ function GameMap.build(): MapInfo
 		for z = -380, 580, 80 do
 			local p = Vector3.new(x, 0, z)
 			local inBase = Config.inRect(x, z, { -44, -44, 44, 44 }) or Config.inRect(x, z, { -104, -44, -40, 24 })
-			if (p - c0).Magnitude < Config.VALLEY_R - 25 and not inBase then
+			if (p - c0).Magnitude < Config.VALLEY_R - 25 and not inBase and not Config.inMountain(x, z, 8) then
 				local lamp = Builder.lamp(folder, p, 10)
 				for _, d in ipairs(lamp:GetDescendants()) do
 					if d:IsA("BasePart") then
@@ -675,6 +688,7 @@ function GameMap.build(): MapInfo
 	end
 
 	local garage = GameMap.buildGarage(folder)
+	local santaKiosk = GameMap.buildSantaKiosk(folder)
 	GameMap.buildBorder(folder)
 	-- Секреты в разных уголках долины: смотрят в сторону центра
 	local eggSpots = {}
@@ -701,9 +715,12 @@ function GameMap.build(): MapInfo
 	end
 
 	-- Лес у подножия гор и за железной дорогой, горы кольцом вокруг долины
-	Builder.forest(folder, Config.VALLEY_C, Config.VALLEY_R + 25, Config.MOUNTAIN_D - 110, 200)
-	Builder.forest(folder, Config.VALLEY_C, Config.TRACK_R + 15, 1000, 160)
-	Builder.mountains(Config.VALLEY_C, Config.MOUNTAIN_D, nil, 9)
+	Builder.mountainsFrom(Config.Mountains)
+	-- между горами и железной дорогой (туда можно дойти через горы) и за ней
+	Builder.forest(folder, Config.VALLEY_C, Config.MOUNTAIN_D + 30, Config.TRACK_R - 14, 170, function(pos)
+		return not Config.inMountain(pos.X, pos.Z, 6)
+	end)
+	Builder.forest(folder, Config.VALLEY_C, Config.TRACK_R + 15, 1000, 140)
 
 	Builder.animateBulbs(bulbs)
 
@@ -714,6 +731,7 @@ function GameMap.build(): MapInfo
 		computer = computer,
 		unloadPad = garage.unload,
 		salon = garage.kiosk,
+		santaKiosk = santaKiosk,
 		eggSpots = eggSpots,
 	}
 end

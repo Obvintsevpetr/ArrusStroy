@@ -414,6 +414,16 @@ function Builder.mountains(center: Vector3, distance: number, gapAngle: number?,
 	return peaks
 end
 
+-- Горы по готовому списку {x, z, r} (Config.Mountains — одинаковый у сервера и игроков).
+function Builder.mountainsFrom(list: { any })
+	local terrain = workspace.Terrain
+	for _, mt in ipairs(list) do
+		local pos = Vector3.new(mt.x, -mt.r * 0.35, mt.z)
+		terrain:FillBall(pos, mt.r, Enum.Material.Rock)
+		terrain:FillBall(pos + Vector3.new(0, mt.r * 0.42, 0), mt.r * 0.68, Enum.Material.Snow)
+	end
+end
+
 -- Лес из заснеженных ёлок. isFree(pos) решает, можно ли ставить дерево в этой точке.
 function Builder.forest(parent: Instance, center: Vector3, minR: number, maxR: number, count: number, isFree: ((Vector3) -> boolean)?)
 	local rng = Random.new(77)

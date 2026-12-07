@@ -1,0 +1,261 @@
+-- Полёт на санях у игрока.
+-- "santa": игрок сидит в санях Деда Мороза и летит с ним один круг (купил у киоска за монеты).
+-- "own": свои сани (Game Pass) — кнопка 🛷 справа у кнопки звука. Управление: куда смотрит камера +
+-- WASD / джойстик; Пробел или E — вверх, Q или Ctrl — вниз (на телефоне — кнопки ⬆ ⬇).
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local UIKit = require(Shared.UIKit)
+local Music = require(Shared.Music)
+local Remotes = require(Shared.Remotes)
+local SleighModel = require(Shared.SleighModel)
+local SantaFlight = require(script.Parent.SantaFlight)
+
+local sleighFunc = Remotes.func("Sleigh")
+local player = Players.LocalPlayer
+
+local SleighFlight = {}
+
+local busy = false
+local function request(action: string)
+	if busy then
+		return
+	end
+	busy = true
+	local ok, okFlag, message = pcall(function()
+		return sleighFunc:InvokeServer(action)
+	end)
+	busy = false
+	if ok and message and message ~= "" then
+		UIKit.toast(message, okFlag and Color3.fromRGB(30, 100, 60) or Color3.fromRGB(110, 30, 40))
+	end
+	if ok and okFlag and action == "ride" then
+		Music.chime(true)
+	end
+end
+
+-- Земля под точкой (без персонажа и саней)
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+local function groundAt(x: number, z: number): number
+	local list: { Instance } = {}
+	if player.Character then
+		table.insert(list, player.Character)
+	end
+	local map = workspace:FindFirstChild("Map")
+	for _, name in ipairs({ "Sleighs", "Vehicles", "Train", "Border" }) do
+		local f = map and map:FindFirstChild(name)
+		if f then
+			table.insert(list, f)
+		end
+	end
+	local snow = workspace:FindFirstChild("ClientSnow")
+	if snow then
+		table.insert(list, snow)
+	end
+	params.FilterDescendantsInstances = list
+	local hit = workspace:Raycast(Vector3.new(x, 600, z), Vector3.new(0, -700, 0), params)
+	return hit and hit.Position.Y or 0
+end
+
+function SleighFlight.start(gui: ScreenGui)
+	-- ---------- кнопки ----------
+	local flyBtn = UIKit.button({
+		Name = "SleighToggle",
+		Size = UDim2.fromOffset(54, 54),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -74, 0, 12),
+		BackgroundColor3 = Color3.fromRGB(170, 30, 40),
+		Text = "🛷",
+		Visible = false,
+		Parent = gui,
+	}, function()
+		request("fly")
+	end)
+	UIKit.autoScale(flyBtn)
+
+	local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	local vertical = 0 -- -1 вниз, 1 вверх (кнопки и клавиши)
+	local held = { up = false, down = false }
+	local function updVertical()
+		local kUp = UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsKeyDown(Enum.KeyCode.E)
+		local kDown = UserInputService:IsKeyDown(Enum.KeyCode.Q) or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl)
+		vertical = ((kUp or held.up) and 1 or 0) - ((kDown or held.down) and 1 or 0)
+	end
+	local function holdButton(text: string, pos: UDim2, key: string): TextButton
+		local b = UIKit.button({
+			Size = UDim2.fromOffset(70, 70),
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = pos,
+			BackgroundColor3 = UIKit.DARK,
+			BackgroundTransparency = 0.25,
+			Text = text,
+			Visible = false,
+			Parent = gui,
+		}, function() end)
+		b.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+				held[key] = true
+			end
+		end)
+		b.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+				held[key] = false
+			end
+		end)
+		UIKit.autoScale(b)
+		return b
+	end
+	local upBtn = holdButton("⬆", UDim2.new(1, -16, 0.42, 0), "up")
+	local downBtn = holdButton("⬇", UDim2.new(1, -16, 0.42, 84), "down")
+	local hint = UIKit.label({
+		Size = UDim2.fromOffset(620, 30),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -150),
+		Text = "🛷 Лети туда, куда смотришь  •  Пробел/E — вверх  •  Q/Ctrl — вниз  •  🛷 — приземлиться",
+		TextColor3 = Color3.fromRGB(255, 230, 160),
+		Visible = false,
+		Parent = gui,
+	})
+	hint.TextStrokeTransparency = 0.3
+	UIKit.autoScale(hint)
+
+	local function refreshButtons()
+		local mode = player:GetAttribute("Flying")
+		flyBtn.Visible = player:GetAttribute("PassSleigh") == true and not workspace:GetAttribute("Victory")
+		flyBtn.Text = mode == "own" and "🛬" or "🛷"
+		upBtn.Visible = mode == "own" and touch
+		downBtn.Visible = mode == "own" and touch
+		hint.Visible = mode == "own" and not touch
+	end
+	player:GetAttributeChangedSignal("PassSleigh"):Connect(refreshButtons)
+	refreshButtons()
+
+	-- киоск Деда Мороза на базе
+	ProximityPromptService.PromptTriggered:Connect(function(prompt)
+		if prompt.Name == "SantaPrompt" then
+			request("ride")
+		end
+	end)
+
+	-- ---------- полёт ----------
+	local mode: string? = nil
+	local pos = Vector3.zero
+	local vel = Vector3.zero
+	local yaw = 0
+
+	local function humanoidAndRoot(): (Humanoid?, BasePart?)
+		local character = player.Character
+		return character and character:FindFirstChildOfClass("Humanoid"), character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	end
+
+	local function land(toBase: boolean)
+		local humanoid, root = humanoidAndRoot()
+		if root then
+			local x, z = root.Position.X, root.Position.Z
+			if toBase then
+				x, z = 0, 12
+			end
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.CFrame = CFrame.new(x, groundAt(x, z) + 4, z) * CFrame.Angles(0, yaw, 0)
+		end
+		if humanoid then
+			humanoid.PlatformStand = false
+			humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end
+	end
+
+	player:GetAttributeChangedSignal("Flying"):Connect(function()
+		local new = player:GetAttribute("Flying")
+		local old = mode
+		mode = new
+		refreshButtons()
+		local humanoid, root = humanoidAndRoot()
+		if new and humanoid and root then
+			humanoid.PlatformStand = true
+			if new == "own" then
+				pos = root.Position + Vector3.new(0, 10, 0)
+				vel = Vector3.zero
+				local look = root.CFrame.LookVector
+				yaw = math.atan2(-look.X, -look.Z)
+			end
+		elseif not new and old then
+			land(old == "santa")
+			if old == "santa" then
+				UIKit.toast("🎅 Спасибо, что летал с Дедом Морозом! С Новым годом!", Color3.fromRGB(150, 30, 40))
+			end
+		end
+	end)
+	player.CharacterAdded:Connect(function()
+		mode = nil
+		refreshButtons()
+	end)
+	workspace:GetAttributeChangedSignal("Victory"):Connect(refreshButtons)
+
+	UserInputService.InputBegan:Connect(function(_, processed)
+		if not processed then
+			updVertical()
+		end
+	end)
+	UserInputService.InputEnded:Connect(function()
+		updVertical()
+	end)
+
+	RunService.RenderStepped:Connect(function(dt)
+		if not mode then
+			return
+		end
+		local humanoid, root = humanoidAndRoot()
+		if not humanoid or not root then
+			return
+		end
+		humanoid.PlatformStand = true
+		if mode == "santa" then
+			local cf = SantaFlight.cframeAt(workspace:GetServerTimeNow()) * SleighModel.PASSENGER
+			root.CFrame = cf
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			return
+		end
+		-- свои сани
+		updVertical()
+		local cam = workspace.CurrentCamera
+		local move = humanoid.MoveDirection
+		local look = cam.CFrame.LookVector
+		local flat = Vector3.new(look.X, 0, look.Z)
+		flat = flat.Magnitude > 0.01 and flat.Unit or Vector3.new(0, 0, -1)
+		local right = Vector3.new(-flat.Z, 0, flat.X)
+		local f, s = move:Dot(flat), move:Dot(right)
+		local want = look * f + cam.CFrame.RightVector * s + Vector3.new(0, vertical, 0)
+		if want.Magnitude > 1 then
+			want = want.Unit
+		end
+		vel = vel:Lerp(want * Config.FLY_SPEED, math.clamp(dt * 3, 0, 1))
+		pos += vel * dt
+		-- не выше неба, не ниже земли, не дальше железной дороги
+		local c = Config.VALLEY_C
+		local flatPos = Vector3.new(pos.X - c.X, 0, pos.Z - c.Z)
+		local maxR = Config.BORDER_R - 12
+		if flatPos.Magnitude > maxR then
+			flatPos = flatPos.Unit * maxR
+			vel = Vector3.new(0, vel.Y, 0)
+		end
+		local minY = groundAt(pos.X, pos.Z) + 5
+		pos = Vector3.new(c.X + flatPos.X, math.clamp(pos.Y, minY, 360), c.Z + flatPos.Z)
+		local hv = Vector3.new(vel.X, 0, vel.Z)
+		if hv.Magnitude > 2 then
+			yaw = math.atan2(-hv.X, -hv.Z)
+		end
+		local bank = math.clamp(-s * 0.35, -0.35, 0.35)
+		local pitch = math.clamp(vel.Y / Config.FLY_SPEED * 0.35, -0.35, 0.35)
+		root.CFrame = CFrame.new(pos) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, bank)
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+	end)
+end
+
+return SleighFlight
