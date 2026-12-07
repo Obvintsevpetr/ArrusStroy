@@ -504,7 +504,7 @@ function GameMap.decorate(folder: Instance, avoid: { CFrame }, bulbs: { BasePart
 	end
 	local kinds = { "pine", "pine", "pine", "snowman", "cane", "gifts" }
 	local count, tries = 0, 0
-	while count < 190 and tries < 6000 do
+	while count < 260 and tries < 8000 do
 		tries += 1
 		local a = rng:NextNumber(0, math.pi * 2)
 		local d = math.sqrt(rng:NextNumber(0.02, 1)) * (R - 22)
@@ -669,8 +669,8 @@ function GameMap.build(): MapInfo
 
 	-- Фонари сеткой по всей долине (столбы не мешают ездить) и по углам базы
 	local c0 = Config.VALLEY_C
-	for x = -480, 480, 80 do
-		for z = -380, 580, 80 do
+	for x = -600, 600, 100 do
+		for z = -500, 700, 100 do
 			local p = Vector3.new(x, 0, z)
 			local inBase = Config.inRect(x, z, { -44, -44, 44, 44 }) or Config.inRect(x, z, { -104, -44, -40, 24 })
 			if (p - c0).Magnitude < Config.VALLEY_R - 25 and not inBase and not Config.inMountain(x, z, 8) then
