@@ -444,10 +444,37 @@ local function onRocket(player: Player, action: any, key: any): (boolean, string
 end
 
 -- ---------------- Старт ----------------
+-- Небесная Луна встаёт ровно туда, где летит наша Луна: подбираем время ночи и широту
+local function alignSkyMoon()
+	local Lighting = game:GetService("Lighting")
+	local want = Config.MOON_C.Unit
+	local bestT, bestL, bestD = Lighting.ClockTime, Lighting.GeographicLatitude, -2
+	for lat = -89, 89, 1 do
+		Lighting.GeographicLatitude = lat
+		for step = 0, 96 do
+			Lighting.ClockTime = (20 + step * 0.1) % 24
+			if Lighting:GetSunDirection().Y < -0.25 then
+				local d = Lighting:GetMoonDirection():Dot(want)
+				if d > bestD then
+					bestT, bestL, bestD = Lighting.ClockTime, lat, d
+				end
+			end
+		end
+	end
+	Lighting.GeographicLatitude = bestL
+	Lighting.ClockTime = bestT
+	local sky = Lighting:FindFirstChildOfClass("Sky")
+	if sky then
+		sky.CelestialBodiesShown = true
+		sky.MoonAngularSize = 10
+	end
+end
+
 function Moon.start(mapFolder: Instance, lair: Instance)
 	folder = Instance.new("Folder")
 	folder.Name = "MoonWorld"
 	folder.Parent = mapFolder
+	task.spawn(alignSkyMoon)
 	lairFolder = lair
 	local moonFolder, toolPrompt = buildMoon()
 	buildTelescope()
