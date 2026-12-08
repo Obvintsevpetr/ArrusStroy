@@ -370,6 +370,10 @@ function Config.lairRadius(y: number): number
 	return Config.LAIR_R0 - (Config.LAIR_R0 - Config.LAIR_R1) * math.clamp(y / Config.LAIR_H, 0, 1)
 end
 
+-- Полёт в логово на санях (открывается после прохождения финальной миссии): сани на базе и в логове
+Config.TRIP_POS = Vector3.new(52, 0, -22)
+Config.TRIP_LAIR = Config.LAIR_C + Vector3.new(-28, Config.LAIR_H, 44)
+
 -- Детали для саней (места выбирает сервер по подсказкам)
 Config.StoryParts = {
 	{ Name = "Золотой полоз", Icon = "🔩", Hint = "упал за горами на севере, у железной дороги" },

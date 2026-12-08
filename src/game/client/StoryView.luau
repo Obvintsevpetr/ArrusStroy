@@ -791,6 +791,65 @@ function StoryView.start(gui: ScreenGui)
 		end
 		refreshQuest()
 	end
+	-- ---------------- гномы в логове: прыгают и смеются ----------------
+	local SAD = { "Эх… Деда Мороза всё-таки спасли 😠", "Мы ещё вернёмся! 😤", "Ну вот, праздник состоится… 😒" }
+	local gnomes: { { m: Model, base: CFrame, ph: number, label: TextLabel?, text: string } } = {}
+	local function collectGnomes()
+		local f = storyFolder()
+		local lair = f and f:FindFirstChild("Lair")
+		if not lair then
+			return
+		end
+		gnomes = {}
+		for i, m in ipairs(lair:GetChildren()) do
+			if m:IsA("Model") and m.Name == "Gnome" then
+				local base = m:GetAttribute("Base")
+				if typeof(base) == "CFrame" then
+					local label = m:FindFirstChild("GnomeSay", true) :: TextLabel?
+					table.insert(gnomes, { m = m, base = base, ph = i * 1.7, label = label, text = label and label.Text or "" })
+				end
+			end
+		end
+	end
+	local function gnomeTexts()
+		local saved = player:GetAttribute("StoryDone") == true or workspace:GetAttribute("StoryDone") == true
+		for i, g in ipairs(gnomes) do
+			if g.label then
+				g.label.Text = saved and SAD[(i - 1) % #SAD + 1] or g.text
+			end
+		end
+	end
+	task.spawn(function()
+		while #gnomes == 0 do
+			collectGnomes()
+			gnomeTexts()
+			task.wait(2)
+		end
+	end)
+	player:GetAttributeChangedSignal("StoryDone"):Connect(gnomeTexts)
+	workspace:GetAttributeChangedSignal("StoryDone"):Connect(gnomeTexts)
+	RunService.RenderStepped:Connect(function()
+		if #gnomes == 0 then
+			return
+		end
+		local cam = workspace.CurrentCamera.CFrame.Position
+		local t = os.clock()
+		local saved = player:GetAttribute("StoryDone") == true or workspace:GetAttribute("StoryDone") == true
+		for _, g in ipairs(gnomes) do
+			if g.m.Parent and (g.base.Position - cam).Magnitude < 300 then
+				local cf
+				if saved then
+					cf = g.base * CFrame.Angles(0, 0, math.sin(t * 1.5 + g.ph) * 0.05) -- грустно покачивается
+				else
+					-- хохочет: подпрыгивает, трясётся и крутится
+					local hop = math.abs(math.sin(t * 5 + g.ph)) * 1.2
+					cf = g.base * CFrame.new(0, hop, 0) * CFrame.Angles(math.sin(t * 14 + g.ph) * 0.12, math.sin(t * 2 + g.ph) * 0.5, math.sin(t * 9 + g.ph) * 0.1)
+				end
+				g.m:PivotTo(cf)
+			end
+		end
+	end)
+
 	workspace:GetAttributeChangedSignal("Story"):Connect(onStory)
 	workspace:GetAttributeChangedSignal("StoryT"):Connect(onStory)
 	-- после возрождения в полёте — снова в санях

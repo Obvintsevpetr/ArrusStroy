@@ -94,12 +94,16 @@ Remotes.event("Sold").OnClientEvent:Connect(function(snowballs, coins)
 end)
 
 Remotes.event("Victory").OnClientEvent:Connect(function(elapsed, returnAfter, mode)
-	Effects.victory(elapsed, returnAfter, mode)
 	FirstPerson.setFree("victory", true)
-	-- экран, который покажется при возвращении в лобби
-	local LoadingScreen = require(Shared.LoadingScreen)
-	local screen = LoadingScreen.create("🎄 Новогодний дом", "Возвращаемся в лобби", {})
-	pcall(function()
-		game:GetService("TeleportService"):SetTeleportGui(screen.gui)
+	Effects.victory(elapsed, returnAfter, mode, function()
+		FirstPerson.setFree("victory", false)
 	end)
+	if mode == "tragic" then
+		-- экран, который покажется при возвращении в лобби
+		local LoadingScreen = require(Shared.LoadingScreen)
+		local screen = LoadingScreen.create("🎄 Новогодний дом", "Возвращаемся в лобби", {})
+		pcall(function()
+			game:GetService("TeleportService"):SetTeleportGui(screen.gui)
+		end)
+	end
 end)

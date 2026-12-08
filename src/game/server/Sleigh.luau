@@ -16,6 +16,8 @@ local Sleigh = {}
 Sleigh.onCoins = nil :: ((Player) -> ())? -- обновить таблицу лидеров
 Sleigh.exitVehicle = nil :: ((Player) -> ())?
 Sleigh.kiosk = nil :: BasePart?
+Sleigh.tripKiosk = nil :: BasePart? -- сани на базе: полёт в логово
+Sleigh.tripHome = nil :: BasePart? -- сани в логове: полёт обратно
 
 local folder: Folder
 local models: { [Player]: Model } = {}
@@ -75,10 +77,10 @@ local function onFlyingChanged(player: Player)
 			humanoid:UnequipTools()
 		end
 	end
-	if mode == "own" then
+	if mode == "own" or mode == "trip" or mode == "triphome" then
 		-- клиент сначала поднимет персонажа, модель приделаем чуть позже
 		task.delay(0.15, function()
-			if player:GetAttribute("Flying") == "own" then
+			if player:GetAttribute("Flying") == mode then
 				mount(player)
 			end
 		end)
@@ -91,10 +93,40 @@ local function onRequest(player: Player, action: any): (boolean, string)
 	if workspace:GetAttribute("Victory") then
 		return false, ""
 	end
-	if workspace:GetAttribute("Story") then
+	local story = workspace:GetAttribute("Story")
+	if workspace:GetAttribute("StoryLock") or (story and story ~= "done" and action ~= "triphome") then
 		return false, Lang.t("Сейчас не до полётов — Деду Морозу нужна помощь!", player)
 	end
 	local flying = player:GetAttribute("Flying")
+	if action == "trip" or action == "triphome" then
+		local toLair = action == "trip"
+		if toLair and not (player:GetAttribute("StoryDone") or workspace:GetAttribute("StoryDone")) then
+			return false, Lang.t("🔒 Пока недоступно — сначала пройди финальную миссию и спаси Деда Мороза", player)
+		end
+		if flying then
+			return false, Lang.t("Ты уже в полёте", player)
+		end
+		local root = Util.getRoot(player)
+		local spot = toLair and Sleigh.tripKiosk or Sleigh.tripHome
+		if not root or not spot or (root.Position - spot.Position).Magnitude > 22 then
+			return false, Lang.t("Подойди к саням", player)
+		end
+		player:SetAttribute("FlyT", workspace:GetServerTimeNow())
+		setFlying(player, action)
+		local token = (rideToken[player] or 0) + 1
+		rideToken[player] = token
+		task.delay(Config.FLIGHT_T, function()
+			if rideToken[player] == token and player:GetAttribute("Flying") == action then
+				setFlying(player, nil)
+				local character = player.Character
+				if character then
+					local dest = toLair and Config.TRIP_LAIR or Config.TRIP_POS
+					character:PivotTo(CFrame.new(dest + Vector3.new(9, 4, 0)))
+				end
+			end
+		end)
+		return true, toLair and Lang.t("🛷 Летим в логово Деда Мороза!", player) or Lang.t("🛷 Летим домой, на курорт!", player)
+	end
 	if action == "ride" then
 		if flying then
 			return false, Lang.t("Ты уже в полёте", player)
@@ -127,7 +159,7 @@ local function onRequest(player: Player, action: any): (boolean, string)
 		if flying == "santa" then
 			return false, Lang.t("Сейчас ты летишь с Дедом Морозом", player)
 		end
-		setFlying(player, flying == "own" and nil or "own")
+		setFlying(player, if flying == "own" then nil else "own")
 		return true, ""
 	end
 	return false, ""

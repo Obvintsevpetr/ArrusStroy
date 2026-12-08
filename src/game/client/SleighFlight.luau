@@ -14,6 +14,7 @@ local Music = require(Shared.Music)
 local Remotes = require(Shared.Remotes)
 local SleighModel = require(Shared.SleighModel)
 local SantaFlight = require(script.Parent.SantaFlight)
+local StoryPath = require(Shared.StoryPath)
 
 local sleighFunc = Remotes.func("Sleigh")
 local player = Players.LocalPlayer
@@ -135,11 +136,46 @@ function SleighFlight.start(gui: ScreenGui)
 	player:GetAttributeChangedSignal("PassSleigh"):Connect(refreshButtons)
 	refreshButtons()
 
-	-- киоск Деда Мороза на базе
+	-- киоск Деда Мороза на базе, сани в логово и обратно
 	ProximityPromptService.PromptTriggered:Connect(function(prompt)
 		if prompt.Name == "SantaPrompt" then
 			request("ride")
+		elseif prompt.Name == "TripPrompt" then
+			request("trip")
+		elseif prompt.Name == "TripHomePrompt" then
+			request("triphome")
 		end
+	end)
+
+	-- надписи у саней в логово: «пока недоступно» до прохождения финальной миссии
+	local function unlocked(): boolean
+		return player:GetAttribute("StoryDone") == true or workspace:GetAttribute("StoryDone") == true
+	end
+	local function refreshTrip()
+		local map = workspace:FindFirstChild("Map")
+		local sleigh = map and map:FindFirstChild("TripSleigh")
+		if not sleigh then
+			return
+		end
+		local open = unlocked()
+		local prompt = sleigh:FindFirstChild("TripPrompt", true) :: ProximityPrompt?
+		if prompt then
+			prompt.ObjectText = open and "✅ Бесплатно" or "🔒 Пока недоступно"
+		end
+		local status = sleigh:FindFirstChild("TripStatus", true) :: TextLabel?
+		if status then
+			status.Text = open and "✅ Доступно! Нажми, чтобы полететь" or "🔒 Пока недоступно — пройди финальную миссию"
+			status.TextColor3 = open and Color3.fromRGB(150, 255, 170) or Color3.fromRGB(255, 150, 150)
+		end
+	end
+	player:GetAttributeChangedSignal("StoryDone"):Connect(refreshTrip)
+	workspace:GetAttributeChangedSignal("StoryDone"):Connect(refreshTrip)
+	task.spawn(function()
+		local map = workspace:WaitForChild("Map", 30)
+		if map then
+			map:WaitForChild("TripSleigh", 30)
+		end
+		refreshTrip()
 	end)
 
 	-- ---------- полёт ----------
@@ -183,6 +219,15 @@ function SleighFlight.start(gui: ScreenGui)
 				local look = root.CFrame.LookVector
 				yaw = math.atan2(-look.X, -look.Z)
 			end
+		elseif not new and (old == "trip" or old == "triphome") then
+			-- прилетели: встаём рядом с санями
+			local dest = old == "trip" and Config.TRIP_LAIR or Config.TRIP_POS
+			if root and humanoid then
+				root.AssemblyLinearVelocity = Vector3.zero
+				root.CFrame = CFrame.new(dest + Vector3.new(9, 4, 0))
+				humanoid.PlatformStand = false
+				humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+			end
 		elseif not new and old then
 			land(old == "santa")
 			if old == "santa" then
@@ -214,6 +259,13 @@ function SleighFlight.start(gui: ScreenGui)
 			return
 		end
 		humanoid.PlatformStand = true
+		if mode == "trip" or mode == "triphome" then
+			local cf = StoryPath.trip(mode, player:GetAttribute("FlyT") or 0, workspace:GetServerTimeNow())
+			root.CFrame = cf * SleighModel.SEAT
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			return
+		end
 		if mode == "santa" then
 			local cf = SantaFlight.cframeAt(workspace:GetServerTimeNow()) * SleighModel.PASSENGER
 			root.CFrame = cf

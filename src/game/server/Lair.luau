@@ -6,6 +6,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Util = require(Shared.Util)
 local Builder = require(Shared.Builder)
+local SleighModel = require(Shared.SleighModel)
 
 local Lair = {}
 
@@ -208,7 +209,7 @@ local function rocket(parent: Instance, top: number)
 	end
 	local glow = P(m, Vector3.new(1, 1, 1), base * CFrame.new(0, 2, 0), Color3.fromRGB(255, 160, 80), Enum.Material.Neon, { Transparency = 1, CanCollide = false })
 	Util.new("PointLight", { Range = 26, Brightness = 1.5, Color = Color3.fromRGB(255, 170, 110), Parent = glow })
-	Builder.sign(m, base * CFrame.new(-9.4, 4, 0) * CFrame.Angles(0, math.rad(90), 0), Vector2.new(10, 1.8), "🚀 Ракета Деда Мороза", nil, Color3.fromRGB(40, 40, 60))
+	Builder.sign(m, base * CFrame.new(-9.4, 4, 0) * CFrame.Angles(0, math.rad(90), 0), Vector2.new(10, 1.8), "🚀 Ракета гномов", nil, Color3.fromRGB(60, 20, 70))
 end
 
 -- Лаборатория: открытая сторона к центру площадки; стол с запиской и котёл
@@ -269,7 +270,52 @@ local function lab(parent: Instance, top: number): (BasePart, BasePart, BasePart
 	return note, pot, brew
 end
 
-export type LairInfo = { folder: Folder, note: BasePart, cauldron: BasePart, brew: BasePart, potions: { BasePart } }
+-- Хитрый гном: колпак, борода, табличка над головой. Прыгать и смеяться его заставляют игроки (StoryView).
+local GNOME_SAYS = {
+	"Ха-ха! Как же хорошо, что мы подорвали Деда Мороза — Нового года не будет!",
+	"Хи-хи-хи! Наша ракета попала прямо в сани!",
+	"Ха-ха-ха! Все подарки теперь наши!",
+	"Хе-хе! Никто не найдёт зелья!",
+	"Ха-ха! Как же хорошо, что мы подорвали Деда Мороза — Нового года не будет!",
+	"Хо-хо… то есть ХА-ХА-ХА! 😈",
+}
+local function gnome(parent: Instance, pos: Vector3, look: Vector3, i: number)
+	local m = Builder.model("Gnome", parent)
+	local base = CFrame.lookAt(pos, Vector3.new(look.X, pos.Y, look.Z))
+	local coats = { Color3.fromRGB(40, 120, 60), Color3.fromRGB(70, 50, 130), Color3.fromRGB(40, 90, 150) }
+	local coat = coats[(i - 1) % #coats + 1]
+	local function G(size: Vector3, cf: CFrame, color: Color3, shape: Enum.PartType?, mat: Enum.Material?): Part
+		return Util.part({ Size = size, CFrame = base * cf, Color = color, Shape = shape or Enum.PartType.Block, Material = mat or Enum.Material.SmoothPlastic, CanCollide = false, Parent = m })
+	end
+	local body = G(Vector3.new(2.4, 2.6, 2), CFrame.new(0, 1.9, 0), coat, nil, Enum.Material.Fabric)
+	body.Name = "Body"
+	G(Vector3.new(2.5, 0.4, 2.1), CFrame.new(0, 1.2, 0), Color3.fromRGB(60, 40, 30), nil, Enum.Material.Leather) -- пояс
+	for _, x in ipairs({ -0.6, 0.6 }) do
+		G(Vector3.new(0.8, 0.6, 1.2), CFrame.new(x, 0.3, -0.2), Color3.fromRGB(50, 35, 25), nil, Enum.Material.Leather)
+		G(Vector3.new(0.6, 1.8, 0.6), CFrame.new(x * 2.4, 2.6, 0) * CFrame.Angles(0, 0, x > 0 and -0.9 or 0.9), coat, nil, Enum.Material.Fabric) -- руки вверх
+	end
+	G(Vector3.new(1.8, 1.8, 1.8), CFrame.new(0, 4, 0), Color3.fromRGB(240, 200, 170), Enum.PartType.Ball)
+	G(Vector3.new(0.6, 0.6, 0.6), CFrame.new(0, 4, -0.95), Color3.fromRGB(230, 140, 130), Enum.PartType.Ball) -- нос
+	G(Vector3.new(1.7, 1.4, 0.9), CFrame.new(0, 3.2, -0.6), Color3.fromRGB(245, 245, 250), nil, Enum.Material.Fabric) -- борода
+	for _, x in ipairs({ -0.4, 0.4 }) do
+		G(Vector3.new(0.3, 0.15, 0.1), CFrame.new(x, 4.35, -0.88) * CFrame.Angles(0, 0, x > 0 and 0.4 or -0.4), Color3.fromRGB(20, 20, 20)) -- хитрые брови
+	end
+	-- высокий колпак
+	local hat = Color3.fromRGB(200, 30, 40)
+	for k = 0, 3 do
+		local w = 1.9 - k * 0.42
+		G(Vector3.new(w, 0.9, w), CFrame.new(0, 5 + k * 0.85, k * 0.12), hat, nil, Enum.Material.Fabric)
+	end
+	G(Vector3.new(0.4, 0.4, 0.4), CFrame.new(0, 8.4, 0.5), Color3.fromRGB(255, 220, 90), Enum.PartType.Ball, Enum.Material.Neon)
+	body.PivotOffset = CFrame.new(0, -1.9, 0) -- опорная точка — у ног
+	m.PrimaryPart = body
+	m:SetAttribute("Base", base)
+	local label = Builder.billboard(body, GNOME_SAYS[(i - 1) % #GNOME_SAYS + 1], UDim2.fromOffset(300, 70), Vector3.new(0, 8.5, 0), Color3.fromRGB(255, 120, 120))
+	label.Name = "GnomeSay"
+	label.TextWrapped = true
+end
+
+export type LairInfo = { folder: Folder, note: BasePart, cauldron: BasePart, brew: BasePart, potions: { BasePart }, tripSleigh: BasePart }
 
 function Lair.build(mapFolder: Instance): LairInfo
 	local folder = Instance.new("Folder")
@@ -329,7 +375,41 @@ function Lair.build(mapFolder: Instance): LairInfo
 		Builder.lamp(folder, c + Vector3.new(math.cos(a) * 60, top, math.sin(a) * 60), 10)
 	end
 	Builder.forest(folder, c, Config.LAIR_R0 + 10, Config.LAIR_WALL - 20, 110)
-	return { folder = folder, note = note, cauldron = cauldron, brew = brew, potions = potions }
+
+	-- гномы-злодеи: у своей ракеты, у дома и у лаборатории
+	local top1 = c + Vector3.new(0, top, 0)
+	for i, spot in ipairs({
+		{ Vector3.new(28, 0, 18), Vector3.new(0, 0, 40) },
+		{ Vector3.new(30, 0, -10), Vector3.new(0, 0, 20) },
+		{ Vector3.new(54, 0, 20), Vector3.new(20, 0, 40) },
+		{ Vector3.new(14, 0, -10), Vector3.new(0, 0, 40) },
+		{ Vector3.new(-26, 0, -14), Vector3.new(0, 0, 30) },
+		{ Vector3.new(-14, 0, 22), Vector3.new(10, 0, 50) },
+	}) do
+		gnome(folder, top1 + spot[1], top1 + spot[2], i)
+	end
+
+	-- сани для полёта обратно на курорт (после прохождения финальной миссии)
+	local trip = SleighModel.build({ santa = false, name = "TripHomeSleigh" })
+	trip:PivotTo(CFrame.new(Config.TRIP_LAIR + Vector3.new(0, Config.SLEIGH_LIFT, 0)))
+	for _, d in ipairs(trip:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+		end
+	end
+	trip.Parent = folder
+	local tripRoot = trip.PrimaryPart :: BasePart
+	Builder.billboard(tripRoot, "🛷 ДОМОЙ, НА КУРОРТ", UDim2.fromOffset(280, 46), Vector3.new(0, 9, 0), Color3.fromRGB(255, 220, 120))
+	local pr = Instance.new("ProximityPrompt")
+	pr.Name = "TripHomePrompt"
+	pr.ActionText = "Лететь на курорт"
+	pr.ObjectText = "Сани"
+	pr.HoldDuration = 0.5
+	pr.MaxActivationDistance = 14
+	pr.RequiresLineOfSight = false
+	pr.Parent = tripRoot
+
+	return { folder = folder, note = note, cauldron = cauldron, brew = brew, potions = potions, tripSleigh = tripRoot }
 end
 
 return Lair

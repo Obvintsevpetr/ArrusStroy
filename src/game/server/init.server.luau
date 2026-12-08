@@ -37,6 +37,8 @@ Sleigh.exitVehicle = function(player: Player)
 	Vehicles.setDriving(player, 0)
 end
 Story.init(map.folder)
+Sleigh.tripKiosk = map.tripKiosk
+Sleigh.tripHome = (Story.lairInfo() :: any).tripSleigh
 workspace:SetAttribute("StartTime", workspace:GetServerTimeNow())
 
 local UP_KEYS = { "UpW", "UpBag", "UpSpd", "UpPay", "UpSq" }
@@ -124,6 +126,9 @@ loadSlot = function(player: Player)
 	else
 		notify(player, ("💾 Новая игра в ячейке %d"):format(slot))
 	end
+	if s and tonumber(s.story) == 1 then
+		player:SetAttribute("StoryDone", true) -- финальная миссия пройдена: открыт полёт в логово
+	end
 	loaded[player] = { play = s and tonumber(s.play) or 0, wins = s and tonumber(s.wins) or 0 }
 end
 
@@ -141,7 +146,9 @@ local function saveSlot(player: Player, won: boolean?)
 	if won then
 		base.wins = wins
 	end
-	local done = won and {} or SnowField.doneList()
+	-- Деда Мороза спасли — в следующий раз курорт снова в снегу
+	local done = (won or workspace:GetAttribute("StoryDone")) and {} or SnowField.doneList()
+	local storyDone = (player:GetAttribute("StoryDone") or workspace:GetAttribute("StoryDone")) and 1 or 0
 	local veh, vsel = Vehicles.save(player)
 	SaveStore.update(player.UserId, slot, function()
 		return {
@@ -156,6 +163,7 @@ local function saveSlot(player: Player, won: boolean?)
 			eggs = Eggs.save(player),
 			veh = veh,
 			vsel = vsel,
+			story = storyDone,
 			play = math.floor(play),
 			t = os.time(),
 		}
@@ -232,9 +240,7 @@ type PlowState = { last: Vector3?, gain: number, gainT: number, fxT: number, ful
 local states: { [Player]: PlowState } = {}
 Players.PlayerRemoving:Connect(function(player)
 	states[player] = nil
-	if not Victory.isDone() then
-		saveSlot(player)
-	end
+	saveSlot(player)
 	slotOf[player], loaded[player], joinedAt[player] = nil, nil, nil
 end)
 
@@ -242,17 +248,12 @@ end)
 task.spawn(function()
 	while true do
 		task.wait(30)
-		if not Victory.isDone() then
-			for _, p in ipairs(Players:GetPlayers()) do
-				task.spawn(saveSlot, p)
-			end
+		for _, p in ipairs(Players:GetPlayers()) do
+			task.spawn(saveSlot, p)
 		end
 	end
 end)
 game:BindToClose(function()
-	if Victory.isDone() then
-		return
-	end
 	for _, p in ipairs(Players:GetPlayers()) do
 		task.spawn(saveSlot, p)
 	end

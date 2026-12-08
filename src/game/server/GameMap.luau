@@ -17,6 +17,7 @@ export type MapInfo = {
 	unloadPad: BasePart,
 	salon: BasePart,
 	santaKiosk: BasePart,
+	tripKiosk: BasePart,
 	eggSpots: { CFrame },
 }
 
@@ -361,6 +362,32 @@ function GameMap.buildSantaKiosk(folder: Instance): BasePart
 end
 
 -- Граница долины: невидимая стена по краю снега и железная дорога с поездом вокруг.
+-- Сани для полёта в логово Деда Мороза (открываются после прохождения финальной миссии)
+function GameMap.buildTripKiosk(folder: Instance): BasePart
+	local SleighModel = require(Shared.SleighModel)
+	local m = SleighModel.build({ santa = false, name = "TripSleigh" })
+	m:PivotTo(CFrame.new(Config.TRIP_POS + Vector3.new(0, Config.SLEIGH_LIFT, 0)))
+	for _, d in ipairs(m:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+		end
+	end
+	m.Parent = folder
+	local root = m.PrimaryPart :: BasePart
+	Builder.billboard(root, "🏔 ПОЛЁТ В ЛОГОВО ДЕДА МОРОЗА", UDim2.fromOffset(340, 50), Vector3.new(0, 9.5, 0), Color3.fromRGB(255, 220, 120))
+	local status = Builder.billboard(root, "🔒 Пока недоступно", UDim2.fromOffset(320, 32), Vector3.new(0, 7.4, 0), Color3.fromRGB(255, 150, 150))
+	status.Name = "TripStatus"
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "TripPrompt"
+	prompt.ActionText = "Слетать в логово"
+	prompt.ObjectText = "🔒 Пока недоступно"
+	prompt.HoldDuration = 0.5
+	prompt.MaxActivationDistance = 14
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = root
+	return root
+end
+
 function GameMap.buildBorder(folder: Instance)
 	-- невидимая стена кольцом прямо перед рельсами: ходить можно везде, но за поезд не выйти
 	local walls = Instance.new("Folder")
@@ -689,6 +716,7 @@ function GameMap.build(): MapInfo
 
 	local garage = GameMap.buildGarage(folder)
 	local santaKiosk = GameMap.buildSantaKiosk(folder)
+	local tripKiosk = GameMap.buildTripKiosk(folder)
 	GameMap.buildBorder(folder)
 	-- Секреты в разных уголках долины: смотрят в сторону центра
 	local eggSpots = {}
@@ -732,6 +760,7 @@ function GameMap.build(): MapInfo
 		unloadPad = garage.unload,
 		salon = garage.kiosk,
 		santaKiosk = santaKiosk,
+		tripKiosk = tripKiosk,
 		eggSpots = eggSpots,
 	}
 end

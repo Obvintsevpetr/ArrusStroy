@@ -226,7 +226,8 @@ local function tragicScreen(returnAfter: number)
 end
 
 -- Экран победы + салют. mode = "tragic" — грустный конец.
-function Effects.victory(elapsed: number, returnAfter: number, mode: string?)
+-- onClose — когда игрок закрыл панель (после спасения Деда Мороза игра продолжается).
+function Effects.victory(elapsed: number, returnAfter: number, mode: string?, onClose: (() -> ())?)
 	if mode == "tragic" then
 		tragicScreen(returnAfter)
 		return
@@ -273,20 +274,44 @@ function Effects.victory(elapsed: number, returnAfter: number, mode: string?)
 		TextColor3 = Color3.fromRGB(200, 230, 255),
 		Parent = panel,
 	})
-	local countdown = UIKit.label({
-		Size = UDim2.new(1, -30, 0, 26),
-		Position = UDim2.fromOffset(15, 168),
-		Text = "",
-		TextColor3 = Color3.fromRGB(220, 220, 220),
-		Parent = panel,
-	})
-	task.spawn(function()
-		for t = returnAfter, 1, -1 do
-			countdown.Text = ("Возвращение в лобби через %d с"):format(t)
-			task.wait(1)
-		end
-		countdown.Text = "Летим в лобби…"
-	end)
+	if returnAfter and returnAfter > 0 then
+		local countdown = UIKit.label({
+			Size = UDim2.new(1, -30, 0, 26),
+			Position = UDim2.fromOffset(15, 168),
+			Text = "",
+			TextColor3 = Color3.fromRGB(220, 220, 220),
+			Parent = panel,
+		})
+		task.spawn(function()
+			for t = returnAfter, 1, -1 do
+				countdown.Text = ("Возвращение в лобби через %d с"):format(t)
+				task.wait(1)
+			end
+			countdown.Text = "Летим в лобби…"
+		end)
+	else
+		-- игра продолжается: гуляй, летай, исследуй
+		UIKit.label({
+			Size = UDim2.new(1, -30, 0, 22),
+			Position = UDim2.fromOffset(15, 156),
+			Text = "Курорт твой: гуляй, летай и исследуй! Полёт в логово открыт 🏔",
+			TextColor3 = Color3.fromRGB(220, 220, 220),
+			Parent = panel,
+		})
+		UIKit.button({
+			Size = UDim2.fromOffset(220, 40),
+			Position = UDim2.new(0.5, 0, 1, -10),
+			AnchorPoint = Vector2.new(0.5, 1),
+			BackgroundColor3 = Color3.fromRGB(40, 140, 80),
+			Text = "Гулять дальше ▶",
+			Parent = panel,
+		}, function()
+			gui:Destroy()
+			if onClose then
+				onClose()
+			end
+		end)
+	end
 
 	-- салют над базой и площадью
 	task.spawn(function()

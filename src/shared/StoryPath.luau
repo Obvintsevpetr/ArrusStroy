@@ -75,6 +75,24 @@ end
 
 -- Полёт на починенных санях: kind = "out" (в логово) или "back" (к Деду Морозу).
 -- Возвращает CFrame корня саней и долю пути 0..1.
+-- Полёт по дуге из a в d за dur секунд (общий для сюжета и полётов в логово)
+function StoryPath.path(a: Vector3, d: Vector3, t0: number, now: number, dur: number): (CFrame, number)
+	local span = d - a
+	local b = a + Vector3.new(0, 150, 0) + span * 0.15
+	local c = d + Vector3.new(0, 150, 0) - span * 0.15
+	local u = math.clamp((now - t0) / dur, 0, 1)
+	local e = u * u * (3 - 2 * u)
+	return along(a, b, c, d, e, math.sin(now * 0.9) * 0.12), u
+end
+
+-- Полёт в логово с базы ("trip") и обратно ("triphome")
+function StoryPath.trip(kind: string, t0: number, now: number): (CFrame, number)
+	if kind == "trip" then
+		return StoryPath.path(Config.TRIP_POS + LIFT, Config.TRIP_LAIR + LIFT, t0, now, Config.FLIGHT_T)
+	end
+	return StoryPath.path(Config.TRIP_LAIR + LIFT, Config.TRIP_POS + LIFT, t0, now, Config.FLIGHT_T)
+end
+
 function StoryPath.flight(kind: string, t0: number, now: number): (CFrame, number)
 	local a, d
 	if kind == "out" then
@@ -112,7 +130,7 @@ end
 
 -- Где летит Дед Мороз сейчас (nil — его не видно: разбился и лежит у шале).
 function StoryPath.santa(story: string?, t0: number, now: number): CFrame?
-	if story == nil or story == "gohome" then
+	if story == nil or story == "gohome" or story == "done" then
 		return StoryPath.santaAt(now)
 	elseif story == "crash" then
 		local cf, stage = StoryPath.crash(t0, now)

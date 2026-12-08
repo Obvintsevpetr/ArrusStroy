@@ -7,6 +7,31 @@ local RunService = game:GetService("RunService")
 local Lang = {}
 
 local EN: { [string]: string } = {
+	-- ---------- гномы и полёт в логово ----------
+	["Ха-ха! Как же хорошо, что мы подорвали Деда Мороза — Нового года не будет!"] = "Ha-ha! How great that we blew up Santa — there will be no New Year!",
+	["Хи-хи-хи! Наша ракета попала прямо в сани!"] = "Hee-hee-hee! Our rocket hit the sleigh dead on!",
+	["Ха-ха-ха! Все подарки теперь наши!"] = "Ha-ha-ha! All the presents are ours now!",
+	["Хе-хе! Никто не найдёт зелья!"] = "Heh-heh! Nobody will find the potions!",
+	["Хо-хо… то есть ХА-ХА-ХА! 😈"] = "Ho-ho… I mean HA-HA-HA! 😈",
+	["Эх… Деда Мороза всё-таки спасли 😠"] = "Ugh… they saved Santa after all 😠",
+	["Мы ещё вернёмся! 😤"] = "We'll be back! 😤",
+	["Ну вот, праздник состоится… 😒"] = "Great, now the holiday is on… 😒",
+	["🚀 Ракета гномов"] = "🚀 The Gnomes' Rocket",
+	["🛷 ДОМОЙ, НА КУРОРТ"] = "🛷 HOME TO THE RESORT",
+	["Лететь на курорт"] = "Fly to the resort",
+	["🏔 ПОЛЁТ В ЛОГОВО ДЕДА МОРОЗА"] = "🏔 FLIGHT TO SANTA'S LAIR",
+	["🔒 Пока недоступно"] = "🔒 Not available yet",
+	["Слетать в логово"] = "Fly to the lair",
+	["✅ Бесплатно"] = "✅ Free",
+	["✅ Доступно! Нажми, чтобы полететь"] = "✅ Available! Press to fly",
+	["🔒 Пока недоступно — пройди финальную миссию"] = "🔒 Not available yet — finish the final mission",
+	["🔒 Пока недоступно — сначала пройди финальную миссию и спаси Деда Мороза"] = "🔒 Not available yet — first finish the final mission and save Santa",
+	["Подойди к саням"] = "Walk up to the sleigh",
+	["🛷 Летим в логово Деда Мороза!"] = "🛷 Flying to Santa's lair!",
+	["🛷 Летим домой, на курорт!"] = "🛷 Flying home to the resort!",
+	["Курорт твой: гуляй, летай и исследуй! Полёт в логово открыт 🏔"] = "The resort is yours: walk, fly and explore! The flight to the lair is open 🏔",
+	["Гулять дальше ▶"] = "Keep exploring ▶",
+
 	-- ---------- компас ----------
 	["С"] = "N",
 	["СВ"] = "NE",

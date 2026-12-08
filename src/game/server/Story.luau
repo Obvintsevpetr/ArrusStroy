@@ -56,7 +56,7 @@ local function setPhase(p: string)
 	workspace:SetAttribute("StoryT", now())
 	workspace:SetAttribute("Story", p)
 	-- в сценах и полётах машины и свои сани недоступны
-	workspace:SetAttribute("StoryLock", p ~= "gohome" and p ~= "wreck" and p ~= "parts" and p ~= "ready" and p ~= "lair" and p ~= "mixed" and p ~= "heal")
+	workspace:SetAttribute("StoryLock", p ~= "gohome" and p ~= "wreck" and p ~= "parts" and p ~= "ready" and p ~= "lair" and p ~= "mixed" and p ~= "heal" and p ~= "done")
 	refreshPrompts()
 end
 
@@ -329,6 +329,10 @@ local function buildPart(i: number)
 end
 
 -- ---------------- Фазы ----------------
+function Story.lairInfo(): Lair.LairInfo?
+	return lair
+end
+
 function Story.isActive(): boolean
 	return phase ~= nil
 end
@@ -420,10 +424,6 @@ function Story.flight(kind: string)
 	end
 	if kind == "out" then
 		clearNamed("Wreck")
-		if not lair then
-			lair = Lair.build(folder)
-			Story.setupLair()
-		end
 		setPhase("flyout")
 	else
 		clearNamed("LairSleigh")
@@ -507,9 +507,15 @@ function Story.finale(_player: Player)
 		clearNamed("ParkedSleigh")
 	end)
 	task.delay(Config.FINALE_T, function()
+		-- игра не заканчивается: все остаются на курорте, гуляют, летают, исследуют
+		workspace:SetAttribute("StoryDone", true)
+		for _, p in ipairs(Players:GetPlayers()) do
+			p:SetAttribute("StoryDone", true)
+		end
 		if Story.onWin then
 			Story.onWin()
 		end
+		setPhase("done")
 	end)
 end
 
@@ -519,6 +525,9 @@ function Story.init(map: Instance)
 	folder.Name = "Story"
 	folder.Parent = map
 	findPartSpots()
+	-- логово стоит всегда: туда летят по сюжету, а после прохождения — на санях с базы
+	lair = Lair.build(folder)
+	Story.setupLair()
 	storyFunc.OnServerInvoke = choose
 	-- погиб в логове — возвращаем на вершину
 	local function setup(player: Player)

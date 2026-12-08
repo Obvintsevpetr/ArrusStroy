@@ -129,16 +129,14 @@ function Victory.trigger(mapFolder: Instance)
 	done = true
 	local started = workspace:GetAttribute("StartTime") or workspace:GetServerTimeNow()
 	local elapsed = workspace:GetServerTimeNow() - started
-	workspace:SetAttribute("Victory", true)
-	victoryEvent:FireAllClients(elapsed, Config.RETURN_TO_LOBBY_AFTER, "saved")
+	-- после спасения Деда Мороза игра продолжается: в лобби не возвращаем
+	victoryEvent:FireAllClients(elapsed, 0, "saved")
 
 	driveBus(mapFolder)
 
 	for _, player in ipairs(Players:GetPlayers()) do
 		task.spawn(StatsStore.add, player.UserId, 1, player:GetAttribute("Cleared") or 0)
 	end
-
-	task.delay(Config.RETURN_TO_LOBBY_AFTER, returnToLobby)
 end
 
 -- Грустный конец: игрок остался, праздника не будет. Без автобуса и без победы в статистике.
