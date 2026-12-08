@@ -60,6 +60,7 @@ end
 
 local function checkPasses(player: Player)
 	if isOwner(player) and not Config.OWNER_GETS_PASSES then
+		setPass(player, "PassSleigh") -- разработчику сани сразу: проверять полёты и пассажиров
 		return -- владельцу Roblox отдаёт пропуска даром — не засчитываем, чтобы видеть игру как игрок
 	end
 	for _, p in ipairs(Config.Passes) do
