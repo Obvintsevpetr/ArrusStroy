@@ -102,6 +102,53 @@ local function releaseSeats(player: Player)
 	end
 end
 
+-- пассажир своих саней приваривается к саням на сервере: тогда он летит вместе с ними
+-- без отставания у всех игроков (саней и друзей двигает клиент хозяина)
+local function detachPassenger(player: Player)
+	local hrp = Util.getRoot(player)
+	local w = hrp and hrp:FindFirstChild("PassengerWeld")
+	if hrp and w then
+		w:Destroy()
+		hrp.RootPriority = hrp:GetAttribute("OldRootPriority") or 0
+		pcall(function()
+			hrp:SetNetworkOwner(player)
+		end)
+	end
+end
+
+local function attachPassenger(owner: Player, player: Player, idx: number)
+	for _ = 1, 20 do
+		if player:GetAttribute("Flying") ~= "passenger" or player:GetAttribute("RideWith") ~= owner.UserId then
+			return
+		end
+		local m = models[owner]
+		local root = m and m.PrimaryPart
+		local hrp = Util.getRoot(player)
+		local ownerRoot = Util.getRoot(owner)
+		if m and root and hrp and ownerRoot then
+			detachPassenger(player)
+			if hrp:GetAttribute("OldRootPriority") == nil then
+				hrp:SetAttribute("OldRootPriority", hrp.RootPriority)
+			end
+			hrp.RootPriority = -127 -- главным в связке остаётся хозяин саней
+			local seat = SleighModel.SEATS[idx] or SleighModel.PASSENGER
+			hrp.CFrame = m:GetPivot() * seat
+			local w = Instance.new("Weld")
+			w.Name = "PassengerWeld"
+			w.Part0 = root
+			w.Part1 = hrp
+			w.C0 = root.CFrame:Inverse() * m:GetPivot() * seat
+			w.C1 = CFrame.new()
+			w.Parent = hrp
+			pcall(function()
+				ownerRoot:SetNetworkOwner(owner)
+			end)
+			return
+		end
+		task.wait(0.1)
+	end
+end
+
 local function setFlying(player: Player, mode: string?)
 	if player:GetAttribute("Flying") == mode then
 		return
@@ -111,6 +158,9 @@ end
 
 local function onFlyingChanged(player: Player)
 	local mode = player:GetAttribute("Flying")
+	if mode ~= "passenger" then
+		detachPassenger(player)
+	end
 	if mode ~= "santa" and mode ~= "passenger" then
 		releaseSeats(player)
 		player:SetAttribute("RideWith", nil)
@@ -182,6 +232,7 @@ local function onRequest(player: Player, action: any, arg: any): (boolean, strin
 		player:SetAttribute("Seat", idx)
 		player:SetAttribute("RideWith", owner.UserId)
 		setFlying(player, "passenger")
+		task.spawn(attachPassenger, owner, player, idx)
 		return true, Lang.t("🛷 Ты в санях! Пробел — выпрыгнуть", player)
 	end
 	if action == "trip" or action == "triphome" then

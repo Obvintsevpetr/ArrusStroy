@@ -21,6 +21,7 @@ Moon.onSell = nil :: ((Player, number) -> number)?
 Moon.onCoins = nil :: ((Player, number) -> ())?
 Moon.onGnomesDone = nil :: (() -> ())?
 Moon.notify = nil :: ((Player?, string) -> ())?
+Moon.onUpgrade = nil :: ((Player) -> ())?
 
 local GRAY = Color3.fromRGB(150, 150, 156)
 local DARK = Color3.fromRGB(95, 95, 102)
@@ -128,13 +129,32 @@ local function buildMoon()
 	Builder.billboard(stand, "🧹 Лунный совок и контейнер", UDim2.fromOffset(300, 40), Vector3.new(0, 4.6, 0), Color3.fromRGB(200, 235, 255))
 	local toolPrompt = prompt(stand, "MoonToolPrompt", "Взять совок", "Совок и контейнер — бесплатно")
 
+	-- лавка улучшений: щётки и контейнеры получше
+	local up = Config.MOON_C + Vector3.new(52, 0, 44)
+	P(m, Vector3.new(9, 3.2, 4), CFrame.new(up + Vector3.new(0, 1.6, 0)), Color3.fromRGB(90, 70, 140), Enum.Material.Metal)
+	P(m, Vector3.new(9.4, 0.4, 4.4), CFrame.new(up + Vector3.new(0, 3.4, 0)), Color3.fromRGB(255, 210, 90), Enum.Material.Neon)
+	for k = -1, 1, 2 do
+		P(m, Vector3.new(0.4, 6, 0.4), CFrame.new(up + Vector3.new(k * 4.3, 6.4, 1.8)), Color3.fromRGB(200, 200, 215), Enum.Material.Metal)
+	end
+	P(m, Vector3.new(9.6, 0.5, 5), CFrame.new(up + Vector3.new(0, 9.5, 0.6)) * CFrame.Angles(math.rad(-12), 0, 0), Color3.fromRGB(120, 90, 200), Enum.Material.SmoothPlastic)
+	local upScoop = P(m, Vector3.new(1, 1, 1), CFrame.new(up + Vector3.new(-2.3, 4, 0)), Color3.new(1, 1, 1), nil, { Name = "MoonUpScoop", Transparency = 1, CanCollide = false })
+	local upBag = P(m, Vector3.new(1, 1, 1), CFrame.new(up + Vector3.new(2.3, 4, 0)), Color3.new(1, 1, 1), nil, { Name = "MoonUpBag", Transparency = 1, CanCollide = false })
+	P(m, Vector3.new(0.3, 0.3, 3), CFrame.new(up + Vector3.new(-2.3, 4.2, 0)) * CFrame.Angles(0, math.rad(25), 0), Color3.fromRGB(220, 220, 235), Enum.Material.Metal)
+	P(m, Vector3.new(1.6, 0.2, 1.2), CFrame.new(up + Vector3.new(-1.7, 4.1, -1.3)) * CFrame.Angles(0, math.rad(25), 0), Color3.fromRGB(255, 120, 220), Enum.Material.Neon)
+	P(m, Vector3.new(2.4, 2.2, 2.4), CFrame.new(up + Vector3.new(2.3, 4.6, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(120, 230, 255), Enum.Material.Neon, { Shape = Enum.PartType.Cylinder })
+	Builder.billboard(upScoop, "⭐ Улучшения для Луны", UDim2.fromOffset(300, 40), Vector3.new(2.3, 7.5, 0), Color3.fromRGB(255, 220, 140))
+	local scoopPrompt = prompt(upScoop, "MoonUpScoopPrompt", "Улучшить щётку", "Лунная щётка", 0.5)
+	local bagPrompt = prompt(upBag, "MoonUpBagPrompt", "Улучшить контейнер", "Лунный контейнер", 0.5)
+	scoopPrompt.MaxActivationDistance = 8
+	bagPrompt.MaxActivationDistance = 8
+
 	-- жёлтый круг: сдать пыль
 	local sp = Config.MOON_SELL_POS
 	local pad = Builder.disc(m, sp, 14, 0.4, top + 0.2, Color3.fromRGB(255, 210, 70), Enum.Material.Neon)
 	pad.Name = "MoonSellPad"
 	Builder.billboard(pad, "🌙 Сдай лунную пыль", UDim2.fromOffset(280, 40), Vector3.new(0, 6, 0), Color3.fromRGB(255, 230, 150))
 
-	return m, toolPrompt
+	return m, toolPrompt, scoopPrompt, bagPrompt
 end
 
 -- Подсказка на Земле: телескоп на базе смотрит на Луну
@@ -476,7 +496,7 @@ function Moon.start(mapFolder: Instance, lair: Instance)
 	folder.Parent = mapFolder
 	task.spawn(alignSkyMoon)
 	lairFolder = lair
-	local moonFolder, toolPrompt = buildMoon()
+	local moonFolder, toolPrompt, scoopPrompt, bagPrompt = buildMoon()
 	buildTelescope()
 	buildCapsule()
 
@@ -497,28 +517,90 @@ function Moon.start(mapFolder: Instance, lair: Instance)
 	workspace:SetAttribute("GnomesLeft", #gnomes())
 
 	-- совок и контейнер
+	-- лунный инструмент: размер щётки и цвет зависят от уровня
+	local TIER_COLORS = {
+		Color3.fromRGB(120, 200, 255),
+		Color3.fromRGB(140, 255, 170),
+		Color3.fromRGB(255, 220, 90),
+		Color3.fromRGB(255, 120, 220),
+		Color3.fromRGB(190, 130, 255),
+	}
+	local function makeScoop(player: Player): Tool
+		local lv = math.clamp(player:GetAttribute("MoonScoopLv") or 1, 1, #Config.MoonScoops)
+		local sc, bag = Config.moonScoop(player), Config.moonBag(player)
+		local tool = Instance.new("Tool")
+		tool.Name = Lang.t(sc.Name, player)
+		tool.ToolTip = Lang.t("Чистит лунную пыль", player) .. (" · 🧺 %d"):format(bag.Cap)
+		tool.CanBeDropped = false
+		tool.Grip = CFrame.new(0, 0, -1) * CFrame.Angles(math.rad(-20), 0, 0)
+		tool:SetAttribute("MoonScoop", lv)
+		local handle = Util.part({ Name = "Handle", Anchored = false, CanCollide = false, Massless = true, Size = Vector3.new(0.25, 0.25, 3.2), Color = Color3.fromRGB(200, 200, 210), Material = Enum.Material.Metal })
+		handle.Parent = tool
+		local w = math.min(1.2 + lv * 0.35, 3)
+		local blade = Util.part({ Anchored = false, CanCollide = false, Massless = true, Size = Vector3.new(w, 0.12, 1.2), Color = TIER_COLORS[lv] or TIER_COLORS[1], Material = Enum.Material.Neon })
+		blade.CFrame = handle.CFrame * CFrame.new(0, -0.1, 2.1)
+		blade.Parent = tool
+		Util.new("WeldConstraint", { Part0 = handle, Part1 = blade, Parent = blade })
+		if lv >= 3 then
+			Util.new("Sparkles", { SparkleColor = TIER_COLORS[lv], Parent = blade })
+		end
+		return tool
+	end
+	local function giveScoop(player: Player)
+		local old = hasTool(player, "MoonScoop")
+		local equipped = old ~= nil and old.Parent == player.Character
+		if old then
+			old:Destroy()
+		end
+		local tool = makeScoop(player)
+		tool.Parent = player:FindFirstChildOfClass("Backpack")
+		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if humanoid and (equipped or not old) then
+			humanoid:EquipTool(tool)
+		end
+	end
+
 	toolPrompt.Triggered:Connect(function(player)
 		if hasTool(player, "MoonScoop") then
 			return
 		end
-		local tool = Instance.new("Tool")
-		tool.Name = Lang.t("Лунный совок", player)
-		tool.ToolTip = Lang.t("Чистит лунную пыль. Контейнер — на 60 горстей", player)
-		tool.CanBeDropped = false
-		tool.Grip = CFrame.new(0, 0, -1) * CFrame.Angles(math.rad(-20), 0, 0)
-		tool:SetAttribute("MoonScoop", 1)
-		local handle = Util.part({ Name = "Handle", Anchored = false, CanCollide = false, Massless = true, Size = Vector3.new(0.25, 0.25, 3.2), Color = Color3.fromRGB(200, 200, 210), Material = Enum.Material.Metal })
-		handle.Parent = tool
-		local blade = Util.part({ Anchored = false, CanCollide = false, Massless = true, Size = Vector3.new(1.4, 0.12, 1.2), Color = Color3.fromRGB(120, 200, 255), Material = Enum.Material.Neon })
-		blade.CFrame = handle.CFrame * CFrame.new(0, -0.1, 2.1)
-		blade.Parent = tool
-		Util.new("WeldConstraint", { Part0 = handle, Part1 = blade, Parent = blade })
-		tool.Parent = player:FindFirstChildOfClass("Backpack")
-		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if humanoid then
-			humanoid:EquipTool(tool)
-		end
+		giveScoop(player)
 		notify(player, "🧹 Держи лунный совок! Чисти пыль и сдавай её в жёлтый круг")
+	end)
+
+	-- покупка улучшений
+	local function buy(player: Player, list: { any }, key: string, isScoop: boolean)
+		local lv = player:GetAttribute(key) or 1
+		local nxt = list[lv + 1]
+		if not nxt then
+			notify(player, "⭐ У тебя уже самое лучшее!")
+			return
+		end
+		local coins = player:GetAttribute("Coins") or 0
+		if coins < nxt.Price then
+			notify(player, Lang.t("Не хватает монет", player) .. (": %d / %d 🪙"):format(math.floor(coins), nxt.Price))
+			return
+		end
+		if Moon.onCoins then
+			Moon.onCoins(player, -nxt.Price)
+		else
+			player:SetAttribute("Coins", coins - nxt.Price)
+		end
+		player:SetAttribute(key, lv + 1)
+		if hasTool(player, "MoonScoop") then
+			giveScoop(player) -- новый инструмент сразу в руках
+		end
+		local what = isScoop and ("%s · %.1f"):format(Lang.t(nxt.Name, player), nxt.Width) or ("%s · %d"):format(Lang.t(nxt.Name, player), nxt.Cap)
+		notify(player, "✨ " .. what)
+		if Moon.onUpgrade then
+			Moon.onUpgrade(player)
+		end
+	end
+	scoopPrompt.Triggered:Connect(function(player)
+		buy(player, Config.MoonScoops, "MoonScoopLv", true)
+	end)
+	bagPrompt.Triggered:Connect(function(player)
+		buy(player, Config.MoonBags, "MoonBagLv", false)
 	end)
 
 	local function setup(player: Player)

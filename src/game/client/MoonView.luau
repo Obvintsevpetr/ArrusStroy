@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Util = require(Shared.Util)
+local Lang = require(Shared.Lang)
 local UIKit = require(Shared.UIKit)
 local Music = require(Shared.Music)
 local Remotes = require(Shared.Remotes)
@@ -190,6 +191,38 @@ function MoonView.start(gui: ScreenGui)
 	local atmo: Atmosphere? = nil
 	local baseDensity, baseHaze = 0.28, 0.6
 	local baseGravity = workspace.Gravity
+
+	-- лавка улучшений: на кнопках — что купим дальше и сколько стоит
+	local function updShop()
+		for _, it in ipairs({ { "MoonUpScoopPrompt", Config.MoonScoops, "MoonScoopLv", "Width" }, { "MoonUpBagPrompt", Config.MoonBags, "MoonBagLv", "Cap" } }) do
+			local pr = findNamed(it[1]) :: ProximityPrompt?
+			if pr then
+				local lv = player:GetAttribute(it[3]) or 1
+				local cur, nxt = it[2][lv] or it[2][1], it[2][lv + 1]
+				local stat = function(t: any): string
+					return it[4] == "Width" and ("%.1f"):format(t.Width) or tostring(t.Cap)
+				end
+				pr.ObjectText = ("%s (%s)"):format(Lang.t(cur.Name), stat(cur))
+				if nxt then
+					pr.ActionText = ("%s (%s) — %d 🪙"):format(Lang.t(nxt.Name), stat(nxt), nxt.Price)
+					pr.Enabled = true
+				else
+					pr.ActionText = Lang.t("⭐ Максимум")
+				end
+			end
+		end
+	end
+	task.spawn(function()
+		for _ = 1, 60 do
+			if findNamed("MoonUpBagPrompt") then
+				break
+			end
+			task.wait(2)
+		end
+		updShop()
+	end)
+	player:GetAttributeChangedSignal("MoonScoopLv"):Connect(updShop)
+	player:GetAttributeChangedSignal("MoonBagLv"):Connect(updShop)
 
 	-- подпись отсчёта ракеты и лунной пыли
 	local info = UIKit.label({

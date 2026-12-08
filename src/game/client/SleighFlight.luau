@@ -359,6 +359,14 @@ function SleighFlight.start(gui: ScreenGui)
 			root.AssemblyAngularVelocity = Vector3.zero
 			return
 		end
+		if mode == "passenger" and root:FindFirstChild("PassengerWeld") then
+			-- приварен к саням на сервере: летим вместе с ними сами по себе
+			local m0 = root:FindFirstChild("PassengerWeld") :: Weld
+			if m0.Part0 then
+				yaw = select(2, root.CFrame:ToEulerAnglesYXZ())
+			end
+			return
+		end
 		if mode == "passenger" then
 			local owner = Players:GetPlayerByUserId(player:GetAttribute("RideWith") or 0)
 			local map = workspace:FindFirstChild("Map")

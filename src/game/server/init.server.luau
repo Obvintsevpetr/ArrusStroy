@@ -120,6 +120,8 @@ loadSlot = function(player: Player)
 		player:SetAttribute("Shovel", math.clamp(tonumber(s.shovel) or 1, 1, #Config.Shovels))
 		player:SetAttribute("Bag", math.clamp(tonumber(s.bag) or 1, 1, #Config.Bags))
 		player:SetAttribute("Cleared", tonumber(s.cleared) or 0)
+		player:SetAttribute("MoonScoopLv", math.clamp(math.floor(tonumber(s.mscoop) or 1), 1, #Config.MoonScoops))
+		player:SetAttribute("MoonBagLv", math.clamp(math.floor(tonumber(s.mbag) or 1), 1, #Config.MoonBags))
 		for _, u in ipairs(Config.Upgrades) do
 			local lvl = s.up and tonumber(s.up[u.Key]) or 0
 			player:SetAttribute(u.Key, math.clamp(math.floor(lvl), 0, #u.Prices))
@@ -197,6 +199,8 @@ local function saveSlot(player: Player, won: boolean?)
 			coins = math.floor(player:GetAttribute("Coins") or 0),
 			shovel = player:GetAttribute("Shovel") or 1,
 			bag = player:GetAttribute("Bag") or 1,
+			mscoop = player:GetAttribute("MoonScoopLv") or 1,
+			mbag = player:GetAttribute("MoonBagLv") or 1,
 			up = up,
 			done = done,
 			doneV = Config.LAYOUT_VERSION,
@@ -359,7 +363,7 @@ plowEvent.OnServerEvent:Connect(function(player, cells, pos, ahead)
 	end
 	st.win = (st.win or 0) + #cells
 	local root = Util.getRoot(player)
-	local valid = not Victory.isDone()
+	local valid = not workspace:GetAttribute("Victory")
 		and root ~= nil
 		and Config.canPlow(player)
 		and #cells <= 1200
@@ -486,6 +490,9 @@ Moon.onCoins = function(player: Player, coins: number)
 	syncLeaderstats(player)
 end
 Moon.notify = notify
+Moon.onUpgrade = function(p: Player)
+	task.spawn(saveSlot, p)
+end
 Moon.onGnomesDone = function()
 	for _, p in ipairs(Players:GetPlayers()) do
 		task.spawn(saveSlot, p)

@@ -328,6 +328,30 @@ function Config.driving(player: Instance): any
 end
 
 -- Лунный совок в руках?
+-- Лунные инструменты: чем дороже, тем лучше (покупаются на лунной базе)
+Config.MoonScoops = {
+	{ Name = "Лунный совок", Width = 1.8, Price = 0 },
+	{ Name = "Пылевая щётка", Width = 2.6, Price = 800 },
+	{ Name = "Звёздная щётка", Width = 3.6, Price = 3000 },
+	{ Name = "Кометная метла", Width = 5, Price = 8000 },
+	{ Name = "Галактический пылесос", Width = 7, Price = 20000 },
+}
+Config.MoonBags = {
+	{ Name = "Лунный контейнер", Cap = 60, Price = 0 },
+	{ Name = "Большой контейнер", Cap = 120, Price = 600 },
+	{ Name = "Звёздный бак", Cap = 250, Price = 2500 },
+	{ Name = "Кометный бак", Cap = 500, Price = 7000 },
+	{ Name = "Галактический бак", Cap = 1000, Price = 16000 },
+}
+
+function Config.moonScoop(player: Instance): any
+	return Config.MoonScoops[attr(player, "MoonScoopLv", 1)] or Config.MoonScoops[1]
+end
+
+function Config.moonBag(player: Instance): any
+	return Config.MoonBags[attr(player, "MoonBagLv", 1)] or Config.MoonBags[1]
+end
+
 function Config.moonTool(player: Instance): boolean
 	local character = (player :: any).Character
 	local tool = character and character:FindFirstChildOfClass("Tool")
@@ -347,7 +371,7 @@ function Config.loadCapacity(player: Instance): number
 	if v then
 		return v.Capacity
 	end
-	return Config.moonTool(player) and Config.MOON_BAG or Config.bagCapacity(player)
+	return Config.moonTool(player) and Config.moonBag(player).Cap or Config.bagCapacity(player)
 end
 
 function Config.load(player: Instance): number
@@ -374,7 +398,7 @@ function Config.plowWidth(player: Instance): number
 		return v.Width
 	end
 	if Config.moonTool(player) then
-		return Config.MOON_WIDTH
+		return Config.moonScoop(player).Width
 	end
 	local sh = Config.Shovels[attr(player, "Shovel", 1)] or Config.Shovels[1]
 	return sh.Width + attr(player, "UpW", 0) * 0.4
