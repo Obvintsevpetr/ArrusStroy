@@ -374,6 +374,23 @@ end
 Config.TRIP_POS = Vector3.new(52, 0, -22)
 Config.TRIP_LAIR = Config.LAIR_C + Vector3.new(-28, Config.LAIR_H, 44)
 
+-- Развлечения возле базы (после прохождения финальной миссии их ставит хозяин ячейки)
+Config.ATTR_R = 190 -- насколько далеко от центра базы можно ставить
+Config.ATTR_MAX = 30
+Config.Attractions = {
+	{ Key = "carousel", Name = "Карусель", Icon = "🎠" },
+	{ Key = "ferris", Name = "Колесо обозрения", Icon = "🎡" },
+	{ Key = "trampoline", Name = "Батут", Icon = "🤸" },
+	{ Key = "slide", Name = "Ледяная горка", Icon = "🛝" },
+	{ Key = "rink", Name = "Каток", Icon = "⛸" },
+	{ Key = "fort", Name = "Снежная крепость", Icon = "🏰" },
+	{ Key = "swings", Name = "Качели", Icon = "🪢" },
+	{ Key = "fireworks", Name = "Салютная установка", Icon = "🎆" },
+	{ Key = "tree", Name = "Ёлка с огнями", Icon = "🎄" },
+	{ Key = "snowmen", Name = "Семья снеговиков", Icon = "☃" },
+	{ Key = "cocoa", Name = "Ларёк с какао", Icon = "☕" },
+}
+
 -- Детали для саней (места выбирает сервер по подсказкам)
 Config.StoryParts = {
 	{ Name = "Золотой полоз", Icon = "🔩", Hint = "упал за горами на севере, у железной дороги" },

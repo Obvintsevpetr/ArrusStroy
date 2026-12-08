@@ -17,6 +17,7 @@ local Eggs = require(script.Eggs)
 local Vehicles = require(script.Vehicles)
 local Sleigh = require(script.Sleigh)
 local Story = require(script.Story)
+local Attractions = require(script.Attractions)
 
 local plowFxEvent = Remotes.event("PlowFx")
 local gainEvent = Remotes.event("Gain")
@@ -37,6 +38,7 @@ Sleigh.exitVehicle = function(player: Player)
 	Vehicles.setDriving(player, 0)
 end
 Story.init(map.folder)
+Attractions.start(map.folder)
 Sleigh.tripKiosk = map.tripKiosk
 Sleigh.tripHome = (Story.lairInfo() :: any).tripSleigh
 workspace:SetAttribute("StartTime", workspace:GetServerTimeNow())
@@ -118,13 +120,30 @@ loadSlot = function(player: Player)
 		applySpeed(player)
 		syncLeaderstats(player)
 		local isOwner = data.owner == nil or data.owner == player.UserId
-		if isOwner and not squaresApplied and os.clock() - startedAt < 120 and type(s.done) == "table" and s.doneV == Config.LAYOUT_VERSION then
+		local fresh = isOwner and not squaresApplied and os.clock() - startedAt < 120
+		if fresh then
 			squaresApplied = true
-			SnowField.markDone(s.done)
+			workspace:SetAttribute("OwnerId", player.UserId)
+			if tonumber(s.story) == 1 then
+				-- финальная миссия пройдена: курорт чистый навсегда, можно ставить развлечения
+				Story.setDone()
+				local all = {}
+				for k = 1, Config.TOTAL_SQUARES do
+					all[k] = 1
+				end
+				SnowField.markDone(all)
+				Attractions.load(s.attr or {})
+			elseif type(s.done) == "table" and s.doneV == Config.LAYOUT_VERSION then
+				SnowField.markDone(s.done)
+			end
 		end
 		notify(player, ("💾 Загружена ячейка %d"):format(slot))
 	else
 		notify(player, ("💾 Новая игра в ячейке %d"):format(slot))
+		if (data.owner == nil or data.owner == player.UserId) and not squaresApplied and os.clock() - startedAt < 120 then
+			squaresApplied = true
+			workspace:SetAttribute("OwnerId", player.UserId)
+		end
 	end
 	if s and tonumber(s.story) == 1 then
 		player:SetAttribute("StoryDone", true) -- финальная миссия пройдена: открыт полёт в логово
@@ -146,11 +165,15 @@ local function saveSlot(player: Player, won: boolean?)
 	if won then
 		base.wins = wins
 	end
-	-- Деда Мороза спасли — в следующий раз курорт снова в снегу
-	local done = (won or workspace:GetAttribute("StoryDone")) and {} or SnowField.doneList()
+	local done = SnowField.doneList()
+	local isOwner = workspace:GetAttribute("OwnerId") == player.UserId
+	local attr = isOwner and workspace:GetAttribute("StoryDone") and Attractions.save() or nil
 	local storyDone = (player:GetAttribute("StoryDone") or workspace:GetAttribute("StoryDone")) and 1 or 0
 	local veh, vsel = Vehicles.save(player)
-	SaveStore.update(player.UserId, slot, function()
+	SaveStore.update(player.UserId, slot, function(old)
+		if attr == nil then
+			attr = old and (old :: any).attr or nil
+		end
 		return {
 			coins = math.floor(player:GetAttribute("Coins") or 0),
 			shovel = player:GetAttribute("Shovel") or 1,
@@ -164,6 +187,7 @@ local function saveSlot(player: Player, won: boolean?)
 			veh = veh,
 			vsel = vsel,
 			story = storyDone,
+			attr = attr,
 			play = math.floor(play),
 			t = os.time(),
 		}
@@ -525,6 +549,9 @@ Story.onTragic = function()
 	Victory.tragic()
 end
 SnowField.onAllCleared = function()
+	if workspace:GetAttribute("StoryDone") then
+		return -- курорт уже спасён (загрузка сохранения)
+	end
 	for _, p in ipairs(Players:GetPlayers()) do
 		task.spawn(saveSlot, p)
 	end

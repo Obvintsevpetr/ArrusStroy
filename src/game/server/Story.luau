@@ -341,8 +341,17 @@ function Story.phase(): string?
 	return phase
 end
 
+-- Миссия уже пройдена в этой ячейке (загрузка сохранения)
+function Story.setDone()
+	if phase == "done" then
+		return
+	end
+	workspace:SetAttribute("StoryDone", true)
+	setPhase("done")
+end
+
 function Story.start()
-	if phase then
+	if phase or workspace:GetAttribute("StoryDone") then
 		return
 	end
 	if Story.stopRides then

@@ -103,6 +103,9 @@ function SaveStore.summaries(userId: number): { any }
 			for _, v in ipairs(s.doneV == Config.LAYOUT_VERSION and s.done or {}) do
 				done += v
 			end
+			if tonumber(s.story) == 1 then
+				done = Config.TOTAL_SQUARES
+			end
 			for _, v in pairs(s.up or {}) do
 				ups += tonumber(v) or 0
 			end
