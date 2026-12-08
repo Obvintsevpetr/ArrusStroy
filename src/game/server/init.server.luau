@@ -41,6 +41,13 @@ end
 Story.init(map.folder)
 Attractions.start(map.folder)
 Moon.start(map.folder, (Story.lairInfo() :: any).folder)
+-- детали для красоты: сосульки, дым из труб, свет из окон, сугробы
+do
+	local Details = require(Shared.Details)
+	Details.decorate(map.folder)
+	Details.drifts(map.folder, Config.VALLEY_C, Config.BORDER_R + 40, Config.BORDER_R + 140, 180, 3)
+	Details.drifts((Story.lairInfo() :: any).folder, Config.LAIR_C, Config.LAIR_R0 + 20, Config.LAIR_WALL - 30, 120, 5)
+end
 Sleigh.tripKiosk = map.tripKiosk
 Sleigh.tripHome = (Story.lairInfo() :: any).tripSleigh
 workspace:SetAttribute("StartTime", workspace:GetServerTimeNow())

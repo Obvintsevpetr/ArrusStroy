@@ -91,6 +91,27 @@ local function buildSkyMoon(): BillboardGui
 	return gui
 end
 
+-- Земля в небе Луны: голубой шар с облаками над горизонтом
+local function buildSkyEarth(): (BillboardGui, BasePart)
+	local anchor = Util.part({ Name = "EarthMarker", Size = Vector3.new(1, 1, 1), CFrame = CFrame.new(Config.MOON_C + Vector3.new(2500, 4200, 9000)), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = workspace.CurrentCamera })
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "SkyEarth"
+	gui.AlwaysOnTop = false
+	gui.LightInfluence = 0
+	gui.MaxDistance = math.huge
+	gui.Adornee = anchor
+	local disc = Util.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(60, 120, 220), BorderSizePixel = 0, Parent = gui })
+	Util.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = disc })
+	Util.new("UIGradient", { Rotation = 30, Color = ColorSequence.new(Color3.fromRGB(120, 190, 255), Color3.fromRGB(20, 50, 120)), Parent = disc })
+	for _, b in ipairs({ { 0.2, 0.25, 0.35, 0.22, Color3.fromRGB(80, 160, 90) }, { 0.55, 0.5, 0.3, 0.28, Color3.fromRGB(90, 170, 100) }, { 0.15, 0.62, 0.7, 0.1, Color3.fromRGB(245, 248, 255) }, { 0.4, 0.12, 0.45, 0.08, Color3.fromRGB(245, 248, 255) } }) do
+		local f = Util.new("Frame", { Position = UDim2.fromScale(b[1], b[2]), Size = UDim2.fromScale(b[3], b[4]), BackgroundColor3 = b[5], BackgroundTransparency = 0.15, BorderSizePixel = 0, Parent = disc })
+		Util.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = f })
+	end
+	local glow = Util.new("Frame", { Size = UDim2.fromScale(1.25, 1.25), Position = UDim2.fromScale(-0.125, -0.125), BackgroundColor3 = Color3.fromRGB(140, 200, 255), BackgroundTransparency = 0.8, BorderSizePixel = 0, ZIndex = 0, Parent = gui })
+	Util.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = glow })
+	return gui, anchor
+end
+
 -- ---------------- Полёт ракеты ----------------
 local flightModel: Model? = nil
 local flightT: number? = nil
@@ -245,6 +266,8 @@ function MoonView.start(gui: ScreenGui)
 
 	local skyMoon = buildSkyMoon()
 	skyMoon.Parent = player:WaitForChild("PlayerGui")
+	local skyEarth, earthAnchor = buildSkyEarth()
+	skyEarth.Parent = player:WaitForChild("PlayerGui")
 	local atmo: Atmosphere? = nil
 	local baseDensity, baseHaze = 0.28, 0.6
 	local baseGravity = workspace.Gravity
@@ -371,6 +394,11 @@ function MoonView.start(gui: ScreenGui)
 			local px = (Config.MOON_BALL / dist) * cam.ViewportSize.Y / (2 * math.tan(math.rad(cam.FieldOfView) / 2))
 			skyMoon.Size = UDim2.fromOffset(math.clamp(px, 30, 2000), math.clamp(px, 30, 2000))
 		end
+		-- Земля видна из космоса и с Луны
+		local edist = (earthAnchor.Position - camP).Magnitude
+		skyEarth.Enabled = camP.Y > Config.MOON_C.Y - 1500
+		local epx = (5200 / edist) * cam.ViewportSize.Y / (2 * math.tan(math.rad(cam.FieldOfView) / 2))
+		skyEarth.Size = UDim2.fromOffset(math.clamp(epx, 40, 1400), math.clamp(epx, 40, 1400))
 		if not atmo or not atmo.Parent then
 			atmo = Lighting:FindFirstChildOfClass("Atmosphere")
 			if atmo then

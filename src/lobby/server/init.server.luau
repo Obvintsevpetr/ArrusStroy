@@ -17,6 +17,7 @@ local slotsFunc = Remotes.func("Slots")
 local slotActionEvent = Remotes.event("SlotAction")
 
 local pads = LobbyMap.build()
+require(Shared.Details).decorate(workspace:WaitForChild("Lobby"))
 Pads.start(pads)
 
 local function onPlayerAdded(player: Player)

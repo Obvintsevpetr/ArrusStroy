@@ -36,6 +36,39 @@ function Snowfall.start(rate: number?)
 	emitter.Acceleration = Vector3.new(1.5, 0, 0.8) -- лёгкий ветер
 	emitter.Parent = emitterPart
 
+	-- крупные мягкие хлопья ближе к камере — глубина и объём снегопада
+	local flakes = Instance.new("ParticleEmitter")
+	flakes.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	flakes.Color = ColorSequence.new(Color3.fromRGB(250, 252, 255))
+	flakes.LightEmission = 0.3
+	flakes.LightInfluence = 0.7
+	flakes.Size = NumberSequence.new(0.35, 0.6)
+	flakes.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.15, 0.35),
+		NumberSequenceKeypoint.new(0.85, 0.35),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	flakes.EmissionDirection = Enum.NormalId.Bottom
+	flakes.Speed = NumberRange.new(3, 5)
+	flakes.SpreadAngle = Vector2.new(25, 25)
+	flakes.Lifetime = NumberRange.new(8, 11)
+	flakes.Rate = math.floor((rate or 300) * 0.25)
+	flakes.Rotation = NumberRange.new(0, 360)
+	flakes.RotSpeed = NumberRange.new(-90, 90)
+	flakes.Acceleration = Vector3.new(1.5, 0, 0.8)
+	flakes.Parent = emitterPart
+
+	-- порывы ветра
+	task.spawn(function()
+		while emitterPart.Parent do
+			local gust = Vector3.new(1.5 + math.random() * 4, 0, 0.8 + (math.random() - 0.5) * 3)
+			emitter.Acceleration = gust
+			flakes.Acceleration = gust * 0.8
+			task.wait(4 + math.random() * 5)
+		end
+	end)
+
 	RunService.RenderStepped:Connect(function()
 		local cam = workspace.CurrentCamera
 		if cam then

@@ -71,6 +71,7 @@ require(script.StoryView).start(gui)
 require(script.Compass).start(gui)
 require(script.AttractionUI).start(gui)
 require(script.MoonView).start(gui)
+require(script.Ambience).start()
 
 Remotes.event("Notify").OnClientEvent:Connect(function(text)
 	UIKit.toast(text)

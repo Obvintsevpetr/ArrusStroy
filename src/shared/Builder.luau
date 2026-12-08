@@ -84,6 +84,8 @@ function Builder.nightLighting()
 	Lighting.EnvironmentDiffuseScale = 0.4
 	Lighting.EnvironmentSpecularScale = 0.8
 	Lighting.ExposureCompensation = 0.45
+	Lighting.EnvironmentSpecularScale = 1 -- лёд и снег поблёскивают
+	Lighting.ShadowSoftness = 0.25
 
 	local sky = ensure("Sky", Lighting)
 	sky.StarCount = 5000
@@ -112,6 +114,13 @@ function Builder.nightLighting()
 
 	local rays = ensure("SunRaysEffect", Lighting)
 	rays.Intensity = 0
+
+	-- лёгкое размытие вдали — глубина кадра
+	local dof = ensure("DepthOfFieldEffect", Lighting)
+	dof.FarIntensity = 0.12
+	dof.FocusDistance = 80
+	dof.InFocusRadius = 120
+	dof.NearIntensity = 0
 end
 
 function Builder.model(name: string, parent: Instance): Model
@@ -165,14 +174,32 @@ function Builder.pine(parent: Instance, pos: Vector3, height: number, opts: { [s
 	local o = opts or {}
 	local model = Builder.model(o.name or "Pine", parent)
 	local bulbs = {}
+	-- у каждой ёлки свой оттенок хвои и чуть разный поворот
+	local seed = (pos.X * 12.9898 + pos.Z * 78.233) % 1
+	local shade = 0.85 + seed * 0.3
+	local pine = Color3.new(math.min(1, Builder.PINE.R * shade), math.min(1, Builder.PINE.G * shade), math.min(1, Builder.PINE.B * shade))
+	local darker = pine:Lerp(Color3.new(0, 0.08, 0.04), 0.35)
+	local spin = seed * math.pi
 
 	local trunkH = height * 0.22
 	Util.part({
 		Name = "Trunk",
-		Size = Vector3.new(height * 0.09, trunkH, height * 0.09),
-		CFrame = CFrame.new(pos + Vector3.new(0, trunkH / 2, 0)),
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(trunkH, height * 0.1, height * 0.1),
+		CFrame = CFrame.new(pos + Vector3.new(0, trunkH / 2, 0)) * FLAT,
 		Color = Builder.WOOD,
 		Material = Enum.Material.Wood,
+		Parent = model,
+	})
+	-- сугроб у ствола
+	Util.part({
+		Name = "SnowMound",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(height * 0.32, height * 0.1, height * 0.32),
+		CFrame = CFrame.new(pos + Vector3.new(0, height * 0.01, 0)),
+		Color = Builder.SNOW,
+		Material = Enum.Material.Snow,
+		CanCollide = false,
 		Parent = model,
 	})
 
@@ -184,12 +211,26 @@ function Builder.pine(parent: Instance, pos: Vector3, height: number, opts: { [s
 		local h = height * 0.2
 		local y = trunkH * 0.7 + t * height * 0.62 + h / 2
 		topY = y + h / 2
-		local cf = CFrame.new(pos + Vector3.new(0, y, 0)) * CFrame.Angles(0, (i % 2 == 0) and math.rad(45) or 0, 0)
-		Util.part({ Name = "Leaves", Size = Vector3.new(w, h, w), CFrame = cf, Color = Builder.PINE, Parent = model })
+		local cf = CFrame.new(pos + Vector3.new(0, y, 0)) * CFrame.Angles(0, spin + ((i % 2 == 0) and math.rad(22.5) or 0), 0)
+		-- ярус — восьмигранник из двух повёрнутых брусков, нижний темнее
+		Util.part({ Name = "Leaves", Size = Vector3.new(w, h, w), CFrame = cf, Color = pine, Material = Enum.Material.Grass, Parent = model })
+		Util.part({ Name = "Leaves", Size = Vector3.new(w * 0.92, h * 0.9, w * 0.92), CFrame = cf * CFrame.Angles(0, math.rad(45), 0) * CFrame.new(0, -h * 0.04, 0), Color = darker, Material = Enum.Material.Grass, Parent = model })
+		-- снежная шапка: круглая, с краем, свисающим на ветки
 		Util.part({
 			Name = "SnowCap",
-			Size = Vector3.new(w * 0.75, 0.4, w * 0.75),
-			CFrame = cf * CFrame.new(0, h / 2 + 0.2, 0),
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.5, w * 0.82, w * 0.82),
+			CFrame = CFrame.new(cf.Position + Vector3.new(0, h / 2 + 0.2, 0)) * FLAT,
+			Color = Builder.SNOW,
+			Material = Enum.Material.Snow,
+			CanCollide = false,
+			Parent = model,
+		})
+		Util.part({
+			Name = "SnowCap",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(w * 0.55, 0.9, w * 0.55),
+			CFrame = CFrame.new(cf.Position + Vector3.new(0, h / 2 + 0.45, 0)),
 			Color = Builder.SNOW,
 			Material = Enum.Material.Snow,
 			CanCollide = false,
@@ -215,7 +256,8 @@ function Builder.pine(parent: Instance, pos: Vector3, height: number, opts: { [s
 		local starSize = math.max(1.5, height * 0.07)
 		local star = Builder.ball(model, pos + Vector3.new(0, topY + starSize * 0.6, 0), starSize, Color3.fromRGB(255, 215, 80), Enum.Material.Neon)
 		star.Name = "Star"
-		Util.new("PointLight", { Range = 18, Brightness = 0.9, Color = Color3.fromRGB(255, 220, 140), Parent = star })
+		Util.new("PointLight", { Range = 22, Brightness = 1.2, Color = Color3.fromRGB(255, 220, 140), Parent = star })
+		Util.new("Sparkles", { SparkleColor = Color3.fromRGB(255, 230, 150), Parent = star })
 	end
 
 	return model, bulbs
@@ -276,18 +318,20 @@ end
 function Builder.lamp(parent: Instance, pos: Vector3, height: number?)
 	local h = height or 10
 	local m = Builder.model("Lamp", parent)
-	Util.part({
-		Name = "Post",
-		Size = Vector3.new(0.5, h, 0.5),
-		CFrame = CFrame.new(pos + Vector3.new(0, h / 2, 0)),
-		Color = Color3.fromRGB(35, 35, 40),
-		Material = Enum.Material.Metal,
-		Parent = m,
-	})
-	local glow = Builder.ball(m, pos + Vector3.new(0, h + 0.6, 0), 1.2, Color3.fromRGB(205, 175, 125), Enum.Material.Neon)
+	local IRON = Color3.fromRGB(35, 35, 40)
+	-- кованый столб: основание, столб, кольцо, фонарь с крышкой
+	Util.part({ Name = "Foot", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.8, 1.4, 1.4), CFrame = CFrame.new(pos + Vector3.new(0, 0.4, 0)) * FLAT, Color = IRON, Material = Enum.Material.Metal, Parent = m })
+	Util.part({ Name = "Post", Shape = Enum.PartType.Cylinder, Size = Vector3.new(h, 0.5, 0.5), CFrame = CFrame.new(pos + Vector3.new(0, h / 2, 0)) * FLAT, Color = IRON, Material = Enum.Material.Metal, Parent = m })
+	Util.part({ Name = "Ring", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 0.9, 0.9), CFrame = CFrame.new(pos + Vector3.new(0, h * 0.6, 0)) * FLAT, Color = Color3.fromRGB(200, 160, 60), Material = Enum.Material.Metal, Parent = m })
+	Util.part({ Name = "Cage", Size = Vector3.new(1.6, 0.25, 1.6), CFrame = CFrame.new(pos + Vector3.new(0, h - 0.1, 0)), Color = IRON, Material = Enum.Material.Metal, Parent = m })
+	local glow = Builder.ball(m, pos + Vector3.new(0, h + 0.75, 0), 1.25, Color3.fromRGB(255, 205, 140), Enum.Material.Neon)
 	glow.Name = "Glow"
-	glow.Transparency = 0.25
-	Util.new("PointLight", { Range = 20, Brightness = 0.7, Color = Color3.fromRGB(255, 210, 150), Parent = glow })
+	glow.Transparency = 0.15
+	Util.part({ Name = "Cap", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.35, 2, 2), CFrame = CFrame.new(pos + Vector3.new(0, h + 1.6, 0)) * FLAT, Color = IRON, Material = Enum.Material.Metal, Parent = m })
+	Util.part({ Name = "CapSnow", Shape = Enum.PartType.Ball, Size = Vector3.new(1.9, 0.5, 1.9), CFrame = CFrame.new(pos + Vector3.new(0, h + 1.85, 0)), Color = Builder.SNOW, Material = Enum.Material.Snow, CanCollide = false, Parent = m })
+	Util.new("PointLight", { Range = 22, Brightness = 0.9, Color = Color3.fromRGB(255, 205, 140), Parent = glow })
+	-- тёплое пятно света на снегу под фонарём
+	Util.new("SpotLight", { Range = h + 8, Brightness = 1.4, Angle = 80, Face = Enum.NormalId.Bottom, Color = Color3.fromRGB(255, 200, 130), Parent = glow })
 	return m
 end
 

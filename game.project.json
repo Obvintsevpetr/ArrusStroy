@@ -24,6 +24,13 @@
       "Loader": {
         "$path": "src/first/GameLoader.client.luau"
       }
+    },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future",
+        "GlobalShadows": true,
+        "ShadowSoftness": 0.25
+      }
     }
   }
 }

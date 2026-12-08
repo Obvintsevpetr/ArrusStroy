@@ -23,6 +23,13 @@
       "Loader": {
         "$path": "src/first/LobbyLoader.client.luau"
       }
+    },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future",
+        "GlobalShadows": true,
+        "ShadowSoftness": 0.25
+      }
     }
   }
 }
