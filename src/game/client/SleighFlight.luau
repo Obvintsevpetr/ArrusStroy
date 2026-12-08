@@ -400,12 +400,13 @@ function SleighFlight.start(gui: ScreenGui)
 		end
 		local minY = groundAt(pos.X, pos.Z) + 5
 		pos = Vector3.new(c.X + flatPos.X, math.clamp(pos.Y, minY, 360), c.Z + flatPos.Z)
-		local hv = Vector3.new(vel.X, 0, vel.Z)
-		if hv.Magnitude > 2 then
-			yaw = math.atan2(-hv.X, -hv.Z)
-		end
-		local bank = math.clamp(-s * 0.35, -0.35, 0.35)
-		local pitch = math.clamp(vel.Y / Config.FLY_SPEED * 0.35, -0.35, 0.35)
+		-- сани всегда смотрят туда же, куда камера (плавно поворачиваются)
+		local camYaw = math.atan2(-flat.X, -flat.Z)
+		local dy = (camYaw - yaw + math.pi) % (2 * math.pi) - math.pi
+		local turn = math.clamp(dy, -1, 1) * math.clamp(dt * 6, 0, 1)
+		yaw += turn
+		local bank = math.clamp(-s * 0.35 - turn / math.max(dt, 1e-3) * 0.08, -0.45, 0.45)
+		local pitch = math.clamp(math.asin(math.clamp(look.Y, -1, 1)) * math.max(f, 0) + vertical * 0.2, -0.5, 0.5)
 		root.CFrame = CFrame.new(pos) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, bank)
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
