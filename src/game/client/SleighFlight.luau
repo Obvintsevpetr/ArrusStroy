@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local UIKit = require(Shared.UIKit)
+local Util = require(Shared.Util)
 local Music = require(Shared.Music)
 local Remotes = require(Shared.Remotes)
 local SleighModel = require(Shared.SleighModel)
@@ -22,13 +23,13 @@ local player = Players.LocalPlayer
 local SleighFlight = {}
 
 local busy = false
-local function request(action: string)
+local function request(action: string, arg: any?)
 	if busy then
 		return
 	end
 	busy = true
 	local ok, okFlag, message = pcall(function()
-		return sleighFunc:InvokeServer(action)
+		return sleighFunc:InvokeServer(action, arg)
 	end)
 	busy = false
 	if ok and message and message ~= "" then
@@ -78,6 +79,21 @@ function SleighFlight.start(gui: ScreenGui)
 		request("fly")
 	end)
 	UIKit.autoScale(flyBtn)
+
+	-- пассажир: кнопка «выпрыгнуть» (на ПК — Пробел)
+	local leaveBtn = UIKit.button({
+		Name = "SleighLeave",
+		Size = UDim2.fromOffset(170, 54),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -150),
+		BackgroundColor3 = Color3.fromRGB(170, 30, 40),
+		Text = "🪂 Выпрыгнуть",
+		Visible = false,
+		Parent = gui,
+	}, function()
+		request("leave")
+	end)
+	UIKit.autoScale(leaveBtn)
 
 	local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 	local vertical = 0 -- -1 вниз, 1 вверх (кнопки и клавиши)
@@ -132,6 +148,7 @@ function SleighFlight.start(gui: ScreenGui)
 		upBtn.Visible = mode == "own" and touch
 		downBtn.Visible = mode == "own" and touch
 		hint.Visible = mode == "own" and not touch
+		leaveBtn.Visible = mode == "passenger"
 	end
 	player:GetAttributeChangedSignal("PassSleigh"):Connect(refreshButtons)
 	refreshButtons()
@@ -176,6 +193,32 @@ function SleighFlight.start(gui: ScreenGui)
 			map:WaitForChild("TripSleigh", 30)
 		end
 		refreshTrip()
+	end)
+
+	-- свободные места у киоска Деда Мороза
+	local function refreshKiosk()
+		local map = workspace:FindFirstChild("Map")
+		local prompt = map and map:FindFirstChild("SantaPrompt", true) :: ProximityPrompt?
+		if not prompt then
+			return
+		end
+		local free = workspace:GetAttribute("SantaFree") or 3
+		if free > 0 then
+			prompt.ObjectText = ("💰 %s • мест: %d"):format(Util.format(Config.SANTA_RIDE_PRICE), free)
+		else
+			prompt.ObjectText = "🔒 Все места заняты"
+		end
+	end
+	workspace:GetAttributeChangedSignal("SantaFree"):Connect(refreshKiosk)
+	task.spawn(function()
+		local map = workspace:WaitForChild("Map", 30)
+		for _ = 1, 30 do
+			if map and map:FindFirstChild("SantaPrompt", true) then
+				break
+			end
+			task.wait(1)
+		end
+		refreshKiosk()
 	end)
 
 	-- ---------- полёт ----------
@@ -241,9 +284,47 @@ function SleighFlight.start(gui: ScreenGui)
 	end)
 	workspace:GetAttributeChangedSignal("Victory"):Connect(refreshButtons)
 
-	UserInputService.InputBegan:Connect(function(_, processed)
+	UserInputService.InputBegan:Connect(function(input, processed)
 		if not processed then
 			updVertical()
+			if mode == "passenger" and input.KeyCode == Enum.KeyCode.Space then
+				request("leave")
+			end
+		end
+	end)
+
+	-- запрыгнуть в чужие сани: прыжок к свободному месту в санях игрока, который летит сам
+	local lastBoard = 0
+	RunService.Heartbeat:Connect(function()
+		if mode or os.clock() - lastBoard < 1 then
+			return
+		end
+		local humanoid, root = humanoidAndRoot()
+		if not humanoid or not root then
+			return
+		end
+		local st = humanoid:GetState()
+		if st ~= Enum.HumanoidStateType.Jumping and st ~= Enum.HumanoidStateType.Freefall then
+			return
+		end
+		local map = workspace:FindFirstChild("Map")
+		local sleighs = map and map:FindFirstChild("Sleighs")
+		if not sleighs then
+			return
+		end
+		for _, m in ipairs(sleighs:GetChildren()) do
+			local id = tonumber(string.match(m.Name, "^Sleigh_(%d+)$"))
+			local owner = id and id ~= player.UserId and Players:GetPlayerByUserId(id)
+			if owner and owner:GetAttribute("Flying") == "own" and m:IsA("Model") then
+				local pivot = m:GetPivot()
+				for _, seat in ipairs(SleighModel.SEATS) do
+					if (root.Position - (pivot * seat).Position).Magnitude < 6 then
+						lastBoard = os.clock()
+						task.spawn(request, "board", id)
+						return
+					end
+				end
+			end
 		end
 	end)
 	UserInputService.InputEnded:Connect(function()
@@ -266,8 +347,29 @@ function SleighFlight.start(gui: ScreenGui)
 			root.AssemblyAngularVelocity = Vector3.zero
 			return
 		end
+		if mode == "passenger" then
+			local owner = Players:GetPlayerByUserId(player:GetAttribute("RideWith") or 0)
+			local map = workspace:FindFirstChild("Map")
+			local sleighs = map and map:FindFirstChild("Sleighs")
+			local m = owner and sleighs and sleighs:FindFirstChild("Sleigh_" .. owner.UserId) :: Model?
+			if m then
+				if not m:GetAttribute("NoCollideLocal") then
+					m:SetAttribute("NoCollideLocal", true)
+					for _, d in ipairs(m:GetDescendants()) do
+						if d:IsA("BasePart") then
+							d.CanCollide = false
+						end
+					end
+				end
+				root.CFrame = m:GetPivot() * (SleighModel.SEATS[player:GetAttribute("Seat") or 1] or SleighModel.PASSENGER)
+				yaw = select(2, root.CFrame:ToEulerAnglesYXZ())
+			end
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			return
+		end
 		if mode == "santa" then
-			local cf = SantaFlight.cframeAt(workspace:GetServerTimeNow()) * SleighModel.PASSENGER
+			local cf = SantaFlight.cframeAt(workspace:GetServerTimeNow()) * (SleighModel.SEATS[player:GetAttribute("Seat") or 1] or SleighModel.PASSENGER)
 			root.CFrame = cf
 			root.AssemblyLinearVelocity = Vector3.zero
 			root.AssemblyAngularVelocity = Vector3.zero

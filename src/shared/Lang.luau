@@ -397,6 +397,13 @@ local EN: { [string]: string } = {
 	["🎉 Поставлено!"] = "🎉 Placed!",
 	["🔒 Развлечения откроются после прохождения финальной миссии"] = "🔒 Attractions unlock after the final mission",
 	["Ставить развлечения может только хозяин курорта"] = "Only the resort owner can place attractions",
+	["🪂 Выпрыгнуть"] = "🪂 Jump out",
+	["🛷 Ты в санях! Пробел — выпрыгнуть"] = "🛷 You're on the sleigh! Space — jump out",
+	["В этих санях все места заняты"] = "All seats on this sleigh are taken",
+	["🎅 Все места в санях заняты — подожди, скоро освободятся"] = "🎅 All seats are taken — wait a bit, they'll free up soon",
+	["Сейчас ты летишь пассажиром"] = "You're riding as a passenger right now",
+	["💰 %s • мест: %d"] = "💰 %s • seats: %d",
+	["🔒 Все места заняты"] = "🔒 All seats taken",
 }
 
 -- ---------------- язык игрока ----------------

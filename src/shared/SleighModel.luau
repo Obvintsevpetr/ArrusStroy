@@ -7,6 +7,12 @@ local SleighModel = {}
 -- где стоит HumanoidRootPart того, кто сидит в санях (относительно корня модели)
 SleighModel.SEAT = CFrame.new(0, 3.6, 3.6)
 SleighModel.PASSENGER = CFrame.new(-1.4, 3.4, 6.2)
+-- места пассажиров по порядку: сзади слева, на мешке с подарками, спереди справа
+SleighModel.SEATS = {
+	CFrame.new(-1.4, 3.4, 6.2),
+	CFrame.new(1.4, 5.2, 6.4),
+	CFrame.new(2.1, 3.6, 3),
+}
 
 local RED = Color3.fromRGB(200, 30, 40)
 local GOLD = Color3.fromRGB(255, 205, 60)

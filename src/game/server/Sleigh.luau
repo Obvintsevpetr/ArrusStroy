@@ -59,6 +59,49 @@ local function mount(player: Player)
 	models[player] = m
 end
 
+-- места пассажиров: в санях Деда Мороза и в своих санях игроков
+local santaSeats: { [number]: Player } = {}
+local passengers: { [Player]: { [number]: Player } } = {} -- хозяин саней → места
+
+local function freeSeat(seats: { [number]: Player }): number?
+	for i = 1, #SleighModel.SEATS do
+		local p = seats[i]
+		if p and (not p.Parent) then
+			seats[i] = nil
+		end
+		if not seats[i] then
+			return i
+		end
+	end
+	return nil
+end
+
+local function updateSantaFree()
+	local n = 0
+	for i = 1, #SleighModel.SEATS do
+		if not santaSeats[i] or not santaSeats[i].Parent then
+			n += 1
+		end
+	end
+	workspace:SetAttribute("SantaFree", n)
+end
+
+local function releaseSeats(player: Player)
+	for i, p in pairs(santaSeats) do
+		if p == player then
+			santaSeats[i] = nil
+		end
+	end
+	updateSantaFree()
+	for _, seats in pairs(passengers) do
+		for i, p in pairs(seats) do
+			if p == player then
+				seats[i] = nil
+			end
+		end
+	end
+end
+
 local function setFlying(player: Player, mode: string?)
 	if player:GetAttribute("Flying") == mode then
 		return
@@ -68,6 +111,22 @@ end
 
 local function onFlyingChanged(player: Player)
 	local mode = player:GetAttribute("Flying")
+	if mode ~= "santa" and mode ~= "passenger" then
+		releaseSeats(player)
+		player:SetAttribute("RideWith", nil)
+	end
+	if mode ~= "own" then
+		-- хозяин приземлился: пассажиры тоже выходят
+		local seats = passengers[player]
+		passengers[player] = nil
+		if seats then
+			for _, p in pairs(seats) do
+				if p.Parent and p:GetAttribute("Flying") == "passenger" then
+					setFlying(p, nil)
+				end
+			end
+		end
+	end
 	if mode then
 		if Sleigh.exitVehicle then
 			Sleigh.exitVehicle(player)
@@ -89,7 +148,7 @@ local function onFlyingChanged(player: Player)
 	end
 end
 
-local function onRequest(player: Player, action: any): (boolean, string)
+local function onRequest(player: Player, action: any, arg: any): (boolean, string)
 	if workspace:GetAttribute("Victory") then
 		return false, ""
 	end
@@ -98,6 +157,33 @@ local function onRequest(player: Player, action: any): (boolean, string)
 		return false, Lang.t("Сейчас не до полётов — Деду Морозу нужна помощь!", player)
 	end
 	local flying = player:GetAttribute("Flying")
+	if action == "leave" then
+		if flying == "passenger" then
+			setFlying(player, nil)
+		end
+		return true, ""
+	end
+	if action == "board" then
+		-- запрыгнул в чужие сани
+		local owner = type(arg) == "number" and Players:GetPlayerByUserId(arg) or nil
+		if flying or not owner or owner == player or owner:GetAttribute("Flying") ~= "own" then
+			return false, ""
+		end
+		local a, b = Util.getRoot(player), Util.getRoot(owner)
+		if not a or not b or (a.Position - b.Position).Magnitude > 16 then
+			return false, ""
+		end
+		passengers[owner] = passengers[owner] or {}
+		local idx = freeSeat(passengers[owner])
+		if not idx then
+			return false, Lang.t("В этих санях все места заняты", player)
+		end
+		passengers[owner][idx] = player
+		player:SetAttribute("Seat", idx)
+		player:SetAttribute("RideWith", owner.UserId)
+		setFlying(player, "passenger")
+		return true, Lang.t("🛷 Ты в санях! Пробел — выпрыгнуть", player)
+	end
 	if action == "trip" or action == "triphome" then
 		local toLair = action == "trip"
 		if toLair and not (player:GetAttribute("StoryDone") or workspace:GetAttribute("StoryDone")) then
@@ -135,6 +221,10 @@ local function onRequest(player: Player, action: any): (boolean, string)
 		if not root or not Sleigh.kiosk or (root.Position - Sleigh.kiosk.Position).Magnitude > 20 then
 			return false, Lang.t("Подойди к киоску Деда Мороза на базе", player)
 		end
+		local idx = freeSeat(santaSeats)
+		if not idx then
+			return false, Lang.t("🎅 Все места в санях заняты — подожди, скоро освободятся", player)
+		end
 		local coins = player:GetAttribute("Coins") or 0
 		if coins < Config.SANTA_RIDE_PRICE then
 			return false, Lang.t(("Не хватает %s монет"):format(Util.format(Config.SANTA_RIDE_PRICE - coins)), player)
@@ -143,6 +233,9 @@ local function onRequest(player: Player, action: any): (boolean, string)
 		if Sleigh.onCoins then
 			Sleigh.onCoins(player)
 		end
+		santaSeats[idx] = player
+		player:SetAttribute("Seat", idx)
+		updateSantaFree()
 		setFlying(player, "santa")
 		local token = (rideToken[player] or 0) + 1
 		rideToken[player] = token
@@ -156,8 +249,8 @@ local function onRequest(player: Player, action: any): (boolean, string)
 		if not player:GetAttribute("PassSleigh") then
 			return false, Lang.t("Свои сани продаются в магазине доната 🛷", player)
 		end
-		if flying == "santa" then
-			return false, Lang.t("Сейчас ты летишь с Дедом Морозом", player)
+		if flying == "santa" or flying == "passenger" then
+			return false, Lang.t("Сейчас ты летишь пассажиром", player)
 		end
 		setFlying(player, if flying == "own" then nil else "own")
 		return true, ""
@@ -176,6 +269,7 @@ function Sleigh.start(mapFolder: Instance)
 	folder.Name = "Sleighs"
 	folder.Parent = mapFolder
 	Remotes.func("Sleigh").OnServerInvoke = onRequest
+	updateSantaFree()
 
 	local function setup(player: Player)
 		player:GetAttributeChangedSignal("Flying"):Connect(function()
@@ -192,6 +286,16 @@ function Sleigh.start(mapFolder: Instance)
 		setup(p)
 	end
 	Players.PlayerRemoving:Connect(function(p)
+		releaseSeats(p)
+		local seats = passengers[p]
+		passengers[p] = nil
+		if seats then
+			for _, q in pairs(seats) do
+				if q.Parent then
+					setFlying(q, nil)
+				end
+			end
+		end
 		unmount(p)
 		rideToken[p] = nil
 	end)
