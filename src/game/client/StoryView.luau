@@ -265,7 +265,7 @@ function StoryView.start(gui: ScreenGui)
 	local quest = UIKit.panel({
 		Name = "StoryQuest",
 		Size = UDim2.fromOffset(520, 120),
-		Position = UDim2.new(0.5, 0, 0, 112),
+		Position = UDim2.new(0.5, 0, 0, 152),
 		AnchorPoint = Vector2.new(0.5, 0),
 		BackgroundColor3 = Color3.fromRGB(90, 20, 30),
 		Visible = false,

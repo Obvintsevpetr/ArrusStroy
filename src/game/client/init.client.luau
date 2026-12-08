@@ -42,6 +42,7 @@ task.spawn(TrainView.start)
 require(script.SantaFlight).start()
 require(script.SleighFlight).start(gui)
 require(script.StoryView).start(gui)
+require(script.Compass).start(gui)
 
 Remotes.event("Notify").OnClientEvent:Connect(function(text)
 	UIKit.toast(text)

@@ -243,10 +243,10 @@ local function findPartSpots()
 			break
 		end
 	end
-	-- 2) на вершине горы на востоке
+	-- 2) на вершине горы на востоке (север — это +Z, восток — -X, как на компасе)
 	local best, bestA = nil, math.huge
 	for _, mt in ipairs(Config.Mountains) do
-		local a = math.abs(math.atan2(mt.z - c.Z, mt.x - c.X))
+		local a = math.abs(math.atan2(mt.z - c.Z, -(mt.x - c.X)))
 		if a < bestA then
 			best, bestA = mt, a
 		end

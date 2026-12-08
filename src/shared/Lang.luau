@@ -7,6 +7,17 @@ local RunService = game:GetService("RunService")
 local Lang = {}
 
 local EN: { [string]: string } = {
+	-- ---------- компас ----------
+	["С"] = "N",
+	["СВ"] = "NE",
+	["В"] = "E",
+	["ЮВ"] = "SE",
+	["Ю"] = "S",
+	["ЮЗ"] = "SW",
+	["З"] = "W",
+	["СЗ"] = "NW",
+	["≈ %d м"] = "≈ %d m",
+
 	-- ---------- финальная миссия ----------
 	["Золотой полоз"] = "Golden Runner",
 	["Звёздный кристалл"] = "Star Crystal",
