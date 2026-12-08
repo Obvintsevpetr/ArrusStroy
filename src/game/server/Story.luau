@@ -243,19 +243,8 @@ local function findPartSpots()
 			break
 		end
 	end
-	-- 2) ровно на вершине горы точно на восток от дома (север — +Z, восток — -X, как на компасе)
-	local h = Config.HOUSE_POS
-	local best, bestA = nil, math.huge
-	for _, mt in ipairs(Config.Mountains) do
-		local dx, dz = mt.x - h.X, mt.z - h.Z
-		if dx < 0 then
-			local a = math.abs(math.atan2(dz, -dx))
-			if a < bestA then
-				best, bestA = mt, a
-			end
-		end
-	end
-	local east = Vector3.new(best.x, 0, best.z)
+	-- 2) у золотой ёлки (секрет на дальнем краю долины, на востоке по компасу)
+	local east = Vector3.new(-404, 0, 104)
 	-- 3) на юге, у подножия гор
 	local south
 	for d = Config.MOUNTAIN_D, 400, -5 do
