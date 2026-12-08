@@ -243,12 +243,16 @@ local function findPartSpots()
 			break
 		end
 	end
-	-- 2) на вершине горы на востоке (север — это +Z, восток — -X, как на компасе)
+	-- 2) ровно на вершине горы точно на восток от дома (север — +Z, восток — -X, как на компасе)
+	local h = Config.HOUSE_POS
 	local best, bestA = nil, math.huge
 	for _, mt in ipairs(Config.Mountains) do
-		local a = math.abs(math.atan2(mt.z - c.Z, -(mt.x - c.X)))
-		if a < bestA then
-			best, bestA = mt, a
+		local dx, dz = mt.x - h.X, mt.z - h.Z
+		if dx < 0 then
+			local a = math.abs(math.atan2(dz, -dx))
+			if a < bestA then
+				best, bestA = mt, a
+			end
 		end
 	end
 	local east = Vector3.new(best.x, 0, best.z)
@@ -282,9 +286,14 @@ local function buildPart(i: number)
 		main = Util.part({ Size = Vector3.new(0.6, 0.6, 7), CFrame = base * CFrame.Angles(0, 0.6, 0.2), Color = color, Material = Enum.Material.Metal, Parent = m })
 		Util.part({ Size = Vector3.new(0.6, 2.2, 0.6), CFrame = main.CFrame * CFrame.new(0, 1, -3.4) * CFrame.Angles(math.rad(-30), 0, 0), Color = color, Material = Enum.Material.Metal, Parent = m })
 	elseif i == 2 then
-		-- звёздный кристалл
-		main = Util.part({ Size = Vector3.new(1.6, 3.4, 1.6), CFrame = base * CFrame.new(0, 0.8, 0) * CFrame.Angles(0, math.rad(45), math.rad(12)), Color = color, Material = Enum.Material.Glass, Transparency = 0.15, Parent = m })
-		Util.part({ Size = Vector3.new(1, 2, 1), CFrame = base * CFrame.new(1.2, 0, 0.4) * CFrame.Angles(0, 0.3, math.rad(-25)), Color = color, Material = Enum.Material.Neon, Parent = m })
+		-- звёздный кристалл: большой, со светящимся столбом — видно издалека
+		main = Util.part({ Size = Vector3.new(3, 6.5, 3), CFrame = base * CFrame.new(0, 2.6, 0) * CFrame.Angles(0, math.rad(45), 0), Color = color, Material = Enum.Material.Glass, Transparency = 0.1, Parent = m })
+		for k = 0, 2 do
+			local a = k * math.pi * 2 / 3
+			Util.part({ Size = Vector3.new(1.6, 3.6, 1.6), CFrame = base * CFrame.new(math.cos(a) * 2.2, 1.2, math.sin(a) * 2.2) * CFrame.Angles(0, a, math.rad(-28)), Color = color, Material = Enum.Material.Neon, Parent = m })
+		end
+		local pillar = Util.part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(120, 1.6, 1.6), CFrame = base * CFrame.new(0, 64, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = color, Material = Enum.Material.Neon, Transparency = 0.45, CastShadow = false, Parent = m })
+		pillar.Name = "LightPillar"
 	else
 		-- колокольчик
 		main = Util.part({ Shape = Enum.PartType.Ball, Size = Vector3.new(2.6, 2.6, 2.6), CFrame = base, Color = color, Material = Enum.Material.Metal, Parent = m })
