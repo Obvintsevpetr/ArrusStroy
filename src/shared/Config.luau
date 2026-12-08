@@ -361,7 +361,7 @@ Config.TRAGIC_T = 30 -- грустная концовка
 
 -- Логово Деда Мороза: гора втрое выше остальных, за железной дорогой на севере
 Config.LAIR_C = Vector3.new(0, 0, 1900)
-Config.LAIR_H = 225 -- высота горы
+Config.LAIR_H = 224 -- высота горы
 Config.LAIR_R0 = 380 -- радиус у подножия
 Config.LAIR_R1 = 70 -- радиус плоской вершины
 Config.LAIR_WALL = 640 -- невидимая стена вокруг логова
@@ -379,8 +379,8 @@ Config.StoryParts = {
 -- Зелья в домиках на склоне горы-логова: угол (градусы) и высота домика
 Config.Potions = {
 	{ Name = "Огненное зелье", Color = Color3.fromRGB(255, 70, 50), Angle = 300, Y = 60 },
-	{ Name = "Ледяное зелье", Color = Color3.fromRGB(80, 170, 255), Angle = 60, Y = 115 },
-	{ Name = "Еловое зелье", Color = Color3.fromRGB(70, 220, 100), Angle = 180, Y = 165 },
+	{ Name = "Ледяное зелье", Color = Color3.fromRGB(80, 170, 255), Angle = 60, Y = 116 },
+	{ Name = "Еловое зелье", Color = Color3.fromRGB(70, 220, 100), Angle = 180, Y = 164 },
 }
 
 return Config

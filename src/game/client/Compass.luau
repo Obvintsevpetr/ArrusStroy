@@ -28,11 +28,20 @@ local function wrap(d: number): number
 	return (d + 180) % 360 - 180
 end
 
-function Compass.start(gui: ScreenGui)
+function Compass.start(_hud: ScreenGui)
+	-- свой экран без отступа под верхнюю панель Roblox: компас в одной строке с её кнопками
+	local gui = Util.new("ScreenGui", {
+		Name = "CompassUI",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		DisplayOrder = 1,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Parent = player:WaitForChild("PlayerGui"),
+	})
 	local strip = Util.new("Frame", {
 		Name = "Compass",
 		Size = UDim2.fromOffset(WIDTH, 40),
-		Position = UDim2.new(0.5, 0, 0, 6),
+		Position = UDim2.new(0.5, 0, 0, 10),
 		AnchorPoint = Vector2.new(0.5, 0),
 		BackgroundColor3 = Color3.fromRGB(10, 15, 30),
 		BackgroundTransparency = 0.35,

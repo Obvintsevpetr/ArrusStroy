@@ -163,6 +163,7 @@ function StoryView.start(gui: ScreenGui)
 			Name = "CineBar" .. k,
 			Size = UDim2.new(1, 0, 0.11, 0),
 			Position = UDim2.fromScale(0, anchor == 0 and -0.11 or 1),
+			Visible = false, -- только во время сцен (иначе торчит чёрной полосой под верхней панелью Roblox)
 			BackgroundColor3 = Color3.new(0, 0, 0),
 			BorderSizePixel = 0,
 			ZIndex = 40,
@@ -201,6 +202,8 @@ function StoryView.start(gui: ScreenGui)
 			cineOn = true
 			FirstPerson.setCinematic(true)
 			setControls(false)
+			bars[1].Visible = true
+			bars[2].Visible = true
 			TweenService:Create(bars[1], TweenInfo.new(0.6), { Position = UDim2.fromScale(0, 0) }):Play()
 			TweenService:Create(bars[2], TweenInfo.new(0.6), { Position = UDim2.fromScale(0, 0.89) }):Play()
 		end
@@ -222,6 +225,12 @@ function StoryView.start(gui: ScreenGui)
 		setControls(true)
 		TweenService:Create(bars[1], TweenInfo.new(0.6), { Position = UDim2.fromScale(0, -0.11) }):Play()
 		TweenService:Create(bars[2], TweenInfo.new(0.6), { Position = UDim2.fromScale(0, 1) }):Play()
+		task.delay(0.7, function()
+			if not cineOn then
+				bars[1].Visible = false
+				bars[2].Visible = false
+			end
+		end)
 	end
 	RunService:BindToRenderStep("StoryCamera", Enum.RenderPriority.Camera.Value + 1, function(dt)
 		if not cineGoal then
@@ -265,7 +274,7 @@ function StoryView.start(gui: ScreenGui)
 	local quest = UIKit.panel({
 		Name = "StoryQuest",
 		Size = UDim2.fromOffset(520, 120),
-		Position = UDim2.new(0.5, 0, 0, 152),
+		Position = UDim2.new(0.5, 0, 0, 104),
 		AnchorPoint = Vector2.new(0.5, 0),
 		BackgroundColor3 = Color3.fromRGB(90, 20, 30),
 		Visible = false,

@@ -106,8 +106,9 @@ local function elfHouse(parent: Instance, i: number, potion: any): BasePart
 	-- дверь смотрит вниз по склону
 	local base = CFrame.lookAt(pos, pos + dir)
 	local terrain = workspace.Terrain
-	terrain:FillBlock(base * CFrame.new(0, 14, 0), Vector3.new(32, 28, 32), Enum.Material.Air)
-	terrain:FillBlock(base * CFrame.new(0, -6, 0), Vector3.new(32, 12, 32), Enum.Material.Snow)
+	-- ровная площадка под домиком: коробки по сетке вокселей (высота кратна 4) — пол без бугров снега
+	terrain:FillBlock(CFrame.new(pos + Vector3.new(0, 16, 0)), Vector3.new(36, 32, 36), Enum.Material.Air)
+	terrain:FillBlock(CFrame.new(pos + Vector3.new(0, -6, 0)), Vector3.new(36, 12, 36), Enum.Material.Snow)
 	-- cabin смотрит в -Z, lookAt тоже смотрит в -Z → дверь наружу
 	local house, floor = cabin(parent, base, 18, 16, 10, "ElfHouse" .. i, Color3.fromRGB(40, 120, 70))
 	-- стол и зелье
@@ -278,8 +279,9 @@ function Lair.build(mapFolder: Instance): LairInfo
 
 	Util.part({
 		Name = "LairGround",
-		Size = Vector3.new(1400, 2, 1400),
-		CFrame = CFrame.new(c.X, -1, c.Z),
+		-- вплотную к земле курорта (её край — VALLEY_C.Z + 1020), без щели
+		Size = Vector3.new(2040, 2, (c.Z + 700) - (Config.VALLEY_C.Z + 1020)),
+		CFrame = CFrame.new(Config.VALLEY_C.X, -1, ((c.Z + 700) + (Config.VALLEY_C.Z + 1020)) / 2),
 		Color = Builder.SNOW,
 		Material = Enum.Material.Snow,
 		Parent = folder,
@@ -302,6 +304,17 @@ function Lair.build(mapFolder: Instance): LairInfo
 	end
 
 	mountain()
+	-- вершина: ровно на высоте LAIR_H под домом, ракетой и лабораторией (без снега сквозь полы)
+	local top0 = Config.LAIR_H
+	for _, box in ipairs({
+		{ Vector3.new(0, 0, -30), Vector3.new(64, 0, 36) },
+		{ Vector3.new(42, 0, 4), Vector3.new(26, 0, 26) },
+		{ Vector3.new(-42, 0, 4), Vector3.new(28, 0, 28) },
+	}) do
+		local p = c + box[1] + Vector3.new(0, top0, 0)
+		workspace.Terrain:FillBlock(CFrame.new(p + Vector3.new(0, 20, 0)), Vector3.new(box[2].X, 40, box[2].Z), Enum.Material.Air)
+		workspace.Terrain:FillBlock(CFrame.new(p + Vector3.new(0, -6, 0)), Vector3.new(box[2].X, 12, box[2].Z), Enum.Material.Snow)
+	end
 	local top = Config.LAIR_H
 	local potions = {}
 	for i, potion in ipairs(Config.Potions) do

@@ -1,85 +1,92 @@
--- Северное сияние: переливающиеся зелёно-фиолетовые «занавесы» в ночном небе.
--- Только на клиенте: детали всегда на одинаковом расстоянии от камеры, как настоящее небо.
-local RunService = game:GetService("RunService")
+-- Северное сияние: мягкий светящийся «пар» зелёных, бирюзовых и фиолетовых оттенков высоко в небе.
+-- Стоит на месте в мире (не ездит за камерой), поэтому сквозь него можно пролететь на санях.
+-- Только на клиенте.
 local Util = require(script.Parent.Util)
 
 local Aurora = {}
 
 local GREEN = Color3.fromRGB(60, 255, 170)
 local TEAL = Color3.fromRGB(70, 220, 255)
-local VIOLET = Color3.fromRGB(150, 100, 255)
+local VIOLET = Color3.fromRGB(160, 110, 255)
+local PINK = Color3.fromRGB(255, 120, 210)
 
-function Aurora.start(direction: number?)
+local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+
+local function mist(part: BasePart, colors: ColorSequence, size: number, rate: number)
+	Util.new("ParticleEmitter", {
+		Texture = SMOKE,
+		Shape = Enum.ParticleEmitterShape.Box,
+		ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume,
+		Color = colors,
+		LightEmission = 1,
+		LightInfluence = 0,
+		Brightness = 1.6,
+		Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, size * 0.6),
+			NumberSequenceKeypoint.new(1, size),
+		}),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.3, 0.72),
+			NumberSequenceKeypoint.new(0.7, 0.78),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+		Lifetime = NumberRange.new(9, 14),
+		Rate = rate,
+		Speed = NumberRange.new(0.5, 2),
+		SpreadAngle = Vector2.new(180, 180),
+		Rotation = NumberRange.new(0, 360),
+		RotSpeed = NumberRange.new(-6, 6),
+		Drag = 0.3,
+		LockedToPart = false,
+		ZOffset = -2,
+		Parent = part,
+	})
+end
+
+-- Полоса сияния дугой вокруг center: direction — куда (0 = на север, +Z), radius, height.
+function Aurora.start(direction: number?, center: Vector3?, radius: number?, height: number?, span: number?)
 	local model = Instance.new("Model")
 	model.Name = "Aurora"
-	local base = Util.part({
-		Name = "Root",
-		Size = Vector3.new(1, 1, 1),
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		Parent = model,
-	})
-	model.PrimaryPart = base
-
-	local yaw = math.rad(direction or 0) -- 0 = на север (+Z)
-	local R, N = 330, 72
-	local strips = {}
-	for i = 1, N do
-		local t = (i - 1) / (N - 1)
-		local a = yaw + math.rad(-70 + t * 140)
-		local wave = math.sin(t * math.pi * 3) * 40
-		local r = R + wave
-		local x, z = math.sin(a) * r, math.cos(a) * r
+	local c = center or Vector3.zero
+	local R = radius or 330
+	local Y = height or 185
+	local spanDeg = span or 120
+	local yaw = math.rad(direction or 0)
+	local arc = math.rad(spanDeg) * R
+	local n = math.max(8, math.floor(arc / 45))
+	for i = 1, n do
+		local t = (i - 1) / (n - 1)
+		local a = yaw + math.rad(-spanDeg / 2 + t * spanDeg)
+		local r = R + math.sin(t * math.pi * 3) * 50
+		local pos = c + Vector3.new(math.sin(a) * r, Y + math.sin(t * math.pi * 5) * 12, math.cos(a) * r)
 		local lower = Util.part({
-			Name = "Curtain",
-			Size = Vector3.new(11, 95, 0.4),
-			Material = Enum.Material.Neon,
-			Color = GREEN:Lerp(TEAL, (math.sin(t * 7) + 1) / 2 * 0.6),
-			Transparency = 0.7,
+			Name = "Mist",
+			Size = Vector3.new(60, 60, 26),
+			CFrame = CFrame.new(pos) * CFrame.Angles(0, a, 0),
+			Transparency = 1,
 			CanCollide = false,
 			CanQuery = false,
 			CanTouch = false,
 			CastShadow = false,
 			Parent = model,
 		})
+		local shade = (math.sin(t * 7) + 1) / 2
+		mist(lower, ColorSequence.new(GREEN:Lerp(TEAL, shade * 0.6), TEAL), 70, 1.3)
 		local upper = Util.part({
-			Name = "CurtainTop",
-			Size = Vector3.new(11, 55, 0.4),
-			Material = Enum.Material.Neon,
-			Color = VIOLET,
-			Transparency = 0.82,
+			Name = "MistTop",
+			Size = Vector3.new(60, 40, 26),
+			CFrame = lower.CFrame * CFrame.new(0, 55, 0),
+			Transparency = 1,
 			CanCollide = false,
 			CanQuery = false,
 			CanTouch = false,
 			CastShadow = false,
 			Parent = model,
 		})
-		strips[i] = { lower = lower, upper = upper, x = x, z = z, a = a, ph = t * 9 }
+		mist(upper, ColorSequence.new(VIOLET, shade > 0.7 and PINK or VIOLET), 60, 0.8)
 	end
 	model.Parent = workspace
-
-	local t0 = os.clock()
-	RunService.RenderStepped:Connect(function()
-		local cam = workspace.CurrentCamera
-		if not cam then
-			return
-		end
-		local t = os.clock() - t0
-		local c = cam.CFrame.Position
-		for _, s in ipairs(strips) do
-			local sway = math.sin(t * 0.25 + s.ph) * 10
-			local y = 185 + math.sin(t * 0.4 + s.ph * 0.7) * 14
-			local face = CFrame.new(c.X + s.x + math.cos(s.a) * sway, c.Y * 0.3 + y, c.Z + s.z - math.sin(s.a) * sway)
-				* CFrame.Angles(0, s.a, 0)
-			s.lower.CFrame = face
-			s.upper.CFrame = face * CFrame.new(0, 72, 0)
-			local glow = (math.sin(t * 0.7 + s.ph) + 1) / 2
-			s.lower.Transparency = 0.74 - glow * 0.36
-			s.upper.Transparency = 0.86 - glow * 0.26
-		end
-	end)
 	return model
 end
 

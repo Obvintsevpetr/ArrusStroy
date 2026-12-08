@@ -21,10 +21,36 @@ local EggView = require(script.EggView)
 local VehicleUI = require(script.VehicleUI)
 local TrainView = require(script.TrainView)
 
+-- чат на экране не нужен: окно чата и строку ввода прячем
+task.spawn(function()
+	local TextChatService = game:GetService("TextChatService")
+	for _, name in ipairs({ "ChatWindowConfiguration", "ChatInputBarConfiguration" }) do
+		local cfg = TextChatService:WaitForChild(name, 10)
+		if cfg then
+			pcall(function()
+				(cfg :: any).Enabled = false
+			end)
+		end
+	end
+end)
+task.spawn(function()
+	local StarterGui = game:GetService("StarterGui")
+	for _ = 1, 20 do
+		if pcall(function()
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, false)
+		end) then
+			break
+		end
+		task.wait(0.5)
+	end
+end)
+
 Music.start()
 Snowfall.start(320)
-require(Shared.Aurora).start()
-require(Shared.Aurora).start(180) -- сияние и с другой стороны неба
+-- сияние стоит на месте: северное — поперёк пути саней в логово (сквозь него пролетаем), и южное
+local Config = require(Shared.Config)
+require(Shared.Aurora).start(0, Config.VALLEY_C, 640, 185, 120)
+require(Shared.Aurora).start(180, Config.VALLEY_C, 560, 190, 110)
 
 local gui = Hud.build()
 ShopUI.build(gui)
