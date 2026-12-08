@@ -548,6 +548,40 @@ Story.onTragic = function()
 	end
 	Victory.tragic()
 end
+-- Тест для автора игры: кнопка ⚡ сразу убирает весь снег (чтобы проверить финальную миссию)
+local function isCreator(player: Player): boolean
+	if RunService:IsStudio() then
+		return true
+	end
+	if game.CreatorType == Enum.CreatorType.User then
+		return player.UserId == game.CreatorId
+	end
+	local ok, rank = pcall(function()
+		return player:GetRankInGroup(game.CreatorId)
+	end)
+	return ok and rank >= 255
+end
+Players.PlayerAdded:Connect(function(player)
+	if isCreator(player) then
+		player:SetAttribute("IsCreator", true)
+	end
+end)
+for _, p in ipairs(Players:GetPlayers()) do
+	if isCreator(p) then
+		p:SetAttribute("IsCreator", true)
+	end
+end
+Remotes.event("DevClear").OnServerEvent:Connect(function(player)
+	if not player:GetAttribute("IsCreator") or workspace:GetAttribute("Story") then
+		return
+	end
+	local all = {}
+	for k = 1, Config.TOTAL_SQUARES do
+		all[k] = 1
+	end
+	SnowField.markDone(all)
+end)
+
 SnowField.onAllCleared = function()
 	if workspace:GetAttribute("StoryDone") then
 		return -- курорт уже спасён (загрузка сохранения)

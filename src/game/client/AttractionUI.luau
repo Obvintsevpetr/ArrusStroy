@@ -337,6 +337,27 @@ function AttractionUI.start(gui: ScreenGui)
 	end)
 	UIKit.autoScale(btn)
 
+	-- ⚡ тест для автора игры: сразу убрать весь снег
+	local devBtn = UIKit.button({
+		Name = "DevClear",
+		Size = UDim2.fromOffset(54, 54),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -198, 0, 12),
+		BackgroundColor3 = Color3.fromRGB(200, 140, 20),
+		Text = "⚡",
+		Visible = false,
+		Parent = gui,
+	}, function()
+		Remotes.event("DevClear"):FireServer()
+	end)
+	UIKit.autoScale(devBtn)
+	local function devRefresh()
+		devBtn.Visible = player:GetAttribute("IsCreator") == true and workspace:GetAttribute("Story") == nil
+	end
+	player:GetAttributeChangedSignal("IsCreator"):Connect(devRefresh)
+	workspace:GetAttributeChangedSignal("Story"):Connect(devRefresh)
+	devRefresh()
+
 	-- нижняя панель режима расстановки
 	bar = UIKit.panel({
 		Name = "AttrPlaceBar",
