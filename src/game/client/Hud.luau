@@ -46,7 +46,7 @@ function Hud.build(): ScreenGui
 	-- ---------- Верх: общий прогресс ----------
 	local top = UIKit.panel({
 		Size = UDim2.fromOffset(460, 92),
-		Position = UDim2.new(0.5, 0, 0, 10),
+		Position = UDim2.new(0.5, 0, 0, 52), -- над панелью — компас
 		AnchorPoint = Vector2.new(0.5, 0),
 		Parent = gui,
 	})

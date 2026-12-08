@@ -31,8 +31,8 @@ end
 function Compass.start(gui: ScreenGui)
 	local strip = Util.new("Frame", {
 		Name = "Compass",
-		Size = UDim2.fromOffset(WIDTH, 36),
-		Position = UDim2.new(0.5, 0, 0, 108),
+		Size = UDim2.fromOffset(WIDTH, 40),
+		Position = UDim2.new(0.5, 0, 0, 6),
 		AnchorPoint = Vector2.new(0.5, 0),
 		BackgroundColor3 = Color3.fromRGB(10, 15, 30),
 		BackgroundTransparency = 0.35,
@@ -92,7 +92,7 @@ function Compass.start(gui: ScreenGui)
 	})
 	-- стрелка-центр
 	Util.new("Frame", {
-		Size = UDim2.fromOffset(2, 36),
+		Size = UDim2.fromOffset(2, 26),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromScale(0.5, 0),
 		BackgroundColor3 = UIKit.GOLD,
@@ -101,16 +101,17 @@ function Compass.start(gui: ScreenGui)
 		ZIndex = 2,
 		Parent = strip,
 	})
+	-- градусы — мелко внизу по центру полоски
 	local headingLabel = UIKit.label({
-		Size = UDim2.fromOffset(60, 18),
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 144),
+		Size = UDim2.fromOffset(44, 12),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -1),
 		Text = "",
-		TextColor3 = Color3.fromRGB(220, 230, 255),
-		Parent = gui,
+		TextColor3 = UIKit.GOLD,
+		ZIndex = 4,
+		Parent = strip,
 	})
 	headingLabel.TextStrokeTransparency = 0.4
-	UIKit.autoScale(headingLabel)
 
 	-- значок над домом, видно издалека
 	local anchor = Util.part({
