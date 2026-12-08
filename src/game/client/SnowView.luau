@@ -21,8 +21,8 @@ local snowStateFunc = Remotes.func("SnowState")
 local SnowView = {}
 
 local RES = Config.RES
-local FLOOR = Config.FLOOR
 local SNOW_COLOR = Color3.fromRGB(242, 247, 255)
+local DUST_COLOR = Color3.fromRGB(196, 194, 188)
 
 function SnowView.start()
 	local grid = SnowGrid.new()
@@ -42,14 +42,16 @@ function SnowView.start()
 			parts[sq.index] = list
 		end
 		local rects = grid:rects(sq)
+		local cfg = Config.Zones[sq.zi]
+		local y0 = Config.zoneY(cfg)
 		local h = math.max(0.12, sq.depth * Config.VIS)
 		for k, r in ipairs(rects) do
 			local p = list[k]
 			if not p then
 				p = Util.part({
 					Name = "Snow",
-					Material = Enum.Material.Snow,
-					Color = SNOW_COLOR,
+					Material = cfg.Moon and Enum.Material.Sand or Enum.Material.Snow,
+					Color = cfg.Moon and DUST_COLOR or SNOW_COLOR,
 					CanCollide = false,
 					CanTouch = false,
 					CastShadow = false,
@@ -59,7 +61,7 @@ function SnowView.start()
 			end
 			local sx, sz = (r.i1 - r.i0 + 1) / RES, (r.j1 - r.j0 + 1) / RES
 			p.Size = Vector3.new(sx, h, sz)
-			p.CFrame = CFrame.new(sq.x0 + r.i0 / RES + sx / 2, FLOOR + h / 2, sq.z0 + r.j0 / RES + sz / 2)
+			p.CFrame = CFrame.new(sq.x0 + r.i0 / RES + sx / 2, y0 + h / 2, sq.z0 + r.j0 / RES + sz / 2)
 		end
 		for k = #list, #rects + 1, -1 do
 			list[k]:Destroy()
@@ -69,11 +71,12 @@ function SnowView.start()
 
 	local function melt(sq)
 		dirty[sq] = nil
+		local y0 = Config.zoneY(Config.Zones[sq.zi])
 		for _, p in ipairs(parts[sq.index] or {}) do
 			p.Material = Enum.Material.Glass
 			TweenService:Create(p, TweenInfo.new(0.9, Enum.EasingStyle.Quad), {
 				Size = Vector3.new(p.Size.X, 0.02, p.Size.Z),
-				CFrame = CFrame.new(p.Position.X, FLOOR + 0.01, p.Position.Z),
+				CFrame = CFrame.new(p.Position.X, y0 + 0.01, p.Position.Z),
 				Transparency = 1,
 			}):Play()
 			Debris:AddItem(p, 1)
@@ -137,7 +140,7 @@ function SnowView.start()
 	end)
 
 	-- снег копится в сумке (Snowballs) или в бункере машины (VSnow)
-	for _, attr in ipairs({ "Snowballs", "VSnow" }) do
+	for _, attr in ipairs({ "Snowballs", "VSnow", "MoonDust" }) do
 		local last = player:GetAttribute(attr) or 0
 		player:GetAttributeChangedSignal(attr):Connect(function()
 			local now = player:GetAttribute(attr) or 0
@@ -172,7 +175,8 @@ function SnowView.start()
 				local cap = Config.loadCapacity(player)
 				local budget = math.max(0, cap - Config.load(player) - pending)
 				local hw = Config.plowWidth(player) / 2
-				local _, gained, touched, ahead, cells = grid:plow(pos, look, moved, hw, budget)
+				local moon = Config.moonTool(player)
+				local _, gained, touched, ahead, cells = grid:plow(pos, look, moved, hw, budget, moon)
 				aheadFlag = aheadFlag or ahead
 				if #cells > 0 then
 					pending += gained
@@ -188,12 +192,14 @@ function SnowView.start()
 					end
 					if gainAcc >= 1 and now - gainT > 0.6 then
 						gainT = now
-						Effects.floatText(Vector3.new(c.X, FLOOR + 1, c.Z), "+" .. math.floor(gainAcc) .. " ❄", Color3.fromRGB(190, 235, 255))
+						Effects.floatText(Vector3.new(c.X, grid:heightAt(c.X, c.Z) + 1, c.Z), "+" .. math.floor(gainAcc) .. (moon and " 🌙" or " ❄"), moon and Color3.fromRGB(230, 225, 200) or Color3.fromRGB(190, 235, 255))
 						gainAcc -= math.floor(gainAcc)
 					end
 				elseif ahead and budget < 0.1 and now - fullT > 4 then
 					fullT = now
-					if Config.driving(player) then
+					if moon then
+						UIKit.toast("🧺 Контейнер полон! Неси лунную пыль на лунную базу к жёлтому кругу", Color3.fromRGB(110, 60, 20))
+					elseif Config.driving(player) then
 						UIKit.toast("🚜 Бункер полон! Вези снег на площадку выгрузки у гаража ⬇", Color3.fromRGB(110, 60, 20))
 					else
 						UIKit.toast("🎒 Сумка полна! Неси снежки на базу к синему кругу ❄", Color3.fromRGB(110, 60, 20))

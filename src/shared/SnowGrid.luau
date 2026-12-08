@@ -127,7 +127,7 @@ function SnowGrid:heightAt(x: number, zz: number): number
 	for _, z in ipairs(self.zones) do
 		local i, j = math.floor((x - z.cfg.X0) * RES), math.floor((zz - z.cfg.Z0) * RES)
 		if i >= 0 and j >= 0 and i < z.W and j < z.D then
-			return Config.FLOOR + self:cellDepth(z.zi, j * z.W + i + 1) * Config.VIS
+			return Config.zoneY(z.cfg) + self:cellDepth(z.zi, j * z.W + i + 1) * Config.VIS
 		end
 	end
 	return Config.FLOOR
@@ -205,7 +205,8 @@ end
 
 -- Лопата: очистить клетки в рамке перед игроком.
 -- Возвращает: снято (клетка·метр), снежков, тронутые квадраты, «впереди снег», список очищенных клеток {zi, k, ...}.
-function SnowGrid:plow(pos: Vector3, look: Vector3, moved: number, hw: number, budget: number)
+-- moon = true — лунный совок: чистит только лунную пыль (а лопаты — только снег на Земле)
+function SnowGrid:plow(pos: Vector3, look: Vector3, moved: number, hw: number, budget: number, moon: boolean?)
 	local fx, fz = look.X, look.Z
 	local rx, rz = -fz, fx
 	local PF, PL = Config.PLOW_FORWARD, Config.PLOW_LENGTH
@@ -224,6 +225,9 @@ function SnowGrid:plow(pos: Vector3, look: Vector3, moved: number, hw: number, b
 	local cells = {}
 	for _, z in ipairs(self.zones) do
 		local c = z.cfg
+		if (c.Moon == true) ~= (moon == true) or math.abs(Config.zoneY(c) - pos.Y) > 60 then
+			continue
+		end
 		local i0 = math.max(0, math.floor((minx - c.X0) * RES))
 		local i1 = math.min(z.W - 1, math.floor((maxx - c.X0) * RES))
 		local j0 = math.max(0, math.floor((minz - c.Z0) * RES))

@@ -18,6 +18,7 @@ local Vehicles = require(script.Vehicles)
 local Sleigh = require(script.Sleigh)
 local Story = require(script.Story)
 local Attractions = require(script.Attractions)
+local Moon = require(script.Moon)
 
 local plowFxEvent = Remotes.event("PlowFx")
 local gainEvent = Remotes.event("Gain")
@@ -39,6 +40,7 @@ Sleigh.exitVehicle = function(player: Player)
 end
 Story.init(map.folder)
 Attractions.start(map.folder)
+Moon.start(map.folder, (Story.lairInfo() :: any).folder)
 Sleigh.tripKiosk = map.tripKiosk
 Sleigh.tripHome = (Story.lairInfo() :: any).tripSleigh
 workspace:SetAttribute("StartTime", workspace:GetServerTimeNow())
@@ -132,9 +134,15 @@ loadSlot = function(player: Player)
 					all[k] = 1
 				end
 				SnowField.markDone(all)
+				if type(s.done) == "table" and s.doneV == Config.LAYOUT_VERSION then
+					SnowField.markDone(s.done, true) -- лунная пыль
+				end
 				Attractions.load(s.attr or {})
 			elseif type(s.done) == "table" and s.doneV == Config.LAYOUT_VERSION then
 				SnowField.markDone(s.done)
+			end
+			if tonumber(s.gnomes) == 1 then
+				Moon.gnomesDone(true) -- ракета гномов уже открыта
 			end
 		end
 		notify(player, ("💾 Загружена ячейка %d"):format(slot))
@@ -168,11 +176,15 @@ local function saveSlot(player: Player, won: boolean?)
 	local done = SnowField.doneList()
 	local isOwner = workspace:GetAttribute("OwnerId") == player.UserId
 	local attr = isOwner and workspace:GetAttribute("StoryDone") and Attractions.save() or nil
+	local gnomes = isOwner and workspace:GetAttribute("GnomesDone") and 1 or nil
 	local storyDone = (player:GetAttribute("StoryDone") or workspace:GetAttribute("StoryDone")) and 1 or 0
 	local veh, vsel = Vehicles.save(player)
 	SaveStore.update(player.UserId, slot, function(old)
 		if attr == nil then
 			attr = old and (old :: any).attr or nil
+		end
+		if gnomes == nil then
+			gnomes = old and (old :: any).gnomes or nil
 		end
 		return {
 			coins = math.floor(player:GetAttribute("Coins") or 0),
@@ -188,6 +200,7 @@ local function saveSlot(player: Player, won: boolean?)
 			vsel = vsel,
 			story = storyDone,
 			attr = attr,
+			gnomes = gnomes,
 			play = math.floor(play),
 			t = os.time(),
 		}
@@ -308,7 +321,7 @@ SnowField.onSquareCleared = function(sq, player, rest)
 		syncLeaderstats(player)
 		squareEvent:FireClient(player, math.floor(gain), bonus, zone.Name)
 	end
-	local c = Vector3.new(sq.x0 + Config.SQ / 2, Config.FLOOR, sq.z0 + Config.SQ / 2)
+	local c = Vector3.new(sq.x0 + Config.SQ / 2, Config.zoneY(zone), sq.z0 + Config.SQ / 2)
 	plowFxEvent:FireAllClients(c, Config.SQ / 2, true)
 	Remotes.event("SnowCells"):FireAllClients("square", sq.index)
 end
@@ -353,7 +366,8 @@ plowEvent.OnServerEvent:Connect(function(player, cells, pos, ahead)
 	local cap = Config.loadCapacity(player)
 	local snow = Config.load(player)
 	local hw = Config.plowWidth(player) / 2
-	local removed, gained, touched, accepted, rejected = SnowField.applyCells(cells, pos, hw, cap - snow)
+	local moonTool = Config.moonTool(player)
+	local removed, gained, touched, accepted, rejected = SnowField.applyCells(cells, pos, hw, cap - snow, moonTool)
 	if #rejected > 0 then
 		snowCellsEvent:FireClient(player, "restore", rejected)
 	end
@@ -388,7 +402,9 @@ plowEvent.OnServerEvent:Connect(function(player, cells, pos, ahead)
 		end
 	elseif ahead and snow >= cap - 0.01 and now - st.fullT > 4 then
 		st.fullT = now
-		if Config.driving(player) then
+		if moonTool then
+			notify(player, "🧺 Контейнер полон! Неси лунную пыль на лунную базу к жёлтому кругу")
+		elseif Config.driving(player) then
 			notify(player, "🚜 Бункер полон! Вези снег на площадку выгрузки у гаража ⬇")
 		else
 			notify(player, "🎒 Сумка полна! Неси снежки на базу к синему кругу ❄")
@@ -448,6 +464,26 @@ task.spawn(function()
 		end
 	end
 end)
+
+-- Лунная пыль продаётся на лунной базе
+Moon.onSell = function(player: Player, dust: number): number
+	local mult = (Config.PAY_MULT[(player:GetAttribute("UpPay") or 0) + 1] or 1) * (player:GetAttribute("PassX2") and 2 or 1)
+	local coins = math.floor(dust * Config.MOON_COINS * mult)
+	player:SetAttribute("Coins", (player:GetAttribute("Coins") or 0) + coins)
+	syncLeaderstats(player)
+	soldEvent:FireClient(player, dust, coins)
+	return coins
+end
+Moon.onCoins = function(player: Player, coins: number)
+	player:SetAttribute("Coins", (player:GetAttribute("Coins") or 0) + coins)
+	syncLeaderstats(player)
+end
+Moon.notify = notify
+Moon.onGnomesDone = function()
+	for _, p in ipairs(Players:GetPlayers()) do
+		task.spawn(saveSlot, p)
+	end
+end
 
 -- ---------------- Магазин ----------------
 buyFunc.OnServerInvoke = function(player, kind, id)

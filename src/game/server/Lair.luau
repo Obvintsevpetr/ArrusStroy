@@ -356,6 +356,7 @@ function Lair.build(mapFolder: Instance): LairInfo
 		{ Vector3.new(0, 0, -30), Vector3.new(64, 0, 36) },
 		{ Vector3.new(42, 0, 4), Vector3.new(26, 0, 26) },
 		{ Vector3.new(-42, 0, 4), Vector3.new(28, 0, 28) },
+		{ Config.ROCKET_LAIR - Config.LAIR_C - Vector3.new(0, Config.LAIR_H, 0), Vector3.new(28, 0, 28) },
 	}) do
 		local p = c + box[1] + Vector3.new(0, top0, 0)
 		workspace.Terrain:FillBlock(CFrame.new(p + Vector3.new(0, 20, 0)), Vector3.new(box[2].X, 40, box[2].Z), Enum.Material.Air)

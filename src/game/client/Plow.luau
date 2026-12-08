@@ -62,13 +62,13 @@ function Plow.start()
 
 		-- высота: самый высокий снег (или пол) под рамкой
 		local snow = workspace:FindFirstChild("ClientSnow")
-		local y = Config.FLOOR
+		local y = root.Position.Y > 1000 and Config.MOON_C.Y + Config.FLOOR or Config.FLOOR
 		if snow then
 			params.FilterDescendantsInstances = { snow }
 			for _, u in ipairs({ -hw, 0, hw }) do
 				for _, v in ipairs({ -L / 2, L / 2 }) do
 					local p = center + right * u + look * v
-					local hit = workspace:Raycast(Vector3.new(p.X, 10, p.Z), Vector3.new(0, -20, 0), params)
+					local hit = workspace:Raycast(Vector3.new(p.X, y + 10, p.Z), Vector3.new(0, -20, 0), params)
 					if hit and hit.Position.Y > y then
 						y = hit.Position.Y
 					end

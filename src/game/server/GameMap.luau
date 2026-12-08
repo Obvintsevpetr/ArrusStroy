@@ -677,7 +677,7 @@ function GameMap.build(): MapInfo
 			folder,
 			CFrame.new(pos + Vector3.new(0, 7.5, 0)) * CFrame.Angles(0, zone.SignYaw or 0, 0),
 			Vector2.new(16, 3.2),
-			("%d. %s • %d квадратов"):format(i, zone.Name, zone.NX * zone.NZ),
+			zone.Moon and ("%s • %d квадратов"):format(zone.Name, zone.NX * zone.NZ) or ("%d. %s • %d квадратов"):format(i, zone.Name, zone.NX * zone.NZ),
 			nil,
 			Color3.fromRGB(30, 80, 60)
 		)

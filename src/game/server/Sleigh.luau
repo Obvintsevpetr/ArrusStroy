@@ -249,7 +249,7 @@ local function onRequest(player: Player, action: any, arg: any): (boolean, strin
 		if not player:GetAttribute("PassSleigh") then
 			return false, Lang.t("Свои сани продаются в магазине доната 🛷", player)
 		end
-		if flying == "santa" or flying == "passenger" then
+		if flying and flying ~= "own" then
 			return false, Lang.t("Сейчас ты летишь пассажиром", player)
 		end
 		setFlying(player, if flying == "own" then nil else "own")

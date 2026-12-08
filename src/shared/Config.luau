@@ -228,10 +228,47 @@ do
 	end
 end
 
--- Всего квадратов на карте.
+-- Всего квадратов на карте (на Земле; Луна — отдельно).
 Config.TOTAL_SQUARES = 0
 for _, zone in ipairs(Config.Zones) do
 	Config.TOTAL_SQUARES += zone.NX * zone.NZ
+end
+
+-- ---------------- Луна ----------------
+-- Далеко на юге, высоко в небе: на своих санях лететь около 3 минут, на ракете гномов — 30 секунд.
+-- Лунная пыль — тонкий слой, 60 квадратов. Её чистят лунным совком (берётся на лунной базе).
+Config.MOON_C = Vector3.new(0, 7000, -10400) -- центр лунной площадки (верх поверхности)
+Config.MOON_R = 180 -- радиус ровной площадки
+Config.MOON_BALL = 2048 -- диаметр лунного шара под площадкой
+Config.MOON_GRAVITY = 0.35 -- доля земной силы тяжести
+Config.MOON_WIDTH = 1.8 -- ширина лунного совка (стады)
+Config.MOON_BAG = 60 -- вместимость лунного контейнера
+Config.MOON_COINS = 3 -- монет за единицу лунной пыли
+Config.MOON_TOOL_POS = Config.MOON_C + Vector3.new(34, 0, 46)
+Config.MOON_SELL_POS = Config.MOON_C + Vector3.new(0, 0, 44)
+Config.MOON_DOME_POS = Config.MOON_C + Vector3.new(0, 0, 78)
+Config.MOON_PAD = Config.MOON_C + Vector3.new(-62, 0, 70) -- ракета на Луне
+Config.ROCKET_T = 30 -- полёт ракеты
+Config.ROCKET_WAIT = 10 -- отсчёт до запуска (пока садятся друзья)
+Config.MOON_ZONE_FIRST = #Config.Zones + 1
+table.insert(Config.Zones, {
+	Name = "Лунное море",
+	Moon = true,
+	X0 = Config.MOON_C.X - 100,
+	Z0 = Config.MOON_C.Z - 110,
+	Y0 = Config.MOON_C.Y,
+	NX = 10,
+	NZ = 6,
+	Depth = 0.1,
+	Floor = Enum.Material.Slate,
+	FloorColor = Color3.fromRGB(105, 105, 112),
+	Sign = Config.MOON_C + Vector3.new(-108, 0, 18),
+})
+Config.MOON_SQUARES = 60
+
+-- Уровень пола зоны (на Луне — высота Луны)
+function Config.zoneY(zone: any): number
+	return Config.FLOOR + (zone.Y0 or 0)
 end
 
 -- ---------------- Пасхалки ----------------
@@ -290,14 +327,27 @@ function Config.driving(player: Instance): any
 	return type(id) == "number" and Config.Vehicles[id] or nil
 end
 
--- Куда складывается снег: бункер машины или сумка.
+-- Лунный совок в руках?
+function Config.moonTool(player: Instance): boolean
+	local character = (player :: any).Character
+	local tool = character and character:FindFirstChildOfClass("Tool")
+	return tool ~= nil and tool:GetAttribute("MoonScoop") ~= nil
+end
+
+-- Куда складывается снег: бункер машины, лунный контейнер или сумка.
 function Config.loadAttr(player: Instance): string
-	return Config.driving(player) and "VSnow" or "Snowballs"
+	if Config.driving(player) then
+		return "VSnow"
+	end
+	return Config.moonTool(player) and "MoonDust" or "Snowballs"
 end
 
 function Config.loadCapacity(player: Instance): number
 	local v = Config.driving(player)
-	return v and v.Capacity or Config.bagCapacity(player)
+	if v then
+		return v.Capacity
+	end
+	return Config.moonTool(player) and Config.MOON_BAG or Config.bagCapacity(player)
 end
 
 function Config.load(player: Instance): number
@@ -314,7 +364,7 @@ function Config.canPlow(player: Player): boolean
 	end
 	local character = player.Character
 	local tool = character and character:FindFirstChildOfClass("Tool")
-	return tool ~= nil and tool:GetAttribute("Shovel") ~= nil
+	return tool ~= nil and (tool:GetAttribute("Shovel") ~= nil or tool:GetAttribute("MoonScoop") ~= nil)
 end
 
 -- Ширина полосы очистки в стадах.
@@ -322,6 +372,9 @@ function Config.plowWidth(player: Instance): number
 	local v = Config.driving(player)
 	if v then
 		return v.Width
+	end
+	if Config.moonTool(player) then
+		return Config.MOON_WIDTH
 	end
 	local sh = Config.Shovels[attr(player, "Shovel", 1)] or Config.Shovels[1]
 	return sh.Width + attr(player, "UpW", 0) * 0.4
@@ -362,6 +415,7 @@ Config.TRAGIC_T = 30 -- грустная концовка
 -- Логово Деда Мороза: гора втрое выше остальных, за железной дорогой на севере
 Config.LAIR_C = Vector3.new(0, 0, 1900)
 Config.LAIR_H = 224 -- высота горы
+Config.ROCKET_LAIR = Config.LAIR_C + Vector3.new(24, Config.LAIR_H, 48) -- капсула с ракетой в логове
 Config.LAIR_R0 = 380 -- радиус у подножия
 Config.LAIR_R1 = 70 -- радиус плоской вершины
 Config.LAIR_WALL = 640 -- невидимая стена вокруг логова

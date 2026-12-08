@@ -100,8 +100,10 @@ function SaveStore.summaries(userId: number): { any }
 		local s = slots[i]
 		if s then
 			local done, ups = 0, 0
-			for _, v in ipairs(s.doneV == Config.LAYOUT_VERSION and s.done or {}) do
-				done += v
+			for k, v in ipairs(s.doneV == Config.LAYOUT_VERSION and s.done or {}) do
+				if k <= Config.TOTAL_SQUARES then
+					done += v
+				end
 			end
 			if tonumber(s.story) == 1 then
 				done = Config.TOTAL_SQUARES

@@ -43,13 +43,13 @@ end
 -- Земля под точкой (без персонажа и саней)
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
-local function groundAt(x: number, z: number): number
+local function groundAt(x: number, z: number, y: number?): (number, boolean)
 	local list: { Instance } = {}
 	if player.Character then
 		table.insert(list, player.Character)
 	end
 	local map = workspace:FindFirstChild("Map")
-	for _, name in ipairs({ "Sleighs", "Vehicles", "Train", "Border" }) do
+	for _, name in ipairs({ "Sleighs", "Vehicles", "Train", "Border", "Attractions" }) do
 		local f = map and map:FindFirstChild(name)
 		if f then
 			table.insert(list, f)
@@ -60,8 +60,9 @@ local function groundAt(x: number, z: number): number
 		table.insert(list, snow)
 	end
 	params.FilterDescendantsInstances = list
-	local hit = workspace:Raycast(Vector3.new(x, 600, z), Vector3.new(0, -700, 0), params)
-	return hit and hit.Position.Y or 0
+	local fromY = math.max(600, (y or 0) + 20)
+	local hit = workspace:Raycast(Vector3.new(x, fromY, z), Vector3.new(0, -(fromY + 100), 0), params)
+	return hit and hit.Position.Y or 0, hit ~= nil
 end
 
 function SleighFlight.start(gui: ScreenGui)
@@ -236,11 +237,13 @@ function SleighFlight.start(gui: ScreenGui)
 		local humanoid, root = humanoidAndRoot()
 		if root then
 			local x, z = root.Position.X, root.Position.Z
-			if toBase then
+			local gy, found = groundAt(x, z, root.Position.Y)
+			if toBase or not found then
 				x, z = 0, 12
+				gy = groundAt(x, z)
 			end
 			root.AssemblyLinearVelocity = Vector3.zero
-			root.CFrame = CFrame.new(x, groundAt(x, z) + 4, z) * CFrame.Angles(0, yaw, 0)
+			root.CFrame = CFrame.new(x, gy + 4, z) * CFrame.Angles(0, yaw, 0)
 		end
 		if humanoid then
 			humanoid.PlatformStand = false
@@ -268,6 +271,12 @@ function SleighFlight.start(gui: ScreenGui)
 			if root and humanoid then
 				root.AssemblyLinearVelocity = Vector3.zero
 				root.CFrame = CFrame.new(dest + Vector3.new(9, 4, 0))
+				humanoid.PlatformStand = false
+				humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+			end
+		elseif not new and (old == "rocket" or old == "rocketwait") then
+			-- ракета: сервер сам ставит на площадку
+			if humanoid then
 				humanoid.PlatformStand = false
 				humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
 			end
@@ -335,6 +344,9 @@ function SleighFlight.start(gui: ScreenGui)
 		if not mode then
 			return
 		end
+		if mode == "rocket" or mode == "rocketwait" then
+			return -- ракетой управляет MoonView
+		end
 		local humanoid, root = humanoidAndRoot()
 		if not humanoid or not root then
 			return
@@ -391,15 +403,28 @@ function SleighFlight.start(gui: ScreenGui)
 		vel = vel:Lerp(want * Config.FLY_SPEED, math.clamp(dt * 3, 0, 1))
 		pos += vel * dt
 		-- не выше неба, не ниже земли, не дальше железной дороги
+		-- над долиной — до железной дороги; выше 400 стадов — открытый космос (можно долететь до Луны),
+		-- но вне долины ниже 400 не опуститься (кроме Луны)
 		local c = Config.VALLEY_C
 		local flatPos = Vector3.new(pos.X - c.X, 0, pos.Z - c.Z)
 		local maxR = Config.BORDER_R - 12
-		if flatPos.Magnitude > maxR then
-			flatPos = flatPos.Unit * maxR
-			vel = Vector3.new(0, vel.Y, 0)
+		local nearMoon = (pos - Config.MOON_C).Magnitude < Config.MOON_R * 3
+		local minY = 5
+		if flatPos.Magnitude > maxR and not nearMoon then
+			if pos.Y < 400 then
+				if (Vector3.new(pos.X, 0, pos.Z) - Vector3.new(c.X, 0, c.Z)).Magnitude < maxR + 60 then
+					flatPos = flatPos.Unit * maxR -- у края долины — упираемся в стену
+					vel = Vector3.new(0, vel.Y, 0)
+				else
+					minY = 400
+				end
+			end
 		end
-		local minY = groundAt(pos.X, pos.Z) + 5
-		pos = Vector3.new(c.X + flatPos.X, math.clamp(pos.Y, minY, 360), c.Z + flatPos.Z)
+		local gy, found = groundAt(c.X + flatPos.X, c.Z + flatPos.Z, pos.Y)
+		if found then
+			minY = math.max(minY, gy + 5)
+		end
+		pos = Vector3.new(c.X + flatPos.X, math.clamp(pos.Y, minY, Config.MOON_C.Y + 1500), c.Z + flatPos.Z)
 		-- сани всегда смотрят туда же, куда камера (плавно поворачиваются)
 		local camYaw = math.atan2(-flat.X, -flat.Z)
 		local dy = (camYaw - yaw + math.pi) % (2 * math.pi) - math.pi
