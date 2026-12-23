@@ -43,7 +43,7 @@ function netJoin(name, code) {
     NET.hostConn = conn;
     const to = setTimeout(() => { if (!NET.myId) netStatus('Не удалось подключиться. Проверь код комнаты.'); }, 12000);
     conn.on('open', () => { conn.send({ t: 'hello', name }); });
-    conn.on('data', d => { if (d.t == 'welcome') { clearTimeout(to); NET.myId = d.id; netStart(); for (const p of d.players) upsertRemote(p.id, p); } onNetData(d); });
+    conn.on('data', d => { if (d.t == 'welcome') { clearTimeout(to); NET.myId = d.id; netStart(); for (const p of d.players) upsertRemote(p.id, p); if (d.bl) replayWrecks(d.bl); } onNetData(d); });
     conn.on('close', () => { if (NET.active) { big('СВЯЗЬ ПОТЕРЯНА', 'Хозяин комнаты отключился', '#ff4444', 5); netLeave(); } });
     conn.on('error', () => netStatus('Ошибка соединения'));
   });
@@ -75,7 +75,7 @@ function roomPeer(p) {
   const isNew = !remotes.has(p.peer);
   upsertRemote(p.peer, Object.assign({}, st, { t: 'st', n: String(pr.n || 'Игрок').slice(0, 16) }));
   const evs = Array.isArray(pr.ev) ? pr.ev : [];
-  if (!NET.evSeen.has(p.peer)) { NET.evSeen.set(p.peer, evs.reduce((m, e) => Math.max(m, +e.i || 0), 0)); if (isNew) sysChat(`${remotes.get(p.peer).name} в игре`); return; }
+  if (!NET.evSeen.has(p.peer)) { NET.evSeen.set(p.peer, evs.reduce((m, e) => Math.max(m, +e.i || 0), 0)); if (isNew) { sysChat(`${remotes.get(p.peer).name} в игре`); if (typeof pr.bl == 'string' && !NET.synced) { NET.synced = 1; replayWrecks(pr.bl); } } return; }
   let last = NET.evSeen.get(p.peer);
   for (const e of evs) { if (!e || !(+e.i > last) || !e.d || typeof e.d != 'object') continue; last = +e.i; onNetData(Object.assign({}, e.d, { from: p.peer })); }
   NET.evSeen.set(p.peer, last);
@@ -100,7 +100,7 @@ function netSend(msg) {
   if (NET.mode == 'room') {
     if (!NET.R) return;
     if (msg.t == 'st') { const st = Object.assign({}, msg); delete st.t; delete st.n; NET.R.presence({ n: NET.name, s: st }).catch(() => { }); }
-    else { NET.evs.push({ i: ++NET.evSeq, d: msg }); while (NET.evs.length > 6) NET.evs.shift(); NET.R.presence({ ev: NET.evs }).catch(() => { }); if (msg.t == 'chat' || msg.t == 'kill') setTimeout(() => { }, 0); }
+    else { NET.evs.push({ i: ++NET.evSeq, d: msg }); while (NET.evs.length > 9) NET.evs.shift(); NET.R.presence({ ev: NET.evs }).catch(() => { }); if (msg.t == 'chat' || msg.t == 'kill') setTimeout(() => { }, 0); }
     return;
   }
   msg.from = NET.myId;
@@ -111,7 +111,7 @@ function onHostData(conn, d) {
   if (d.t == 'hello') {
     const name = String(d.name || 'Игрок').slice(0, 16);
     const players = [{ id: 'h', n: NET.name, k: NET.kills }, ...[...remotes.values()].map(r => ({ id: r.id, n: r.name, k: r.kills }))];
-    conn.send({ t: 'welcome', id, players });
+    conn.send({ t: 'welcome', id, players, bl: wrecks.map(w => w.join(',')).join(';') });
     upsertRemote(id, { n: name }); broadcast({ t: 'join', id, n: name }, id); sysChat(`${name} присоединился`); sfx.ui();
     return;
   }
@@ -127,6 +127,9 @@ function onNetData(d) {
     case 'hit': if (d.to === NET.myId && !player.dead) { NET.lastAttacker = d.from; hurt(d.dmg); if (player.car && d.car) { player.car.hp -= d.dmg; } } else { const r = remotes.get(d.to); if (r) bloodFx(r.x, 1.3, r.z, 6); } break;
     case 'kill': { const k = d.killer == NET.myId ? NET.name : (remotes.get(d.killer) || {}).name || '???'; const v = (remotes.get(d.from) || {}).name || '???'; if (d.killer == NET.myId) { NET.kills++; big('+1 ФРАГ', `Ты убил ${v}`, '#7dff8a', 2); sfx.win(); } const r = remotes.get(d.killer); if (r) r.kills = (r.kills || 0) + 1; killFeed(`${k} 🔫 ${v}`); netBar(); break; }
     case 'chat': { const r = remotes.get(d.from); addChat(r ? r.name : '???', d.m, r ? r.color : '#fff'); break; }
+    case 'boom': if ([d.x, d.y, d.z, d.r].every(isFinite) && d.r <= 6) { NET.lastAttacker = d.from; explodeAt(d.x, d.y, d.z, d.r, false, { remote: true }); } break;
+    case 'carve': if ([d.x, d.y, d.z, d.r].every(isFinite) && d.r <= 2) blastWorld(d.x, d.y, d.z, d.r, { small: true }); break;
+    case 'col': { const b = blds[(d.b | 0) - 1]; if (b && !b.dead && !b.col && +d.y >= 0) { b.dirty = true; startCollapse(b, Math.min(b.roofY - 1, +d.y | 0), null, true); } break; }
     case 'horn': { const r = remotes.get(d.from); if (r && d2(r.x, r.z, player.x, player.z) < 80) sfx.horn(0.6); break; }
   }
 }
@@ -182,7 +185,7 @@ function updateRemotes(dt) {
     const pd = d2(r.x, r.z, player.x, player.z), vis = pd < 140;
     r.m.g.visible = vis; r.tag.visible = vis && !r.dead;
     if (!vis) continue;
-    r.m.g.position.set(r.x, r.y, r.z); r.m.g.rotation.y = -r.a; r.tag.position.set(r.x, 2.25 + r.y, r.z);
+    r.m.g.position.set(r.x, r.y, r.z); r.m.g.rotation.y = -r.a; personLOD(r.m, pd); r.tag.position.set(r.x, 2.25 + r.y, r.z);
     if (r.m.gun) r.m.gun.visible = !!r.w;
     if (r.dead) r.deadT += dt;
     poseClear(); let base;
@@ -203,6 +206,13 @@ function rayRemotes(o, d, best) {
   }
   return { best, hit };
 }
+// destruction sync: every explosion / wall hit is replayed by the other players; late joiners get a compact log
+const wrecks = []; const p1 = v => Math.round(v * 10) / 10;
+function logWreck(k, x, y, z, r) { wrecks.push([k, p1(x), p1(y), p1(z), r]); if (wrecks.length > 110) wrecks.shift(); if (NET.mode == 'room' && NET.R) NET.R.presence({ bl: wrecks.map(w => w.join(',')).join(';') }).catch(() => { }); }
+function netBoom(x, y, z, r) { if (!NET.active) return; netSend({ t: 'boom', x: p1(x), y: p1(y), z: p1(z), r }); logWreck('b', x, y, z, r); }
+function netCarve(x, y, z, r) { if (!NET.active) return; netSend({ t: 'carve', x: p1(x), y: p1(y), z: p1(z), r }); if (r > .5) logWreck('b', x, y, z, r); }
+function netCollapse(b, y) { if (!NET.active) return; netSend({ t: 'col', b: b.id, y }); }
+function replayWrecks(str) { for (const w of String(str).split(';').slice(0, 120)) { const [k, x, y, z, r] = w.split(','); if ([x, y, z, r].every(v => isFinite(+v)) && +r < 6) blastWorld(+x, +y, +z, +r, { small: true }); } }
 function netHit(id, dmg, head) { netSend({ t: 'hit', to: id, dmg: Math.round(dmg), head: !!head }); const r = remotes.get(id); if (r) bloodFx(r.x, head ? 1.65 : 1.2, r.z, 8); ui.cross.classList.add('hit'); setTimeout(() => ui.cross.classList.remove('hit'), 150); }
 function netShot(a, b, w) { netSend({ t: 'shot', a: [+a.x.toFixed(2), +a.y.toFixed(2), +a.z.toFixed(2)], b: [+b.x.toFixed(2), +b.y.toFixed(2), +b.z.toFixed(2)], w }); }
 function netDied() { NET.deaths++; netSend({ t: 'kill', killer: NET.lastAttacker || '', victim: NET.myId }); if (NET.lastAttacker) { const r = remotes.get(NET.lastAttacker); killFeed(`${r ? r.name : '???'} 🔫 ${NET.name}`); if (r) r.kills = (r.kills || 0) + 1; } NET.lastAttacker = null; netBar(); }

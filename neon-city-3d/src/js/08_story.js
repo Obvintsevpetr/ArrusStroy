@@ -4,7 +4,7 @@
 const story = { m: 0, s: 0, marker: null, obj: '', count: 0, targets: [], car: null, done: false };
 const npc = {};
 function setObj(text, mk) { story.obj = text; story.marker = mk || null; }
-function save() { if (NET.active) return; try { localStorage.setItem('nc3d2', JSON.stringify({ m: story.m, money: player.money, rod: player.rod, fish: fishCaught, kills, weapons: player.weapons, armor: player.armor })); } catch (e) { } }
+function save() { if (NET.active || SANDBOX) return; try { localStorage.setItem('nc3d2', JSON.stringify({ m: story.m, money: player.money, rod: player.rod, fish: fishCaught, kills, weapons: player.weapons, armor: player.armor })); } catch (e) { } }
 function load() { try { return JSON.parse(localStorage.getItem('nc3d2') || 'null'); } catch (e) { return null; } }
 function near(p, r = 2.6) { return p && !player.car && d2(player.x, player.z, p.x, p.z) < r; }
 const MISSIONS = [

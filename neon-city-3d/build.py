@@ -2,7 +2,7 @@
 """Собирает игру в один самодостаточный index.html (Three.js + код игры внутри)."""
 import pathlib
 d = pathlib.Path(__file__).parent
-parts = sorted((d / 'src/js').glob('*.js'))
+parts = sorted((d / 'src/js').glob('*.js'), key=lambda p: p.name)
 game = '"use strict";\n(() => {\n' + '\n'.join(p.read_text(encoding='utf-8') for p in parts) + '\n})();\n'
 t = (d / 'src/template.html').read_text(encoding='utf-8')
 t = t.replace('/*THREE*/', (d / 'src/three.min.js').read_text(encoding='utf-8'), 1)

@@ -74,6 +74,7 @@ function astar(sx, sz, gx, gz) {
   const out = [pts[0]]; for (let i = 1; i < pts.length - 1; i++) { const a = out[out.length - 1], b = pts[i], c = pts[i + 1]; const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); if (Math.abs(cr) > 0.01) out.push(b); } out.push(pts[pts.length - 1]);
   return out;
 }
+function onBldDead(b) { const g = mapImg.getContext('2d'), k = MPX; g.fillStyle = '#7d7468'; g.fillRect(b.x0 * k, b.z0 * k, (b.x1 - b.x0) * k, (b.z1 - b.z0) * k); for (let i = 0; i < 220; i++) { g.fillStyle = ['#5e574e', '#9a9084', '#6e3a2a', '#b0a89c'][i & 3]; g.fillRect((b.x0 - 3 + Math.random() * (b.x1 - b.x0 + 6)) * k, (b.z0 - 3 + Math.random() * (b.z1 - b.z0 + 6)) * k, 3 + Math.random() * 5, 3 + Math.random() * 5); } }
 function navTarget() { return story.marker || userWP; }
 function updateRoute(dt) {
   const t = navTarget(); routeT -= dt;
@@ -207,7 +208,7 @@ function renderShop() {
   const L = $('shopList'); L.innerHTML = '';
   for (const it of SHOP_ITEMS[shopOpen]) {
     let name = it.name, desc = it.desc, price = it.price, label = 'Купить';
-    if (it.weapon) { const w = WEAPONS[it.weapon], own = player.weapons[it.weapon]; name = w.icon + ' ' + w.name; if (own) { desc = `Патроны: +${w.ammo[0]} (сейчас ${own.mag + own.res})`; price = w.ammo[1]; label = 'Патроны'; } else { desc = `Урон ${w.dmg}${w.pellets > 1 ? '×' + w.pellets : ''}, магазин ${w.mag}${w.auto ? ', автоматический' : ''}`; price = w.price; } }
+    if (it.weapon) { const w = WEAPONS[it.weapon], own = player.weapons[it.weapon]; name = w.icon + ' ' + w.name; if (own) { desc = `Патроны: +${w.ammo[0]} (сейчас ${own.mag + own.res})`; price = w.ammo[1]; label = 'Патроны'; } else { desc = w.heavy ? { rocket: 'Пробивает дыры в зданиях', c4: 'Клеится к стенам, подрыв — G', hammer: 'Ломает стены вблизи' }[w.heavy] : `Урон ${w.dmg}${w.pellets > 1 ? '×' + w.pellets : ''}, магазин ${w.mag}${w.auto ? ', автоматический' : ''}`; price = w.price; } }
     if (it.id == 'rod' && player.rod) { desc = 'Уже есть'; price = null; }
     const row = document.createElement('div'); row.className = 'srow';
     row.innerHTML = `<div><b>${name}</b><small>${desc}</small></div>` + (price != null ? `<button ${player.money < price ? 'disabled' : ''}>${label} $${price}</button>` : '');
@@ -229,7 +230,7 @@ function buy(it, price) {
 $('shopClose').onclick = () => closeShop();
 
 // ---------------- context buttons ----------------
-const TB = {}; for (const id of ['tAct', 'tFish', 'tJump', 'tReload', 'tWeap', 'tCam', 'tBrake', 'tFire', 'tMap', 'tPause', 'tHorn', 'tChat']) TB[id] = $(id);
+const TB = {}; for (const id of ['tBoom', 'tAct', 'tFish', 'tJump', 'tReload', 'tWeap', 'tCam', 'tBrake', 'tFire', 'tMap', 'tPause', 'tHorn', 'tChat']) TB[id] = $(id);
 let lastCtx = '';
 function applyContext(ctx) {
   const key = JSON.stringify(ctx); if (key == lastCtx) return; lastCtx = key;

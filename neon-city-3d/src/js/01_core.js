@@ -3,10 +3,11 @@
 // ============================================================
 THREE.ColorManagement.legacyMode = false;
 const $ = id => document.getElementById(id);
-const R = (a, b) => a + Math.random() * (b - a);
+let RNG = Math.random; // swapped for the seeded generator while the city is built, so every client gets the same city
+const R = (a, b) => a + RNG() * (b - a);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
-const pick = a => a[Math.floor(Math.random() * a.length)];
+const pick = a => a[Math.floor(RNG() * a.length)];
 const d2 = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
 const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 const smooth = (cur, target, k, dt) => cur + (target - cur) * (1 - Math.exp(-k * dt));
@@ -52,7 +53,7 @@ function streetName(x, z) {
 // ---------------- collision: 0.5 m grid + round poles ----------------
 const CR = 2, CWX = WX * CR, CWZ = WZ * CR;
 const CG = new Uint8Array(CWX * CWZ), HG = new Uint8Array(CWX * CWZ);
-// codes: 0 free, 1 solid, 2 water, 3 club door (bouncer)
+// codes: 0 free, 1 solid, 2 water, 3 club door (bouncer), 4 voxel building, 5 rubble heap (walkable height)
 function cgFill(x0, z0, x1, z1, v, h = 60) {
   const a = Math.max(0, Math.floor(x0 * CR)), b = Math.min(CWX, Math.ceil(x1 * CR - 1e-6));
   const c = Math.max(0, Math.floor(z0 * CR)), d = Math.min(CWZ, Math.ceil(z1 * CR - 1e-6));
@@ -63,13 +64,28 @@ const hg = (x, z) => { x = Math.floor(x * CR); z = Math.floor(z * CR); return (x
 const poleHash = new Map(), PH = 8;
 function addPole(x, z, r, h = 6) { const k = Math.floor(x / PH) * 1000 + Math.floor(z / PH); if (!poleHash.has(k)) poleHash.set(k, []); poleHash.get(k).push({ x, z, r, h }); }
 function polesNear(x, z) { const out = []; const cx = Math.floor(x / PH), cz = Math.floor(z / PH); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = poleHash.get((cx + i) * 1000 + cz + j); if (l) for (const p of l) out.push(p); } return out; }
+// road surface lies 12 cm below the sidewalks
+const ROAD_Y = -0.12;
+const groundH = (x, z) => tileAt(x, z) == ROAD ? ROAD_Y : 0;
+// height of the walkable surface under a person standing at height y
+function floorAt(x, z, y) {
+  const c = cg(x, z);
+  if (c == 5) return hg(x, z);
+  if (c == 4) { const f = voxFloor(x, z, y + 0.55); if (f !== null) return f; }
+  return groundH(x, z);
+}
+function pointBlocked(x, z, y, door) {
+  const c = cg(x, z); if (!c) return false;
+  if (c == 1) return hg(x, z) > y + 0.35;
+  if (c == 2) return y < 0.6;
+  if (c == 3) return !!door;
+  if (c == 5) return hg(x, z) > y + 0.6;
+  return voxSolid(x, y + 0.62, z) || voxSolid(x, y + 1.1, z) || voxSolid(x, y + 1.6, z);
+}
 // circle (person) free test
-function circleBlocked(x, z, r, door) {
-  for (let i = 0; i < 9; i++) {
-    const a = i * Math.PI / 4, px = i == 8 ? x : x + Math.cos(a) * r, pz = i == 8 ? z : z + Math.sin(a) * r;
-    const c = cg(px, pz); if (c == 1 && hg(px, pz) > 0.35) return true; if (c == 2) return true; if (c == 3 && door) return true;
-  }
-  for (const p of polesNear(x, z)) if (d2(p.x, p.z, x, z) < p.r + r) return true;
+function circleBlocked(x, z, r, door, y = 0) {
+  for (let i = 0; i < 9; i++) { const a = i * Math.PI / 4; if (i == 8 ? pointBlocked(x, z, y, door) : pointBlocked(x + Math.cos(a) * r, z + Math.sin(a) * r, y, door)) return true; }
+  for (const p of polesNear(x, z)) if (y < p.h && d2(p.x, p.z, x, z) < p.r + r) return true;
   return false;
 }
 cgFill(288, 0, WX, WZ, 2, 0);
@@ -87,25 +103,32 @@ const inClub = (x, z) => x > CLUB.x0 + 0.3 && x < CLUB.x1 - 0.3 && z > CLUB.z0 +
 const POIS = [];
 
 // ---------------- renderer, 16:9 app ----------------
-const renderer = new THREE.WebGLRenderer({ antialias: !LOWQ, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, LOWQ ? 1.25 : 1.5));
+const QNAMES = ['low', 'medium', 'high', 'ultra'];
+const urlQ = new URLSearchParams(location.search).get('q');
+let QUAL = QNAMES.indexOf(urlQ), QAUTO = QUAL < 0;
+if (QAUTO) { let sv = null; try { sv = localStorage.getItem('nc3d_q'); } catch (e) { } if (sv && sv != 'auto') { QUAL = QNAMES.indexOf(sv); QAUTO = false; } else QUAL = isTouch ? 0 : 2; }
+if (QUAL < 0) QUAL = 1;
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false });
+renderer.setPixelRatio(1);
 renderer.outputEncoding = THREE.sRGBEncoding;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = !LOWQ; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NoToneMapping; // done in the post pass
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
+renderer.info.autoReset = false;
 const appEl = $('app');
 appEl.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.06, 1100);
 camera.rotation.order = 'YXZ'; scene.add(camera);
-scene.fog = new THREE.Fog(0x88aacc, 60, 380);
 let portrait = false, AW = 960, AH = 540;
+let gfxReady = false, dynScale = 1; // dynamic resolution
+const PXR = () => Math.min(window.devicePixelRatio || 1, QUAL >= 3 ? 2 : QUAL == 2 ? 1.25 : 1);
 function layout() {
   const vw = innerWidth, vh = innerHeight; portrait = vh > vw;
   const LW = portrait ? vh : vw, LH = portrait ? vw : vh;
   AW = Math.floor(Math.min(LW, LH * 16 / 9)); AH = Math.floor(AW * 9 / 16);
   appEl.style.width = AW + 'px'; appEl.style.height = AH + 'px';
   appEl.style.transform = 'translate(-50%,-50%)' + (portrait ? ' rotate(90deg)' : '');
-  renderer.setSize(AW, AH); appEl.classList.toggle('small', AH < 520);
+  renderer.setSize(AW * PXR(), AH * PXR(), false); renderer.domElement.style.width = AW + 'px'; renderer.domElement.style.height = AH + 'px'; if (gfxReady) onResizeTargets(); appEl.classList.toggle('small', AH < 520);
   camera.aspect = AW / AH; camera.updateProjectionMatrix();
   if (typeof onLayout == 'function') onLayout();
 }
@@ -113,38 +136,25 @@ function toApp(x, y) { const dx = x - innerWidth / 2, dy = y - innerHeight / 2; 
 layout(); addEventListener('resize', () => setTimeout(layout, 50)); addEventListener('orientationchange', () => setTimeout(layout, 250));
 const MAXANI = renderer.capabilities.getMaxAnisotropy();
 
-// ---------------- lights & sky ----------------
-const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x4a4438, 0.8); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff2d8, 1.6); scene.add(sun); scene.add(sun.target);
-if (!LOWQ) { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 1; sc.far = 400; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04; }
-const amb = new THREE.AmbientLight(0x404060, 0.3); scene.add(amb);
-const skyMat = new THREE.ShaderMaterial({
-  uniforms: { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(1, 0.9, 0.7) } },
-  vertexShader: 'varying vec3 vw; void main(){ vec4 w=modelMatrix*vec4(position,1.); vw=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-  fragmentShader: 'uniform vec3 top; uniform vec3 bot; uniform vec3 sunDir; uniform vec3 sunCol; varying vec3 vw; void main(){ vec3 d=normalize(vw-cameraPosition); float h=d.y; vec3 c=mix(bot,top,clamp(pow(max(h,0.),0.6)*1.3,0.,1.)); float s=max(dot(d,sunDir),0.); c+=sunCol*(pow(s,600.)*4.+pow(s,12.)*0.25); if(h<0.) c=mix(c,bot*0.8,clamp(-h*3.,0.,1.)); gl_FragColor=vec4(c,1.); gl_FragColor=linearToOutputTexel(gl_FragColor); }',
-  side: THREE.BackSide, depthWrite: false, toneMapped: false
-});
-const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), skyMat); sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
-const starGeo = new THREE.BufferGeometry(); { const a = []; for (let i = 0; i < 800; i++) { const t = R(0, Math.PI * 2), p = R(0.05, 1.45); a.push(Math.cos(t) * Math.cos(p) * 850, Math.sin(p) * 850, Math.sin(t) * Math.cos(p) * 850); } starGeo.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); }
-const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.8, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
-const stars = new THREE.Points(starGeo, starMat); stars.frustumCulled = false; scene.add(stars);
-const moon = new THREE.Mesh(new THREE.SphereGeometry(16, 16, 8), new THREE.MeshBasicMaterial({ color: 0xf4f1e0, fog: false, transparent: true, toneMapped: false })); scene.add(moon);
-
 // ---------------- material & geometry helpers ----------------
+const camPos = new THREE.Vector3(96, 40, 140);
 const matCache = {};
-function mat(c, opt) { const k = 'l' + c + JSON.stringify(opt || {}); if (!matCache[k]) matCache[k] = new THREE.MeshLambertMaterial(Object.assign({ color: c }, opt || {})); return matCache[k]; }
-function phong(c, shin = 60, spec = 0x444444, opt) { const k = 'p' + c + shin + spec + JSON.stringify(opt || {}); if (!matCache[k]) matCache[k] = new THREE.MeshPhongMaterial(Object.assign({ color: c, shininess: shin, specular: spec }, opt || {})); return matCache[k]; }
-function bmat(c, opt) { const k = 'b' + c + JSON.stringify(opt || {}); if (!matCache[k]) matCache[k] = new THREE.MeshBasicMaterial(Object.assign({ color: c }, opt || {})); return matCache[k]; }
+const cachedMat = (k, f) => matCache[k] || (matCache[k] = f());
+function mat(c, opt) { return cachedMat('l' + c + JSON.stringify(opt || {}), () => stdMat(Object.assign({ color: c, roughness: 0.85, metalness: 0 }, opt || {}))); }
+function phong(c, shin = 60, spec = 0x444444, opt) { const m = shin > 65 && spec >= 0x555555 ? 0.75 : 0; return cachedMat('p' + c + shin + spec + JSON.stringify(opt || {}), () => stdMat(Object.assign({ color: c, roughness: clamp(1.05 - Math.sqrt(shin) / 15, 0.08, 0.9), metalness: m }, opt || {}))); }
+function bmat(c, opt) { return cachedMat('b' + c + JSON.stringify(opt || {}), () => { const o = Object.assign({ color: c }, opt || {}), g = o.toneMapped === false ? 2.2 : 1; const m = new THREE.MeshBasicMaterial(o); m.color.multiplyScalar(g); return m; }); }
 function canvasTex(w, h, fn, repeat) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.anisotropy = MAXANI; t.encoding = THREE.sRGBEncoding;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
-function colorize(g, color) {
+function colorize(g, color, mid = 0) {
   const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
-  g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  if (mid) g.setAttribute('mid', new THREE.BufferAttribute(new Float32Array(n).fill(mid), 1));
+  return g;
 }
 function cgeo(geo, color, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) { const g = geo.clone(); if (sx != 1 || sy != 1 || sz != 1) g.scale(sx, sy, sz); g.translate(x, y, z); return colorize(g, color); }
 // merge (indexed or not) geometries keeping position/normal/uv/color (+ optional skinning)
@@ -152,7 +162,7 @@ function mergeGeos(list) {
   let nv = 0, ni = 0;
   for (const g of list) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
   const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), col = new Float32Array(nv * 3);
-  const skin = list[0] && list[0].attributes.skinIndex, si = skin ? new Uint16Array(nv * 4) : null, sw = skin ? new Float32Array(nv * 4) : null;
+  const skin = list[0] && list[0].attributes.skinIndex, si = skin ? new Uint16Array(nv * 4) : null, sw = skin ? new Float32Array(nv * 4) : null, mids = list.some(g => g.attributes.mid) ? new Float32Array(nv) : null;
   const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
   let o = 0, oi = 0;
   for (const g of list) {
@@ -161,6 +171,7 @@ function mergeGeos(list) {
     if (g.attributes.normal) nor.set(g.attributes.normal.array, o * 3);
     if (g.attributes.uv) uv.set(g.attributes.uv.array, o * 2);
     if (g.attributes.color) col.set(g.attributes.color.array, o * 3); else col.fill(1, o * 3, (o + c) * 3);
+    if (mids && g.attributes.mid) mids.set(g.attributes.mid.array, o);
     if (skin) { si.set(g.attributes.skinIndex.array, o * 4); sw.set(g.attributes.skinWeight.array, o * 4); }
     if (g.index) { const a = g.index.array; for (let i = 0; i < a.length; i++) idx[oi + i] = a[i] + o; oi += a.length; }
     else { for (let i = 0; i < c; i++) idx[oi + i] = i + o; oi += c; }
@@ -169,19 +180,18 @@ function mergeGeos(list) {
   const r = new THREE.BufferGeometry();
   r.setAttribute('position', new THREE.BufferAttribute(pos, 3)); r.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   r.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); r.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  if (mids) r.setAttribute('mid', new THREE.BufferAttribute(mids, 1));
   if (skin) { r.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); r.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); }
   r.setIndex(new THREE.BufferAttribute(idx, 1));
   r.computeBoundingSphere(); return r;
 }
 class Batch {
-  constructor() { this.list = []; }
-  add(g, color) { if (color !== undefined) colorize(g, color); this.list.push(g); return g; }
+  constructor(mid = 0) { this.list = []; this.mid = mid; this.tag = null; }
+  add(g, color) { if (color !== undefined) colorize(g, color, this.mid); g.bldTag = this.tag; this.list.push(g); return g; }
   box(x, y, z, sx, sy, sz, color, ry, rz) { const g = new THREE.BoxGeometry(sx, sy, sz); if (rz) g.rotateZ(rz); if (ry) g.rotateY(ry); g.translate(x, y, z); return this.add(g, color); }
   cyl(x, y, z, r0, r1, h, seg, color) { const g = new THREE.CylinderGeometry(r0, r1, h, seg); g.translate(x, y, z); return this.add(g, color); }
   ico(x, y, z, r, color, sy = 1, det = 0) { const g = new THREE.IcosahedronGeometry(r, det); g.scale(1, sy, 1); g.translate(x, y, z); return this.add(g, color); }
   sph(x, y, z, rx, ry, rz, color, seg = 8) { const g = new THREE.SphereGeometry(1, seg, Math.max(4, seg * 0.6 | 0)); g.scale(rx, ry, rz); g.translate(x, y, z); return this.add(g, color); }
-  mesh(material, opt = {}) { if (!this.list.length) return null; const m = new THREE.Mesh(mergeGeos(this.list), material); m.matrixAutoUpdate = false; m.castShadow = !!opt.cast; m.receiveShadow = !!opt.receive; scene.add(m); return m; }
+  mesh(material, opt = {}) { if (!this.list.length) return null; const m = new THREE.Mesh(mergeGeos(this.list), material); m.matrixAutoUpdate = false; m.castShadow = !!opt.cast; m.receiveShadow = opt.receive !== false; if (typeof registerDeco == 'function' && this.list.some(g => g.bldTag)) registerDeco(m, this.list); scene.add(m); return m; }
 }
-const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-const vcPhong = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: 0x555555 });
 const dotTex = canvasTex(64, 64, g => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });

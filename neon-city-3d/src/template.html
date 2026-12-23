@@ -82,6 +82,7 @@ canvas{display:block}
 #tJump{right:132px;bottom:26px}
 #tReload{right:132px;bottom:100px;font-size:20px}
 #tWeap{right:40px;bottom:142px}
+#tBoom{right:206px;bottom:100px;background:rgba(200,90,20,.6)}
 #tCam{right:132px;bottom:100px}
 #tBrake{right:132px;bottom:26px;font-size:20px}
 #tHorn{right:206px;bottom:26px;font-size:20px}
@@ -89,6 +90,7 @@ canvas{display:block}
 #tFish{right:26px;bottom:220px;width:auto;min-width:64px;height:50px;border-radius:25px;padding:0 14px;font-size:16px;background:rgba(30,100,160,.6);white-space:nowrap}
 #tMap{right:72px;top:10px;width:46px;height:46px;font-size:20px}
 #tPause{right:14px;top:10px;width:46px;height:46px;font-size:18px}
+.boom{background:#ff6a1a;box-shadow:0 0 20px #ff6a1a}
 .mpb{background:#1a6aff;box-shadow:0 0 20px #1a6aff}
 .mpbox{display:flex;flex-direction:column;gap:8px;align-items:stretch;width:min(340px,90%);margin:8px 0}
 .mpbox label{display:flex;flex-direction:column;text-align:left;font-size:13px;color:#cfe;gap:4px}
@@ -124,6 +126,7 @@ canvas{display:block}
 #app.small #tFire{right:14px;bottom:18px;transform-origin:100% 100%}
 #app.small #tJump,#app.small #tBrake{right:92px;bottom:10px;transform-origin:100% 100%}
 #app.small #tReload,#app.small #tCam{right:92px;bottom:66px;transform-origin:100% 100%}
+#app.small #tBoom{right:150px;bottom:66px;transform-origin:100% 100%}
 #app.small #tWeap{right:20px;bottom:104px;transform-origin:100% 100%}
 #app.small #tHorn{right:150px;bottom:10px;transform-origin:100% 100%}
 #app.small #tAct{right:84px;bottom:130px;transform-origin:100% 100%}
@@ -167,16 +170,17 @@ canvas{display:block}
 
 <div id="start" class="screen">
   <h1>НЕОН-СИТИ<span>3D</span></h1>
-  <p>Макс Северов приезжает в Неон-Сити искать пропавшего брата. Угоняй машины, отстреливайся от банд и копов, заходи в магазины, рыбачь на пирсе, отдыхай в клубе «Неон» — и выясни, что случилось с Лёхой.</p>
+  <p>Макс Северов приезжает в Неон-Сити искать пропавшего брата. Угоняй машины, сноси здания из гранатомёта и танка, отстреливайся от банд и копов, заходи в магазины, рыбачь на пирсе, отдыхай в клубе «Неон» — и выясни, что случилось с Лёхой.</p>
   <div class="keys">
     <b>WASD</b><span>ходьба / езда</span><b>Мышь</b><span>обзор, ЛКМ — огонь, ПКМ — прицел</span>
     <b>Shift</b><span>бег</span><b>Пробел</b><span>прыжок / ручник</span>
     <b>E</b><span>действие (сесть, говорить, купить)</span><b>F</b><span>рыбалка</span>
-    <b>1–4 / колесо</b><span>выбор оружия</span><b>Q</b><span>убрать / достать оружие</span>
+    <b>1–7 / колесо</b><span>выбор оружия</span><b>Q</b><span>убрать / достать оружие</span>
     <b>R</b><span>перезарядка</span><b>M</b><span>карта (тап — метка)</span>
-    <b>V</b><span>вид в машине</span><b>Esc</b><span>пауза</span>
+    <b>V</b><span>вид в машине</span><b>G</b><span>подрыв зарядов</span><b>Esc</b><span>пауза</span>
   </div>
-  <div><button class="btn" id="bNew">НОВАЯ ИГРА</button><button class="btn alt hide" id="bCont">ПРОДОЛЖИТЬ</button><button class="btn mpb" id="bMP">🌐 МУЛЬТИПЛЕЕР</button></div>
+  <div><button class="btn" id="bNew">НОВАЯ ИГРА</button><button class="btn alt hide" id="bCont">ПРОДОЛЖИТЬ</button><button class="btn boom" id="bSand">💥 РАЗРУШЕНИЕ</button><button class="btn mpb" id="bMP">🌐 МУЛЬТИПЛЕЕР</button></div>
+  <label style="font-size:13px;color:#cfe">Графика <select id="qSel" style="background:#140a1c;color:#fff;border:1px solid #d070ff;border-radius:6px;padding:5px 8px;font-size:14px"><option value="auto">Авто</option><option value="low">Низкая</option><option value="medium">Средняя</option><option value="high">Высокая</option><option value="ultra">Ультра</option></select></label>
   <p style="font-size:12px;opacity:.6;margin-top:10px">На телефоне: джойстик слева, обзор — свайп справа. Кнопки появляются, когда нужны.</p>
 </div>
 <div id="mp" class="screen hide">
@@ -207,6 +211,7 @@ canvas{display:block}
   <div id="tAct" class="tb hide"></div>
   <div id="tFish" class="tb hide">🎣</div>
   <div id="tFire" class="tb hide">🔫</div>
+  <div id="tBoom" class="tb hide">💥</div>
   <div id="tJump" class="tb hide">⤒</div>
   <div id="tReload" class="tb hide">⟳</div>
   <div id="tWeap" class="tb hide">✋</div>

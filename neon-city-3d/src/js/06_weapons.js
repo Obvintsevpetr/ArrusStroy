@@ -1,26 +1,17 @@
 // ============================================================
 // FX pools, weapons (viewmodels + hitscan), fishing rod
 // ============================================================
-const parts = [];
-for (let i = 0; i < 180; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, transparent: true, depthWrite: false })); s.visible = false; scene.add(s); parts.push({ s, life: 0 }); }
-let partIdx = 0;
-function part(x, y, z, vx, vy, vz, col, size, life, grow = 0, grav = 0, add = false) {
-  const p = parts[partIdx++ % parts.length];
-  p.s.visible = true; p.s.position.set(x, y, z); p.v = [vx, vy, vz]; p.life = p.max = life; p.size = size; p.grow = grow; p.grav = grav;
-  p.s.material.color.setHex(col); p.s.material.blending = add ? THREE.AdditiveBlending : THREE.NormalBlending; p.s.scale.set(size, size, 1);
-}
 function spark(x, y, z, n) { for (let i = 0; i < n; i++) part(x, y, z, R(-4, 4), R(1, 5), R(-4, 4), 0xffdd88, 0.12, R(0.2, 0.4), 0, -12, true); }
 function dust(x, y, z, n = 5) { for (let i = 0; i < n; i++) part(x, y, z, R(-1, 1), R(0.5, 2), R(-1, 1), 0x9a9080, R(0.2, 0.35), R(0.4, 0.8), 0.8, -2); }
 function bloodFx(x, y, z, n = 12, dx = 0, dz = 0) { for (let i = 0; i < n; i++) part(x, y, z, R(-1.5, 1.5) + dx * 3, R(0, 2.5), R(-1.5, 1.5) + dz * 3, 0x7a0000, R(0.08, 0.18), R(0.4, 0.8), 0, -12); }
 function splashFx(x, z, n = 14, s = 1) { for (let i = 0; i < n; i++) part(x, -0.5, z, R(-1, 1) * s, R(1.5, 4) * s, R(-1, 1) * s, 0xdfefff, R(0.08, 0.16), R(0.4, 0.8), 0, -12); }
 const decals = []; let decIdx = 0;
 const decGeo = new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2);
-for (let i = 0; i < 80; i++) { const m = new THREE.Mesh(decGeo, new THREE.MeshLambertMaterial({ color: 0x5a0000, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.visible = false; m.receiveShadow = true; scene.add(m); decals.push(m); }
+for (let i = 0; i < 80; i++) { const m = new THREE.Mesh(decGeo, stdMat({ color: 0x5a0000, transparent: true, opacity: 0.85, roughness: .25, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.visible = false; m.receiveShadow = true; scene.add(m); decals.push(m); }
 function decal(x, z, r, col, y = 0.03, grow) { const m = decals[decIdx++ % decals.length]; m.visible = true; m.position.set(x, y, z); m.scale.set(grow ? 0.1 : r, 1, (grow ? 0.1 : r) * R(0.7, 1)); m.userData.target = r; m.userData.grow = grow; m.rotation.y = R(0, 7); m.material.color.setHex(col); return m; }
 const tracers = []; let trIdx = 0;
 for (let i = 0; i < 24; i++) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 3)); const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xffeeaa, transparent: true, toneMapped: false })); l.visible = false; l.frustumCulled = false; scene.add(l); tracers.push({ l, life: 0 }); }
 function tracer(a, b) { const t = tracers[trIdx++ % tracers.length]; const p = t.l.geometry.attributes.position; p.setXYZ(0, a.x, a.y, a.z); p.setXYZ(1, b.x, b.y, b.z); p.needsUpdate = true; t.l.visible = true; t.life = 0.06; }
-const flashLight = new THREE.PointLight(0xffaa44, 0, 22, 2); scene.add(flashLight);
 const casings = []; const casingGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.025, 6).rotateZ(Math.PI / 2), casingMat = phong(0xc8a040, 100, 0xffffff);
 for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(casingGeo, casingMat); m.visible = false; scene.add(m); casings.push({ m, v: new THREE.Vector3(), life: 0 }); }
 let casIdx = 0;
@@ -101,10 +92,10 @@ const vmState = { draw: 0, recoil: 0, kick: 0, reloadT: 0, pumpT: 0, ads: 0, swa
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3(), _t = new THREE.Vector3();
 function rayWall(o, d, maxD) {
   let lastCell = -1;
-  for (let t = 0.2; t < maxD; t += 0.2) {
+  for (let t = 0.12; t < maxD; t += 0.12) {
     const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
-    if (y < 0) return t;
-    const c = cg(x, z); if ((c == 1) && y < hg(x, z)) return t;
+    if (y < -.12 || (y < 0 && groundH(x, z) == 0 && x < 288)) return t;
+    const c = cg(x, z); if ((c == 1 || c == 5) && y < hg(x, z)) return t; if (c == 4 && voxSolid(x, y, z)) return t;
     const cell = Math.floor(x) * 4000 + Math.floor(z);
     if (cell != lastCell) { lastCell = cell; for (const p of polesNear(x, z)) if (y < p.h && d2(x, z, p.x, p.z) < p.r * 0.8) return t; }
   }
@@ -113,12 +104,12 @@ function rayWall(o, d, maxD) {
 function rayPed(o, d, p) {
   const sc = p.m.look.scale || 1;
   // head sphere
-  const hx = p.x, hy = (p.ducked ? 0.9 : 1.63) * sc, hz = p.z;
+  const hx = p.x, hy = (p.ducked ? 0.9 : 1.70) * sc + (p.y || 0), hz = p.z;
   const ox = o.x - hx, oy = o.y - hy, oz = o.z - hz, b = ox * d.x + oy * d.y + oz * d.z, c = ox * ox + oy * oy + oz * oz - 0.15 * 0.15, disc = b * b - c;
   let best = null;
   if (disc > 0) { const t = -b - Math.sqrt(disc); if (t > 0) best = { t, head: true }; }
   const dx = p.x - o.x, dz = p.z - o.z, dd = d.x * d.x + d.z * d.z; if (dd > 1e-6) {
-    const t = (dx * d.x + dz * d.z) / dd; if (t > 0) { const cx = o.x + d.x * t - p.x, cz = o.z + d.z * t - p.z; const rr = 0.27 * sc; if (cx * cx + cz * cz < rr * rr) { const y = o.y + d.y * t; if (y > 0 && y < (p.ducked ? 0.85 : 1.48) * sc && (!best || t < best.t)) best = { t, head: false }; } }
+    const t = (dx * d.x + dz * d.z) / dd; if (t > 0) { const cx = o.x + d.x * t - p.x, cz = o.z + d.z * t - p.z; const rr = 0.27 * sc; if (cx * cx + cz * cz < rr * rr) { const y = o.y + d.y * t - (p.y || 0); if (y > 0 && y < (p.ducked ? 0.85 : 1.54) * sc && (!best || t < best.t)) best = { t, head: false }; } }
   }
   return best;
 }
@@ -139,7 +130,7 @@ function castRay(o, d, range, ignoreCar) {
 // ---------------- fishing rod viewmodel ----------------
 const rod = (() => {
   const g = new THREE.Group(), cork = canvasTex(32, 64, c => { c.fillStyle = '#b88a5a'; c.fillRect(0, 0, 32, 64); for (let i = 0; i < 120; i++) { c.fillStyle = `rgba(${Math.random() < .5 ? '90,60,30' : '230,200,160'},.5)`; c.fillRect(Math.random() * 32, Math.random() * 64, 2, 1); } }, true);
-  const corkM = new THREE.MeshLambertMaterial({ map: cork }), blankM = phong(0x1a3a5a, 90, 0xaaaaaa), chromeM = phong(0xcccccc, 150, 0xffffff), reelM = phong(0x2a2a2a, 80, 0x888888), goldM = phong(0xc8a040, 120, 0xffffff);
+  const corkM = stdMat({ map: cork }), blankM = phong(0x1a3a5a, 90, 0xaaaaaa), chromeM = phong(0xcccccc, 150, 0xffffff), reelM = phong(0x2a2a2a, 80, 0x888888), goldM = phong(0xc8a040, 120, 0xffffff);
   cylz(g, corkM, 0.016, 0.26, 0, 0, 0.1, 12); cylz(g, phong(0x111111, 30), 0.02, 0.025, 0, 0, 0.235, 12); cylz(g, chromeM, 0.013, 0.08, 0, 0, -0.065, 12);
   // reel under the rod
   const reel = new THREE.Group(); reel.position.set(0, -0.055, -0.04); g.add(reel);
@@ -179,8 +170,8 @@ function makeFish(col, size, boot) {
     const m = phong(col, 80, 0xaaaaaa), belly = phong(new THREE.Color(col).lerp(new THREE.Color(0xffffff), 0.6).getHex(), 60);
     const b = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10).scale(0.06, 0.2, 0.035), m); g.add(b);
     const bl = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8).scale(0.052, 0.17, 0.03), belly); bl.position.set(0.012, 0, 0); g.add(bl);
-    const tail = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(-0.07, -0.1), new THREE.Vector2(0.07, -0.1)])), new THREE.MeshPhongMaterial({ color: col, side: THREE.DoubleSide })); tail.position.y = -0.18; tail.rotation.y = Math.PI / 2; g.add(tail);
-    const fin = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, 0.06), new THREE.Vector2(0.05, -0.04), new THREE.Vector2(0, -0.06)])), new THREE.MeshPhongMaterial({ color: col, side: THREE.DoubleSide })); fin.position.set(-0.055, 0, 0); fin.rotation.y = Math.PI / 2; g.add(fin);
+    const tail = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(-0.07, -0.1), new THREE.Vector2(0.07, -0.1)])), stdMat({ color: col, side: THREE.DoubleSide })); tail.position.y = -0.18; tail.rotation.y = Math.PI / 2; g.add(tail);
+    const fin = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, 0.06), new THREE.Vector2(0.05, -0.04), new THREE.Vector2(0, -0.06)])), stdMat({ color: col, side: THREE.DoubleSide })); fin.position.set(-0.055, 0, 0); fin.rotation.y = Math.PI / 2; g.add(fin);
     for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 6), mat(0x111111)); e.position.set(0.02, 0.15, s * 0.03); g.add(e); }
   }
   g.scale.setScalar(size); g.traverse(o => { if (o.isMesh) o.renderOrder = 6; });
