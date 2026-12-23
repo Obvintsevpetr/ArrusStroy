@@ -40,6 +40,8 @@ const carPaint = (col, k = 'sedan') => cachedMat('car' + col + k, () => { const 
   if(p.x>${f4(c.L / 2 - .32)}&&n.x>.25){ float gz=min(${k == 'sport' ? '.62' : '.44'}-abs(p.z),.085-abs(p.y-${f4(c.gy)})); if(gz>0.){ blk=1.; float sl=step(.55,fract(p.y*42.)); g_n.y+=(sl-.5)*.7; if(gz<.012){ blk=0.; diffuseColor.rgb=vec3(.7); g_rough=.12; g_metal=1.; } else if(sl>.5){ blk=2.; } } }
   float du=smoothstep(.80,.30,p.y)*(.25+.5*fbm2(p.xz*3.+p.y*2.)); g_n+=(vec3(h31(fl3+3.),h31(fl3+5.),fl)-.5)*.045*smoothstep(7.,1.,cd)*(1.-min(blk,1.));
   if(blk>.5){ diffuseColor.rgb=blk>1.5?vec3(.05):vec3(.016); g_rough=.42; g_metal=0.; } diffuseColor.rgb*=1.-.9*gap; g_rough=mix(g_rough,.95,gap); g_metal*=1.-gap; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.17,.15,.12),du*.38); g_rough=mix(g_rough,.85,du*.5); } }`, after: sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n').replace('material.clearcoat = clearcoat;', 'material.clearcoat = clearcoat;'); } }); });
+// window triangles only: the glass pass does not need the rest of the body
+function carGlassGeo(k) { const key = 'g:' + k; if (carGeos[key]) return carGeos[key]; const src = carGeo(k), min = CARSH[k.replace('_l', '')].belt - .15, P = src.attributes.position.array, I = src.index.array, out = []; for (let i = 0; i < I.length; i += 3) if (P[I[i] * 3 + 1] > min || P[I[i + 1] * 3 + 1] > min || P[I[i + 2] * 3 + 1] > min) out.push(I[i], I[i + 1], I[i + 2]); const g = new THREE.BufferGeometry(); g.setAttribute('position', src.attributes.position); g.setAttribute('normal', src.attributes.normal); g.setIndex(new THREE.BufferAttribute(new Uint16Array(out), 1)); g.boundingSphere = src.boundingSphere; g.shared = true; return carGeos[key] = g; }
 const carGlass = k => cachedMat('cgl' + k, () => patchStd(new THREE.MeshStandardMaterial({ color: 0x0a1014, transparent: true, opacity: .5, roughness: .03, metalness: .3, depthWrite: false }), { id: 'cglass' + k, detail: false, fpars: winGLSL(k), body: `{ if(vOP.y<${f4(CARSH[k].belt - .1)}||winD(vOP,normalize(vON))<=0.) discard; vec3 V=normalize(cameraPosition-vWP); float fr=pow(1.-abs(dot(V,wN)),4.); diffuseColor.a=mix(.42,.95,fr); }` }));
 const wheelGeo = (() => {
   const L = [];
@@ -62,7 +64,7 @@ function makeCarMesh(col, type) {
   const T = CAR_TYPES[type], L = T.L, Wd = T.Wd, g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const key = type == 'taxi' || type == 'cop' ? 'sedan' : type, paintM = carPaint(col, key), gh = T.gh, zi = Wd / 2 - 0.13, fy = T.lower()[0][1], floorY = fy + 0.08;
   const paint = new THREE.Mesh(carGeo(key), paintM); paint.castShadow = paint.receiveShadow = true; body.add(paint);
-  const glass = new THREE.Mesh(carGeo(key), carGlass(key)); glass.renderOrder = 3; body.add(glass);
+  const glass = new THREE.Mesh(carGlassGeo(key), carGlass(key)); glass.renderOrder = 3; body.add(glass);
   // small parts
   const tr = new Batch(M_PLAIN), wx0 = CARSH[key].wx, belt0 = CARSH[key].belt, hwb = Wd / 2;
   for (const s of [-1, 1]) {
@@ -118,7 +120,7 @@ function makeCarMesh(col, type) {
   }
   if (type == 'taxi') { const ts = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.7), new THREE.MeshBasicMaterial({ map: textTex('ТАКСИ', '#111111', '#ffd84f'), toneMapped: false })); ts.position.set(-.30, 1.55, 0); body.add(ts); }
   scene.add(g);
-  return { g, body, paint, glass, hl, tailM, rl, inter, wheels, bar, sw: swi, needles, eye: new THREE.Vector3(...T.eye), driver: null, paintM, lodK: key, near: true };
+  return { g, body, paint, glass, hl, tl, tailM, rl, inter, wheels, bar, sw: swi, needles, eye: new THREE.Vector3(...T.eye), driver: null, paintM, lodK: key, near: true };
 }
 const gaugeTex = canvasTex(256, 112, (c) => {
   c.fillStyle = '#060606'; c.fillRect(0, 0, 256, 112);
@@ -177,9 +179,10 @@ function spawnCop() {
     newCar(p.x, p.z, Math.atan2(player.z - p.z, player.x - p.x), 'cop'); return;
   }
 }
-function removeCar(c) { if (c.m.driver) disposePerson(c.m.driver); scene.remove(c.m.g); c.m.g.traverse(o => { if (o.isMesh && o.geometry !== wheelGeo && o.geometry !== plateGeo && o.geometry !== CSHADOW && !o.geometry.shared) o.geometry.dispose(); }); c.removed = true; }
+const wheelGeoL = (() => { const b = new Batch(), c = new THREE.CylinderGeometry(.35, .35, .24, 14).rotateX(Math.PI / 2), h = new THREE.CylinderGeometry(.21, .21, .25, 10).rotateX(Math.PI / 2); b.add(c, 0x0c0c0d); b.add(h, 0x85888c); return mergeGeos(b.list); })();
+function removeCar(c) { if (c.m.driver) disposePerson(c.m.driver); scene.remove(c.m.g); c.m.g.traverse(o => { if (o.isMesh && o.geometry !== wheelGeo && o.geometry !== wheelGeoL && o.geometry !== plateGeo && o.geometry !== CSHADOW && !o.geometry.shared) o.geometry.dispose(); }); c.removed = true; }
 function syncCar(c, dt) {
-  if (!c.m.turret && c.m.lodK) { const near = d2(c.x, c.z, camPos.x, camPos.z) < (QUAL >= 2 ? 34 : 18); if (near != c.m.near) { c.m.near = near; const g = carGeo(c.m.lodK + (near ? '' : '_l')); c.m.paint.geometry = g; c.m.glass.geometry = g; } }
+  if (!c.m.turret && c.m.lodK) { const near = d2(c.x, c.z, camPos.x, camPos.z) < (QUAL >= 2 ? 34 : QUAL ? 18 : 9); if (near != c.m.near) { c.m.near = near; const g = carGeo(c.m.lodK + (near ? '' : '_l')); c.m.paint.geometry = g; c.m.glass.geometry = carGlassGeo(c.m.lodK + (near ? '' : '_l')); for (const w of c.m.wheels) w.geometry = near ? wheelGeo : wheelGeoL; c.m.hl.geometry = carGeo(c.m.lodK + '_h' + (near ? '' : '_l')); c.m.tl.geometry = carGeo(c.m.lodK + '_t' + (near ? '' : '_l')); } }
   const gy = cg(c.x, c.z) == 5 ? hg(c.x, c.z) * .8 : groundH(c.x, c.z); c.y = c.y === undefined ? gy : dt > 0 ? smooth(c.y, gy, 9, dt) : c.y; if (c.vyk) { c.hop = (c.hop || 0) + c.vyk * dt; c.vyk -= 12 * dt; if (c.hop <= 0) { c.hop = 0; c.vyk = 0; } }
   c.m.g.position.set(c.x, c.y + (c.hop || 0), c.z); if (c.m.turret) stepTank(c, dt); c.m.g.rotation.y = -c.a;
   for (const w of c.m.wheels) { w.rotation.z = -c.wheelRot; w.rotation.y = w.position.x > 0 ? -c.steer * 0.55 : 0; }

@@ -115,9 +115,9 @@ ${o.fpars || ''}`);
     f = f.replace('#include <metalnessmap_fragment>', `float metalnessFactor=metalness; g_metal=metalness;`);
     f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 vec3 wN=inverseTransformDirection(normal,viewMatrix); vec3 oN=normalize(vON); g_far=farShadow(vWP+wN*.15); g_sky=skyVis(vWP,wN); ${o.detail === false ? '' : `{ // tri-planar (dominant axis) detail from the texture arrays
- float lay=${o.mid ? 'floor(vMid+.5)' : (o.layer || 0).toFixed(1)}; float sc=MS[int(lay)]; vec3 an=abs(oN); vec2 uv; vec3 T,B; if(an.y>=an.x&&an.y>=an.z){ uv=vOP.xz; T=vec3(1,0,0);B=vec3(0,0,1);} else if(an.x>an.z){ uv=vec2(vOP.z,vOP.y); T=vec3(0,0,1);B=vec3(0,1,0);} else { uv=vOP.xy; T=vec3(1,0,0);B=vec3(0,1,0);} uv/=sc;
+ float lay=${o.two ? 'vMid<6.?0.:' + (o.two).toFixed(1) : o.mid ? 'floor(vMid+.5)' : (o.layer || 0).toFixed(1)}; float sc=MS[int(lay)]*${(o.scl || 1).toFixed(3)}; vec3 an=abs(oN); vec2 uv; vec3 T,B; if(an.y>=an.x&&an.y>=an.z){ uv=vOP.xz; T=vec3(1,0,0);B=vec3(0,0,1);} else if(an.x>an.z){ uv=vec2(vOP.z,vOP.y); T=vec3(0,0,1);B=vec3(0,1,0);} else { uv=vOP.xy; T=vec3(1,0,0);B=vec3(0,1,0);} uv/=sc;
  vec4 a=texture(uTA,vec3(uv,lay)); vec4 q=texture(uTN,vec3(uv,lay)); float mac=vnoise(vOP.xz*.35+vOP.y*.5)*.24+.88; if(lay>.5) diffuseColor.rgb*=a.rgb*a.rgb*mac*${(o.gain || 1.25).toFixed(2)}; else diffuseColor.rgb*=.94+.06*a.r;
- vec2 nn=q.xy*2.-1.; g_n=(T*nn.x+B*nn.y)*(lay<.5?.15:1.); g_ao=q.a; if(lay>.5){ g_rough=q.z; } }`}
+ vec2 nn=q.xy*2.-1.; g_n=(T*nn.x+B*nn.y)*(lay<.5?.15:${(o.nrm ?? 1).toFixed(2)}); g_ao=q.a; if(lay>.5){ g_rough=q.z; } }`}
 ${o.body || ''}
 { // rain-wet surfaces: darker and glossier where the sky can reach them
  float up=clamp(wN.y,0.,1.); float w=uWet*smoothstep(.2,.8,g_sky)*(.35+.65*up); diffuseColor.rgb*=1.-.38*w; g_rough=mix(g_rough,g_rough*.42,w); }

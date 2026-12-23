@@ -11,15 +11,14 @@ t = t.replace('/*GAME*/', game, 1)
 (d / 'index.html').write_text(t, encoding='utf-8')
 (d / 'build').mkdir(exist_ok=True)
 (d / 'build/game.js').write_text(game, encoding='utf-8')
-# artifact variant: body content only (the artifact host adds the document skeleton); no PeerJS (WebRTC is blocked there)
-a = (d / 'src/template.html').read_text(encoding='utf-8')
-head_end = a.index('</head>')
-head = a[:head_end]
-title = head[head.index('<title>'):head.index('</title>') + 8]
-style = head[head.index('<style>'):head.index('</style>') + 8]
-body = a[a.index('<body>') + 6:a.index('</body>')]
-body = body.replace('<script>/*PEER*/</script>\n', '')
-art = title + '\n<meta name="claude:viewport-fit-sides" content="cover">\n' + style + body
-art = art.replace('/*THREE*/', (d / 'src/three.min.js').read_text(encoding='utf-8'), 1).replace('/*GAME*/', game, 1)
+# artifact variant: the same document without PeerJS (WebRTC is blocked there), plus the search description
+SEARCH = ('Браузерная 3D-игра от первого лица с открытым миром «Неон-Сити»: сюжет из шести миссий, машины, танк, рыбалка, магазины и мультиплеер. '
+          'Здания разрушаются по кусочкам из гранатомёта, взрывчатки, кувалды и танка и могут рухнуть целиком. '
+          'Реалистичный город с погодой, сменой дня и ночи, мокрым асфальтом и отражениями. First-person open-world sandbox with destructible voxel buildings.')
+a = (d / 'src/template.html').read_text(encoding='utf-8').replace('<script>/*PEER*/</script>\n', '', 1)
+assert '/*PEER*/' not in a
+a = a.replace('</title>', '</title>\n<meta name="claude:search" content="' + SEARCH + '">\n<meta name="claude:viewport-fit-sides" content="cover">', 1)
+a = a.replace(',viewport-fit=cover', '', 1)
+art = a.replace('/*THREE*/', (d / 'src/three.min.js').read_text(encoding='utf-8'), 1).replace('/*GAME*/', game, 1)
 (d / 'build/artifact.html').write_text(art, encoding='utf-8')
 print('index.html', len(t) // 1024, 'KB from', len(parts), 'modules')

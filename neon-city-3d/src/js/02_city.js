@@ -121,7 +121,9 @@ function tree(x, z, s = 1, palm) {
   } else {
     const H = 2.3 * s, tx = R(-.15, .15), tz = R(-.15, .15); limb(x, 0, z, x + tx, H, z + tz, .19 * s, .14 * s, 8); const tips = [], base = lin(pick([0x44682a, 0x527634, 0x3c5e28, 0x5e7a30, 0x4a7030]));
     const nb = 5; for (let i = 0; i < nb; i++) { const a = i / nb * 6.28 + R(0, .8), r = R(.9, 1.5) * s, y = H + R(1.1, 2.3) * s, ex = x + Math.cos(a) * r, ez = z + Math.sin(a) * r; limb(x + tx, H - .15, z + tz, ex, y, ez, .085 * s, .035 * s, 5); tips.push([ex, y, ez, R(.95, 1.35) * s]); } tips.push([x + tx, H + 2.7 * s, z + tz, 1.35 * s]); limb(x + tx, H, z + tz, x + tx, H + 2.5 * s, z + tz, .11 * s, .04 * s, 5);
-    const n = QUAL >= 2 ? 26 : QUAL == 1 ? 17 : 10, sz = QUAL >= 2 ? .46 : .62; for (const [cx, cy, cz, r] of tips) for (let k = 0; k < n; k++) { const u = rnd() * 2 - 1, a = rnd() * 6.28, q = Math.sqrt(1 - u * u), rr = r * Math.pow(rnd(), .4), dx = q * Math.cos(a), dy = u * .8, dz = q * Math.sin(a); const px = cx + dx * rr, py = cy + dy * rr, pz = cz + dz * rr; let nx = px - x, ny = (py - H - 1.2 * s) * 1.1 + .4, nz = pz - z; const l = Math.hypot(nx, ny, nz) || 1; const sh = .5 + .5 * rr / r, v = .8 + .4 * rnd(); leafCard(leafB, px, py, pz, sz * s * (.8 + .5 * rnd()), nx / l, ny / l, nz / l, [base[0] * sh * v, base[1] * sh * v, base[2] * sh * v], .5 + .5 * rr / r); }
+    const cs = seed; // the number of leaves depends on the quality level, the city must not
+    const n = QUAL >= 2 ? 26 : QUAL == 1 ? 17 : 10, sz = QUAL >= 2 ? .46 : .62; for (const [cx, cy, cz, r] of tips) for (let k = 0; k < n; k++) { const u = Math.random() * 2 - 1, a = Math.random() * 6.28, q = Math.sqrt(1 - u * u), rr = r * Math.pow(Math.random(), .4), dx = q * Math.cos(a), dy = u * .8, dz = q * Math.sin(a); const px = cx + dx * rr, py = cy + dy * rr, pz = cz + dz * rr; let nx = px - x, ny = (py - H - 1.2 * s) * 1.1 + .4, nz = pz - z; const l = Math.hypot(nx, ny, nz) || 1; const sh = .5 + .5 * rr / r, v = .8 + .4 * Math.random(); leafCard(leafB, px, py, pz, sz * s * (.8 + .5 * Math.random()), nx / l, ny / l, nz / l, [base[0] * sh * v, base[1] * sh * v, base[2] * sh * v], .5 + .5 * rr / r); }
+    seed = cs;
     withMid(pB, M_SOIL, () => pB.box(x, .02, z, 1.3, .06, 1.3, 0xffffff)); metalB.box(x, .05, z - .68, 1.45, .06, .06, 0x33363a); metalB.box(x, .05, z + .68, 1.45, .06, .06, 0x33363a); metalB.box(x - .68, .05, z, .06, .06, 1.45, 0x33363a); metalB.box(x + .68, .05, z, .06, .06, 1.45, 0x33363a);
   }
   addPole(x, z, 0.24 * s);
@@ -311,15 +313,17 @@ discoBall.position.set(96, 7.8, 96); scene.add(discoBall);
 const clubLights = [0xff3fd0, 0x3fdcff, 0xb46bff].map(c => { return { color: c, position: new THREE.Vector3(96, 7, 96), intensity: 2.2 }; });
 const beams = [];
 for (let i = 0; i < 6; i++) {
-  const g = new THREE.ConeGeometry(1.6, 9, 16, 1, true); g.translate(0, -4.5, 0);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: [0xff3fd0, 0x3fdcff, 0xffd84f][i % 3], transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  const g = new THREE.ConeGeometry(1.6, 9, 40, 1, true); g.translate(0, -4.5, 0);
+  // light shaft: bright at the lamp, fades along its length and towards the silhouette
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color([0xff50c0, 0x40e0ff, 0xffc050, 0x9060ff, 0x50ff90, 0xff5060][i % 6]) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'varying vec3 vN,vV; varying float h; void main(){ vec4 q=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-q.xyz); h=-position.y/9.; gl_Position=projectionMatrix*q; }', fragmentShader: 'uniform vec3 c; varying vec3 vN,vV; varying float h; void main(){ float e=pow(abs(dot(normalize(vN),normalize(vV))),2.2); gl_FragColor=vec4(c*e*.22*pow(1.-h,1.4)*smoothstep(0.,.05,h+.03),1.); }' }));
   m.position.set(84 + (i % 3) * 12, 8.8, i < 3 ? 84 : 108); scene.add(m); beams.push(m);
 }
 
 // ---------------- SHOPS (enterable) ----------------
+const farHide = []; // small stuff that is only drawn near the camera
 function makeShop(key, x0, z0, x1, z1, title, col, kind) {
   const hh = 4.6, t = 0.3, dx = (x0 + x1) / 2, dw = 1.2;
-  const B2 = new Batch(), wc = kind == 'gun' ? 0x9a8a72 : 0xd8d4cc;
+  const B2 = new Batch(), goodsB = new Batch(), wc = kind == 'gun' ? 0x9a8a72 : 0xb9b4aa;
   B2.box((x0 + x1) / 2, hh / 2, z0 + t / 2, x1 - x0, hh, t, wc); B2.box(x0 + t / 2, hh / 2, (z0 + z1) / 2, t, hh, z1 - z0, wc); B2.box(x1 - t / 2, hh / 2, (z0 + z1) / 2, t, hh, z1 - z0, wc);
   // front: low wall + top band + pillars, glass in between, door gap
   B2.box((x0 + x1) / 2, 0.35, z1 - t / 2, x1 - x0, 0.7, t, 0x2a2a2a); B2.box((x0 + x1) / 2, 3.9, z1 - t / 2, x1 - x0, 1.4, t, 0x2a2a2a);
@@ -348,14 +352,19 @@ function makeShop(key, x0, z0, x1, z1, title, col, kind) {
       B2.box(sx, 0.1, (sz0 + sz1) / 2, 1.1, 0.2, sz1 - sz0, 0x707070); B2.box(sx, 0.9, (sz0 + sz1) / 2, 0.08, 1.8, sz1 - sz0, 0xd0d0d0);
       for (let lv = 0; lv < 4; lv++) {
         B2.box(sx, 0.3 + lv * 0.45, (sz0 + sz1) / 2, 1.0, 0.04, sz1 - sz0, 0xbbbbbb);
-        for (let z = sz0 + 0.15; z < sz1 - 0.15; z += R(0.16, 0.3)) for (const side of [-1, 1]) { const hgt = R(0.15, 0.34); B2.box(sx + side * 0.28, 0.32 + lv * 0.45 + hgt / 2, z, 0.3, hgt, R(0.08, 0.14), pick([0xd03030, 0x30a0d0, 0xe0c020, 0x30b050, 0xe07020, 0xffffff, 0x8040c0, 0xf0a0c0])); }
+        // goods stand in runs of the same product: boxes, tins, bottles
+        for (const side of [-1, 1]) for (let z = sz0 + 0.1; z < sz1 - 0.3;) {
+          const kindG = Math.floor(rnd() * 3), w = [R(.11, .19), .08, .085][kindG], hg = [R(.2, .32), .12, .27][kindG], c = pick([0x8c2f26, 0x2f5d7c, 0xb8923a, 0x3f6b3c, 0xa85a2c, 0xd9d2c0, 0x54406a, 0xc9b8a0, 0x7a1f2c, 0xe6e2d8, 0x2c4438]), n = 3 + Math.floor(rnd() * 5);
+          for (let k = 0; k < n && z < sz1 - .1; k++, z += w + .012) for (const dp of kindG ? [.40, .29] : [.33]) { const X = sx + side * dp, y = .32 + lv * .45; if (rnd() < .06) continue; if (!kindG) { goodsB.box(X, y + hg / 2, z, .22, hg, w, c); goodsB.box(X + side * .111, y + hg * .62, z, .003, hg * .3, w * .8, 0xe8e2d4); } else { goodsB.cyl(X, y + hg * (kindG == 2 ? .36 : .5), z, w / 2, w / 2, hg * (kindG == 2 ? .72 : 1), 8, c); if (kindG == 2) goodsB.cyl(X, y + hg * .86, z, .013, .03, hg * .28, 6, c); else goodsB.cyl(X, y + hg * .5, z, w / 2 + .001, w / 2 + .001, hg * .5, 8, 0xe8e2d4); } }
+          z += .03;
+        }
       }
       cgFill(sx - 0.6, sz0, sx + 0.6, sz1, 1, 2);
     }
     // fridges on back wall
     for (let x = x0 + 1.2; x < x1 - 1.5; x += 1.4) {
       B2.box(x, 1.1, z0 + 0.75, 1.3, 2.2, 0.9, 0xeeeeee);
-      for (let lv = 0; lv < 4; lv++) for (let k = 0; k < 6; k++) glowB.cyl(x - 0.5 + k * 0.2, 0.45 + lv * 0.45, z0 + 1.05, 0.05, 0.05, 0.3, 6, pick([0xff3030, 0x30ff60, 0xffe030, 0x30a0ff, 0xff8a30]));
+      for (let lv = 0; lv < 4; lv++) for (let k = 0; k < 6; k++) B2.cyl(x - 0.5 + k * 0.2, 0.45 + lv * 0.45, z0 + 1.23, 0.042, 0.042, 0.26, 8, pick([0x9c2a22, 0x2f7a40, 0xc49a30, 0x2c5f8c, 0xb8602c, 0xd8d8d0]));
     }
     cgFill(x0, z0, x1, z0 + 1.3, 1, 2.2);
     // counter by the door
@@ -381,7 +390,8 @@ function makeShop(key, x0, z0, x1, z1, title, col, kind) {
     for (const z of [z0 + 6, z0 + 9]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.12), stdMat({ map: tg })); p.position.set(x0 + t + 0.02, 2, z); p.rotation.y = Math.PI / 2; scene.add(p); }
     counter.x = (x0 + x1) / 2; counter.z = z0 + 5.6; counter.clerk = { x: (x0 + x1) / 2, z: z0 + 3, a: Math.PI / 2 };
   }
-  B2.mesh(vcMat, { receive: true, cast: false });
+  B2.mesh(vcMat, { receive: true, cast: true });
+  if (goodsB.list.length) farHide.push({ m: goodsB.mesh(vcMat, { receive: true, cast: false }), x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: 42 });
   SHOPS[key] = { x0, z0, x1, z1, door: { x: dx, z: z1 }, counter, title, kind };
   POIS.push({ x: dx, z: z1 + 2, icon: kind == 'gun' ? '🔫' : '🛒', name: title, col });
 }

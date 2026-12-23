@@ -29,14 +29,14 @@ function bodyPart(name) { // decode a sculpted part: positions, normals, region 
 }
 // region order: skin, top, legs, shoe, hair, eye, iris, lip, brow, belt, sole, cap, nail
 const PMID = { skin: .25, hair: .4, eye: .1 };
-const PERSON_BODY = `{ if(vMid<.49){ if(vMid>.34){ float st=vnoise(vec2(vOP.z*320.+vOP.x*60.,vOP.y*22.+vOP.x*30.)); diffuseColor.rgb*=.62+.75*st; g_rough=.42; } else if(vMid>.18){ vec3 V=normalize(cameraPosition-vWP); float po=vnoise(vOP.xy*900.+vOP.z*700.); g_rough=.50+.12*po; float rim=pow(1.-max(0.,dot(wN,V)),2.); float w=clamp(dot(wN,uSun)*.5+.5,0.,1.); totalEmissiveRadiance+=diffuseColor.rgb*vec3(.34,.09,.05)*uAmb*(w*(1.-w)*1.6+rim*.25)*g_sky; } else { g_rough=.06; } } }`;
-const personMat = patchStd(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { id: 'person', mid: true, fpars: 'uniform vec3 uAmb;', body: PERSON_BODY });
+const PERSON_BODY = `{ if(vMid<.49){ if(vMid>.34){ float st=vnoise(vec2(vOP.z*320.+vOP.x*60.,vOP.y*22.+vOP.x*30.)); diffuseColor.rgb*=.62+.75*st; g_rough=.42; } else if(vMid>.18){ vec3 V=normalize(cameraPosition-vWP); float po=vnoise(vOP.xy*900.+vOP.z*700.); g_rough=.50+.12*po; float rim=pow(1.-max(0.,dot(wN,V)),2.); float w=clamp(dot(wN,uSun)*.5+.5,0.,1.); totalEmissiveRadiance+=diffuseColor.rgb*vec3(.16,.05,.03)*uAmb*(w*(1.-w)*1.6+rim*.25)*g_sky; } else { g_rough=.06; } } }`;
+const personMat = patchStd(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { id: 'person', mid: true, two: M_FABRIC, scl: .28, nrm: .3, fpars: 'uniform vec3 uAmb;', body: PERSON_BODY });
 function buildBody(o, lod) {
   const f = o.female, sx = lod ? '_l' : '', L = ['body' + (f ? o.dress ? 'D' : 'F' : 'M'), 'arm' + (f ? 'F' : 'M') + (o.longSleeve || o.jacket ? 'L' : 'S'), 'hand', 'head' + (f ? 'F' : 'M')]; if (o.hairStyle != 'bald') L.push('hair_' + (BODY_DATA['hair_' + o.hairStyle + sx] || partCache['hair_' + o.hairStyle + sx] ? o.hairStyle : 'short'));
   const P = L.map(k => bodyPart(k + sx)); let nv = 0, ni = 0; for (const p of P) { nv += p.n; ni += p.t; }
   const col = (h, k = 1) => { const c = new THREE.Color(h); return [c.r * k, c.g * k, c.b * k]; }, skin = col(o.skin), hair = col(o.hair), top = o.dress && f ? o.dressCol ?? o.shirt : o.jacket || o.shirt;
   const tone = Math.min(1, skin[0] * 1.2), C = [skin, col(top), col(o.pants), col(o.shoes), hair, [.80, .78, .74], col(pick([0x3a2414, 0x2a1a10, 0x3f5a6a, 0x4a5a38])), f ? [skin[0] * .72, skin[1] * .34, skin[2] * .32] : [skin[0] * .80, skin[1] * .52, skin[2] * .48], hair.map(v => v * .8), [.02, .018, .016], [.07, .065, .06], col(o.capCol || 0x203060), skin];
-  const M = [PMID.skin, M_FABRIC, M_FABRIC, 0, PMID.hair, PMID.eye, PMID.eye, PMID.eye, PMID.hair, PMID.eye, 0, M_FABRIC, PMID.skin];
+  const M = [PMID.skin, M_FABRIC, M_FABRIC, 0, PMID.hair, PMID.eye, PMID.eye, PMID.skin, PMID.hair, PMID.eye, 0, M_FABRIC, PMID.skin];
   const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 3), co = new Uint8Array(nv * 3), mid = new Float32Array(nv), si = new Uint8Array(nv * 4), sw = new Uint8Array(nv * 4), ix = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let v = 0, q = 0; const enc = x => Math.round(Math.sqrt(clamp(x, 0, 1)) * 255);
   P.forEach((p, pi) => {
     pos.set(p.pos, v * 3); nor.set(p.nor, v * 3); for (let i = 0; i < p.t; i++) ix[q + i] = p.idx[i] + v; q += p.t; const head = pi == 3;
