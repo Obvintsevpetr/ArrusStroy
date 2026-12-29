@@ -12,7 +12,7 @@ t = t.replace('/*GAME*/', game, 1)
 (d / 'build').mkdir(exist_ok=True)
 (d / 'build/game.js').write_text(game, encoding='utf-8')
 # artifact variant: the same document without PeerJS (WebRTC is blocked there), plus the search description
-SEARCH = ('Браузерная 3D-игра от первого лица с открытым миром «Неон-Сити»: сюжет из шести миссий, машины, танк, истребитель и гонка по кольцам, рыбалка, магазины с оружием и тиром, мультиплеер — всё в одном мире. '
+SEARCH = ('Браузерная 3D-игра от первого лица с открытым миром «Неон-Сити»: сюжет из шести миссий, машины, танк, истребитель и гонка по кольцам, рыбалка, магазины с подробными товарами, заправки, разрушаемые здания, мультиплеер — всё в одном мире. '
           'Здания разрушаются по кусочкам из гранатомёта, взрывчатки, кувалды и танка и могут рухнуть целиком. '
           'Горы, фьорд, море, стеклянные башни, облака; погода, смена дня и ночи, мокрый асфальт и отражения. First-person open-world sandbox with destructible voxel buildings.')
 a = (d / 'src/template.html').read_text(encoding='utf-8').replace('<script>/*PEER*/</script>\n', '', 1)
