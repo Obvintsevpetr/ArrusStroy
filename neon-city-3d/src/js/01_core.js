@@ -88,10 +88,12 @@ function pointBlocked(x, z, y, door) {
   if (c == 5) return hg(x, z) > y + 0.6;
   return voxSolid(x, y + 0.62, z) || voxSolid(x, y + 1.1, z) || voxSolid(x, y + 1.6, z);
 }
+const rnow = { list: [], solid: [], lamps: [], key: '', t: 0 }; // furnished rooms near the player (06k_rooms)
 // circle (person) free test
 function circleBlocked(x, z, r, door, y = 0) {
   for (let i = 0; i < 9; i++) { const a = i * Math.PI / 4; if (i == 8 ? pointBlocked(x, z, y, door) : pointBlocked(x + Math.cos(a) * r, z + Math.sin(a) * r, y, door)) return true; }
   for (const p of polesNear(x, z)) if (y < p.h && d2(p.x, p.z, x, z) < p.r + r) return true;
+  if (rnow.solid.length) for (let i = 0; i < 5; i++) { const a = i * Math.PI / 2, q = i == 4 ? 0 : r; if (roomSolid(x + Math.cos(a) * q, z + Math.sin(a) * q, y)) return true; }
   return false;
 }
 cgFill(288, 0, WX, WZ, 2, 0);

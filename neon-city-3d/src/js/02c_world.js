@@ -85,7 +85,7 @@ for (const [z, lv] of [[160, 17], [160, 29], [310, 20], [310, 36], [480, 18], [4
   tagW(b); const L = x1 - x0, cx = (x0 + x1) / 2; for (let x = x0 + 6; x < x1 - 4; x += 12) { wM.box(x, by - .8, z - 2.6, 12.3, .3, .3, 0xb8c0c6, 0, ((x / 12 | 0) & 1 ? 1 : -1) * .1); wM.box(x, by - .8, z + 2.6, 12.3, .3, .3, 0xb8c0c6, 0, ((x / 12 | 0) & 1 ? -1 : 1) * .1); } wGlow.box(cx, by - .06, z, L - 8, .06, .5, 0x7fd8ff); tagW(null);
 }
 [[812, 80, 40, 24, 34, 0], [850, 215, 34, 26, 46, 4], [812, 565, 38, 30, 40, 3], [850, 440, 30, 28, 58, 0], [1262, 80, 30, 24, 40, 4], [1262, 225, 34, 24, 52, 3], [1205, 565, 28, 34, 66, 0], [1262, 410, 30, 40, 44, 4], [1100, 80, 22, 22, 30, 1], [955, 80, 24, 22, 28, 2]].forEach(([x, z, sx, sz, h, st], i) => {
-  const floors = Math.round((h - 4.5) / 3.5), b = newBld({ x0: x - sx / 2, x1: x + sx / 2, z0: z - sz / 2, z1: z + sz / 2, by: 1.4, floors, style: st, tint: st == 4 ? TINT[i % 3] : [0xd8e0ea, 0xffe0c0, 0xf2e2c2, 0xe8e4dc][st], nx: sx * 4, nz: sz * 4, roofY: GF + FL * floors, seed: 560 + i, kind: 'bay', use: ['office', 'flat', 'hotel'][i % 3] }); buildShell(b); hashBld(b); BAYB.push(b); tagW(b);
+  const floors = Math.round((h - 4.5) / 3.5), b = newBld({ x0: x - sx / 2, x1: x + sx / 2, z0: z - sz / 2, z1: z + sz / 2, by: 1.4, floors, style: st, tint: st == 4 ? TINT[i % 3] : [0xd8e0ea, 0xffe0c0, 0xf2e2c2, 0xe8e4dc][st], nx: sx * 4, nz: sz * 4, roofY: GF + FL * floors, seed: 560 + i, kind: 'bay', glf: 1, use: ['office', 'flat', 'hotel'][i % 3] }); buildShell(b); hashBld(b); BAYB.push(b); tagW(b);
   wC.box(x, 1.4, z, sx + 1.4, .22, sz + 1.4, 0xa8a49c); wM.box(x + sx * .2, 1.4 + b.h - .2, z, 6, 2.4, 4, 0x9aa0a4); tagW(null);
 }); popMesh(finishShells(QUAL >= 1), 9e9);
 // embankments of the canal

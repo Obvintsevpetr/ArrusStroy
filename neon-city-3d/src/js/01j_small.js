@@ -13,13 +13,13 @@ function woodHouse(cx, cz, w, d, two, tint, turn, k, shed) {
   const win = (q, L) => { const c = (q - 3) % 10, i = Math.floor((q - 3) / 10); if (q < 3 || q > L - 5 || (i + 1) * 10 > L - 3) return 0; return c >= 2 && c < 7 ? 1 : c == 1 || c == 7 ? 2 : 0; };
   const at = (u, v, y) => { // u, v from the corner of the house
     const inH = u >= 0 && v >= 0 && u < U && v < V, rv = Math.abs(v + .5 - V / 2), ry = F + H + 1 + Math.floor((V / 2 + 2 - rv) * slope), dv = side > 0 ? v - V : -1 - v;
-    if (fp && u >= 1 && u < 5 && v >= pv2 - 2 && v < pv2 + 2 && y > F) { const hole = y < F + 5 && u > 1 && u < 5 && v > pv2 - 2 && v < pv2 + 1; if (y < NY - 1 && !hole && (y < F + 7 || u < 4)) return y == NY - 2 ? V_STONE : V_RED; if (hole) return 0; } // fireplace and chimney
+    if (fp && u >= 1 && u < 5 && v >= pv2 - 2 && v < pv2 + 2 && y > F) { const hole = y < F + 5 && u > 1 && u < 5 && v > pv2 - 2 && v < pv2 + 1; if (y < NY - 1 && !hole && (y < F + 7 || u < 4)) return y == NY - 2 || y <= F + H ? V_STONE : V_RED; if (hole) return 0; } // fireplace and chimney
     if (u >= -2 && u < U + 2 && rv < V / 2 + 2 && y <= ry && y > ry - 2 && y > F + H - 1) return y == ry && rv < 1 ? V_TRIM : V_TILE;
     if (!inH) { if (dv >= 0 && Math.abs(u - dU) < 5) { const t = dv < 5 ? F : F - (dv - 4); if (dv < 5 && (Math.abs(u - dU) == 4) && dv == 4 && y > F && y < F + 10) return V_TRIM; if (dv < 5 && y == F + 10 && !shed) return V_TILE; if (y <= t) return y == t ? V_PLANK : V_STONE; } return 0; }
     if (y < F) return V_STONE; if (y == F) return V_PLANK;
     const e0 = u == 0 || v == 0 || u == U - 1 || v == V - 1, e1 = u == 1 || v == 1 || u == U - 2 || v == V - 2, ly = y - F - 1, st = ly % 11;
     if (y > F + H) return y >= ry ? 0 : u == 0 || u == U - 1 ? V_TWOOD : y == F + H + 1 ? V_PLAST : 0; // gable, ceiling
-    const door = Math.abs(u - dU) < 3 && u - dU > -3 && ly < 9 && (side > 0 ? v >= V - 2 : v < 2); if (door) return Math.abs(u - dU) == 2 || ly == 8 ? (e0 ? V_TRIM : 0) : 0;
+    const door = Math.abs(u - dU) < 4 && ly < 9 && (side > 0 ? v >= V - 2 : v < 2); if (door) return Math.abs(u - dU) == 3 || ly == 8 ? (e0 ? V_TRIM : 0) : 0;
     if (e0 || e1) {
       const cu = Math.min(u, U - 1 - u), cv = Math.min(v, V - 1 - v); if (e0 && cu < 2 && cv < 2) return V_TRIM;
       const lng = cv < 2 && cu >= 2, sh = cu < 2 && cv >= 2, q = lng ? win(u, U) : sh ? win(v, V) : 0; let gl = q; if (sh && u < 6 && Math.abs(v - pv2) < 8) gl = 0; if (shed && lng) gl = 0;
@@ -35,7 +35,7 @@ function woodHouse(cx, cz, w, d, two, tint, turn, k, shed) {
   if (shed) room(2, 2, U - 2, V - 2, F, 'shed'); else { room(2, 2, pu, V - 2, F, 'cottage'); room(pu + 1, 2, U - 2, pv2, F, 'bedroom'); room(pu + 1, pv2 + 1, U - 2, V - 2, F, 'bath'); if (two) { room(2, 2, pu, V - 2, F + 11, 'study'); room(pu + 1, 2, U - 2, pv2, F + 11, 'kids'); room(pu + 1, pv2 + 1, U - 2, V - 2, F + 11, 'bedroom'); } }
   const b = smallBld({ x0: ox, z0: oz, by: lo, nx: turn ? NV : NU, nz: turn ? NU : NV, ny: NY, tint, rooms: R, fy: 0, kind: 'house', mainV: V_TWOOD,
     pv: (x, y, z) => turn ? at(z - m, x - sv, y) : at(x - m, z - sv, y), outf: (x, y, z) => { const u = (turn ? z : x) - m, v = (turn ? x : z) - sv; return u < 0 || v < 0 || u >= U || v >= V; } });
-  b.door = W((dU - U / 2) * VX, side * hV); if (fp) b.fire = [...W((2.5 - U / 2) * VX, 0), lo + (F + 1) * VX]; b.floor0 = lo + (F + 1) * VX; return b;
+  b.door = W((dU + .5 - U / 2) * VX, side * hV); if (fp) b.fire = [...W((2.5 - U / 2) * VX, 0), lo + (F + 1) * VX]; b.floor0 = lo + (F + 1) * VX; return b;
 }
 // arched hangar, open to the south
 function arcHangar(x0, z0, w, d, tint) {
@@ -49,7 +49,7 @@ function arcHangar(x0, z0, w, d, tint) {
     if (x >= ox && x < NX - 8 && z < 30 && y < 14) { if (y == 13) return V_PLAST; const W = x == ox, S = z == 29; if (W || S) { if (S && x >= ox + 4 && x < ox + 8 && y < 10) return 0; return y > 4 && y < 10 && (S ? x : z) % 6 > 0 ? V_GLASS : V_TRIM; } }
     return 0; };
   return smallBld({ x0, z0, by, nx: NX, ny: NY, nz: NZ, tint, pv: at, outf: (x, y, z) => x < 0 || z < 0 || x >= NX || z >= NZ || !el(x, y, 0) || (z >= 30 && y < 14) || x < ox && y < 14 && z > 0, kind: 'hangar', mainV: V_METAL, limC: .3,
-    rooms: [{ x0: 8, z0: 3, x1: ox - 4, z1: NZ - 6, y: 0, h: 14, type: 'workshop', k: 1 }, { x0: ox + 1, z0: 2, x1: NX - 9, z1: 29, y: 0, h: 11, type: 'office', k: 2 }] });
+    rooms: [{ x0: 2, z0: 1, x1: ox - 3, z1: NZ - 6, y: 0, h: 14, type: 'hangar', k: 1 }, { x0: ox - 3, z0: 31, x1: NX - 2, z1: NZ - 6, y: 0, h: 14, type: 'hangar', k: 3 }, { x0: ox + 1, z0: 2, x1: NX - 9, z1: 29, y: 0, h: 11, type: 'office', k: 2 }] });
 }
 // airfield control tower: a low office block, stairs winding up the shaft, a glazed cabin
 function ctrlTower(x0, z0) {

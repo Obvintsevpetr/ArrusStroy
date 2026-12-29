@@ -56,7 +56,7 @@ function procVox(b, x, y, z) {
     if (ex && ez) return V_WALL;
     const u = ex ? z : x, c = u & 15;
     if (b.style == ST_TOWER) return c && ly >= 3 && ly < (lv ? 13 : 15) ? V_GLASS : V_WALL;
-    if (!lv) { const f = ez ? (z ? 's' : 'n') : (x ? 'e' : 'w'); return b.store[f] && c >= 1 && c < 15 && y >= 2 && y < 14 ? V_GLASS : V_WALL; }
+    if (!lv) { const f = ez ? (z ? 's' : 'n') : (x ? 'e' : 'w'); return (b.store[f] || b.glf) && c >= 1 && c < 15 && y >= 2 && y < 14 ? V_GLASS : V_WALL; }
     const r = winRect[b.style]; return c >= r[0] && c < r[2] && ly >= r[1] && ly < r[3] ? V_GLASS : V_WALL;
   }
   if (b.float) return ly == 0 ? V_SLAB : 0; // sky bridges are one long gallery
@@ -175,7 +175,7 @@ function buildShell(b) {
   const p0 = shellBuf.p.length;
   const T = lin(b.tint), H = b.ny * VX, ry = (b.roofY + 1) * VX, add = (k, i) => { if (!b.shell.has(k)) b.shell.set(k, []); b.shell.get(k).push(i); };
   const cs = CH * VX, ncx = Math.ceil(b.nx / CH), ncz = Math.ceil(b.nz / CH), ncy = Math.ceil(b.ny / CH), W = b.x1 - b.x0, D = b.z1 - b.z0;
-  const A = f => [b.style, b.seed, b.floors, b.store[f] ? 1 : 0], RA = [20 + M_ROOF, 0, 0, 0], PA = [20 + M_CONCRETE, 0, 0, 0], w1 = [1, 1, 1];
+  const A = f => [b.style, b.seed, b.floors, b.store[f] || b.glf ? 1 : 0], RA = [20 + M_ROOF, 0, 0, 0], PA = [20 + M_CONCRETE, 0, 0, 0], w1 = [1, 1, 1];
   for (let cy = 0; cy < ncy; cy++) {
     const y0 = cy * cs, y1 = Math.min(H, y0 + cs);
     for (let i = 0; i < ncx; i++) { const a = i * cs, e = Math.min(W, a + cs), X0 = b.x0 + a, X1 = b.x0 + e;
