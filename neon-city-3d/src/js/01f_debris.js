@@ -57,7 +57,7 @@ function addDebris(x, y, z, vx, vy, vz, s, col, glass) { (glass ? shards : rocks
 const pieces = [];
 function addPiece(b, g, x, y, z, sx, sy, sz, n) {
   g.translate(-x, -y, -z); g.computeBoundingSphere(); const m = new THREE.Mesh(g, bldMat); m.castShadow = m.receiveShadow = true; m.position.set(x, y, z); scene.add(m);
-  const out = Math.atan2(z - (b.z0 + b.z1) / 2, x - (b.x0 + b.x1) / 2), big = Math.max(sx, sy, sz); pieces.push({ m, b, vx: Math.cos(out) * R3(.2, 1.4), vy: 0, vz: Math.sin(out) * R3(.2, 1.4), w: new THREE.Vector3(R3(-1, 1), R3(-.4, .4), R3(-1, 1)).multiplyScalar(1.6 / Math.max(.8, big * .5)), hx: sx / 2, hy: sy / 2, hz: sz / 2, n, t: 0, rest: 0, tint: b.style == ST_BRICK ? 0x7a3622 : 0x9a968e });
+  const out = Math.atan2(z - (b.z0 + b.z1) / 2, x - (b.x0 + b.x1) / 2), big = Math.max(sx, sy, sz); pieces.push({ m, b, vx: Math.cos(out) * R3(.2, 1.4), vy: 0, vz: Math.sin(out) * R3(.2, 1.4), w: new THREE.Vector3(R3(-1, 1), R3(-.4, .4), R3(-1, 1)).multiplyScalar(1.6 / Math.max(.8, big * .5)), hx: sx / 2, hy: sy / 2, hz: sz / 2, n, t: 0, rest: 0, tint: b.pv ? b.tint : b.style == ST_BRICK ? 0x7a3622 : 0x9a968e });
   if (pieces.length > [24, 46, 80, 120][QUAL] * LITE) { const p = pieces.shift(); crumble(p); killPiece(p); }
 }
 function killPiece(p) { scene.remove(p.m); p.m.geometry.dispose(); }
@@ -73,7 +73,7 @@ function stepPieces(dt) {
     if (s.y + low < h && p.vy < 0) {
       const sp = -p.vy; for (const q of peds) if (!q.dead && Math.abs(q.x - s.x) < p.hx + .8 && Math.abs(q.z - s.z) < p.hz + .8 && sp > 3) killPed(q, true, 0, 1);
       if (!player.dead && Math.abs(player.x - s.x) < p.hx + .5 && Math.abs(player.z - s.z) < p.hz + .5 && sp > 4 && player.y < s.y + 1) hurt(Math.min(70, sp * 4));
-      if (sp > 8 && p.n > 30) { shatter(p, sp); killPiece(p); pieces.splice(i, 1); continue; }
+      if (sp > 8 && p.n > 30) shatter(p, sp); // the piece itself stays whole and keeps lying there
       s.y = h - low; p.vy = sp > 2 ? sp * .18 : 0; p.vx *= .6; p.vz *= .6; p.w.x += lz * sp * .12; p.w.z -= lx * sp * .12; p.w.multiplyScalar(.62); if (sp > 3) shatterLite(p);
       if (sp < 1.2 && p.w.length() < .5) p.rest = 1;
     }
@@ -84,60 +84,130 @@ function shatterLite(p) { const s = p.m.position; for (let i = 0; i < 4; i++) { 
 // ---------------- collapse ----------------
 const falling = [];
 function subGeo(src, ranges) { let n = 0; for (const r of ranges) n += r[1]; const ix = new Uint32Array(n); let o = 0; for (const [s, c] of ranges) { ix.set(src.index.array.subarray(s, s + c), o); o += c; } const g = new THREE.BufferGeometry(); for (const k in src.attributes) g.setAttribute(k, src.attributes[k]); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); return g; }
+// ---------------- the building comes apart into its own blocks ----------------
+// Every piece is cut out of the real voxels (walls with their facade, floors, stairs, partitions), so whatever stood there lies in the pile.
+// One draw call per storey: a texture holds place and turn of each piece, the vertex shader moves it.
+const RBN = 2048, rbD = new Float32Array(RBN * 8), rbT = new THREE.DataTexture(rbD, 64, RBN / 32, THREE.RGBAFormat, THREE.FloatType); rbT.minFilter = rbT.magFilter = THREE.NearestFilter; rbT.needsUpdate = true;
+const RB_V = 'attribute float pid; uniform highp sampler2D uPT; vec3 qr(vec4 q,vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }', RB_F = 'ivec2 pi_=ivec2(int(pid+.5)%32*2,int(pid+.5)/32); vec4 pA=texelFetch(uPT,pi_,0),pQ=texelFetch(uPT,pi_+ivec2(1,0),0);';
+const rbMat = (() => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 }); m.userData.uniforms = { uClip: { value: -99 }, uProd: PRODU, uPT: { value: rbT } }; return patchStd(m, Object.assign({}, FATTR, { id: 'rubble', vpars: FATTR.vpars + RB_V, vnormal: RB_F + ' objectNormal=qr(pQ,objectNormal);', vmain: FATTR.vmain + ' transformed=qr(pQ,position*pA.w)+pA.xyz;' })); })();
+const rbDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); rbDepth.onBeforeCompile = sh => { sh.uniforms.uPT = { value: rbT }; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + RB_V).replace('#include <begin_vertex>', `#include <begin_vertex>\n${RB_F} transformed=qr(pQ,position*pA.w)+pA.xyz;`); };
+const rbFree = []; for (let i = RBN - 1; i >= 0; i--) rbFree.push(i); const rbSets = [], rbAct = new Set(), NRUB = [130, 280, 480, 760][QUAL] * LITE | 0; let rbDirty = false;
+function rbWrite(p) { const o = p.i * 8; rbD[o] = p.x; rbD[o + 1] = p.y; rbD[o + 2] = p.z; rbD[o + 3] = 1; rbD[o + 4] = p.q.x; rbD[o + 5] = p.q.y; rbD[o + 6] = p.q.z; rbD[o + 7] = p.q.w; rbDirty = true; }
+// oldest pile: written into plain geometry, its places in the texture become free again. It looks the same and stays for good
+function rbBake(S) {
+  const v = new THREE.Vector3(), by = new Map(S.P.map(p => [p.i, p])); for (const m of S.meshes) { const g = m.geometry, A = g.attributes.position, N = g.attributes.normal, I = g.attributes.pid; for (let i = 0; i < A.count; i++) { const p = by.get(I.getX(i)); if (!p) continue; v.fromBufferAttribute(A, i).applyQuaternion(p.q); A.setXYZ(i, v.x + p.x, v.y + p.y, v.z + p.z); v.fromBufferAttribute(N, i).applyQuaternion(p.q); N.setXYZ(i, v.x, v.y, v.z); } A.needsUpdate = N.needsUpdate = true; g.deleteAttribute('pid'); m.material = bldMat; m.customDepthMaterial = undefined; }
+  for (const p of S.P) { rbAct.delete(p); rbFree.push(p.i); } S.P = []; S.baked = true;
+}
+function pileOf(b) { const m = 12, x0 = Math.floor(b.x0 - m), z0 = Math.floor(b.z0 - m), nx = Math.ceil(b.x1 + m) - x0, nz = Math.ceil(b.z1 + m) - z0; return { x0, z0, nx, nz, H: new Float32Array(nx * nz) }; } // heights above the ground, 1 m cells
+const pileH = (P, x, z) => { const i = Math.floor(x - P.x0), k = Math.floor(z - P.z0); return i < 0 || k < 0 || i >= P.nx || k >= P.nz ? 0 : P.H[i + k * P.nx]; };
+const pileSm = (P, x, z) => { const u = x - .5, v = z - .5, i = Math.floor(u), k = Math.floor(v), a = u - i, c = v - k; return lerp(lerp(pileH(P, i, k), pileH(P, i + 1, k), a), lerp(pileH(P, i, k + 1), pileH(P, i + 1, k + 1), a), c); };
+function pileAt(x, z) { let h = null; for (const b of outDead) { const P = b.pile; if (x < P.x0 || z < P.z0 || x > P.x0 + P.nx || z > P.z0 + P.nz) continue; const q = pileSm(P, x, z); if (q > .15) h = Math.max(h ?? -1e9, rbGround(b, x, z) + q); } return h; }
+const rbGround = (b, x, z) => { if (b.out) return terrH(x, z); const t = inGrid(x, z) ? groundH(x, z) : terrH(x, z); return t; };
+// cuts the building into pieces: small houses into 1-2 m lumps, towers into 6 m ones
+function planPieces(b) {
+  const S = [5, 6, 8, 10, 12, 16, 20, 24]; let s = 24; for (const q of S) if (Math.ceil(b.nx / q) * Math.ceil(b.nz / q) * Math.ceil(b.ny / q) * (b.nx > 60 ? .8 : .6) <= NRUB) { s = q; break; }
+  const L = [], nx = Math.ceil(b.nx / s), nz = Math.ceil(b.nz / s), ny = Math.ceil(b.ny / s), tot = nx * nz * ny, keep = Math.min(1, NRUB * 1.15 / (tot * .8));
+  for (let y = 0; y < ny; y++) { const l = { y0: y * s, y1: Math.min(b.ny, y * s + s) - 1, box: [], P: [], buf: null, due: null, done: false, b }; for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) { const edge = x == 0 || z == 0 || x == nx - 1 || z == nz - 1; if (Math.random() > (edge ? Math.min(1, keep * 1.7) : keep * .8)) continue; l.box.push([x * s, z * s, Math.min(b.nx, x * s + s) - 1, Math.min(b.nz, z * s + s) - 1]); } L.push(l); }
+  return L;
+}
+function cutPiece(b, l, B) { // one box of voxels -> loose pieces: hollow boxes fall apart into walls and floors
+  const [X0, Z0, X1, Z1] = B; emitPiece(b, l, X0, l.y0, Z0, X1 - X0 + 1, l.y1 - l.y0 + 1, Z1 - Z0 + 1, readBox(b, X0, l.y0, Z0, X1, l.y1, Z1).slice(), b.h < 45 ? 3 : 0);
+}
+function emitPiece(b, l, X0, Y0, Z0, nx, ny, nz, A, dep) {
+  let n = 0, gl = 0, a0 = 99, a1 = -1, b0 = 99, b1 = -1, c0 = 99, c1 = -1, i = 0, mv = 0;
+  for (let y = 0; y < ny; y++) for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) { const v = A[i++]; if (v == V_GLASS) gl++; if (!v || v == V_GONE || v == V_GLASS) continue; n++; mv = v; if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y; if (z < c0) c0 = z; if (z > c1) c1 = z; }
+  if (n < 5) return;
+  if (dep && n > 60 && n < (a1 - a0 + 1) * (b1 - b0 + 1) * (c1 - c0 + 1) * .45) { // the fullest flat layer comes off as a plate
+    const cx = new Int32Array(nx), cy = new Int32Array(ny), cz = new Int32Array(nz); i = 0; for (let y = 0; y < ny; y++) for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) { const v = A[i++]; if (v && v != V_GONE) { cx[x]++; cy[y]++; cz[z]++; } }
+    let bs = 0, ax = 0, at = 0; const ex = a1 - a0 + 1, ey = b1 - b0 + 1, ez = c1 - c0 + 1; for (let x = a0; x <= a1; x++) { const q = cx[x] / (ey * ez); if (q > bs) { bs = q; ax = 0; at = x; } } for (let y = b0; y <= b1; y++) { const q = cy[y] / (ex * ez); if (q > bs) { bs = q; ax = 1; at = y; } } for (let z = c0; z <= c1; z++) { const q = cz[z] / (ex * ey); if (q > bs) { bs = q; ax = 2; at = z; } }
+    const pn = ax == 0 ? cx[at] : ax == 1 ? cy[at] : cz[at]; if (bs > .35 && n - pn > 12) { const P = new Uint8Array(A.length); i = 0; for (let y = 0; y < ny; y++) for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++, i++) if ((ax == 0 ? x : ax == 1 ? y : z) == at) { P[i] = A[i]; A[i] = 0; } emitPiece(b, l, X0, Y0, Z0, nx, ny, nz, P, 0); emitPiece(b, l, X0, Y0, Z0, nx, ny, nz, A, dep - 1); return; }
+  }
+  if (!rbFree.length) { const o = rbSets.find(s => !s.baked && s.b !== b && s.b.dead); if (o) rbBake(o); if (!rbFree.length) return; }
+  const px = a1 - a0 + 1, py = b1 - b0 + 1, pz = c1 - c0 + 1, P = new Uint8Array((px + 2) * (py + 2) * (pz + 2)).fill(V_GONE); for (let y = 0; y < py; y++) for (let z = 0; z < pz; z++) for (let x = 0; x < px; x++) { const v = A[x + a0 + nx * (z + c0 + nz * (y + b0))]; P[x + 1 + (px + 2) * (z + 1 + (pz + 2) * (y + 1))] = v == V_GLASS || !v ? V_GONE : v; }
+  const q = meshVoxels(b, P, px, py, pz, X0 + a0, Y0 + b0, Z0 + c0, 'q'); if (!q.nv) return; const x = b.x0 + (X0 + a0 + px / 2) * VX, y = b.by + (Y0 + b0 + py / 2) * VX, z = b.z0 + (Z0 + c0 + pz / 2) * VX;
+  for (let k = 0; k < q.p.length; k += 3) { q.p[k] -= x; q.p[k + 1] -= y; q.p[k + 2] -= z; } const id = rbFree.pop(); l.buf = l.buf || new QuadBuf(); l.pid = l.pid || []; for (let k = 0; k < q.nv; k++) l.pid.push(id); l.buf.join(q);
+  l.P.push({ i: id, b, x, y, z, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(), w: new THREE.Vector3(R3(-1, 1), R3(-.5, .5), R3(-1, 1)), hx: px * VX / 2, hy: py * VX / 2, hz: pz * VX / 2, vol: n * VX ** 3, gl, mv, t: 0, st: 0, hit: 0 });
+}
+function stepCut(ms) { const t0 = performance.now(); for (const b of falling) for (const l of b.col.order) { if (l.done) continue; while (l.box.length) { cutPiece(b, l, l.box.pop()); if (performance.now() - t0 > ms) return; } l.done = true; } }
+function releaseLayer(b, l) { // the storey is crushed: its pieces start to move
+  const c = b.col; l.out = true; if (!l.buf) return; const g = l.buf.geo(); g.setAttribute('pid', new THREE.BufferAttribute(new Float32Array(l.pid), 1)); l.buf = l.pid = null; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(b.cx, b.by, b.cz), 1e4);
+  const m = new THREE.Mesh(g, rbMat); m.customDepthMaterial = rbDepth; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.frustumCulled = false; scene.add(m); c.set.meshes.push(m); const R0 = Math.max(b.x1 - b.x0, b.z1 - b.z0) / 2;
+  for (const p of l.P) { const dx = p.x - b.cx, dz = p.z - b.cz, d = Math.hypot(dx, dz) || 1, e = d / R0, sp = R3(.4, 1) * (e > .55 ? 2.2 + c.v * .32 : 1.1); p.y -= l.due; p.vx = dx / d * sp * e + R3(-.7, .7); p.vz = dz / d * sp * e + R3(-.7, .7); p.vy = -c.v * R3(.2, .8) + (e > .7 ? R3(0, 2) : 0); p.w.multiplyScalar(R3(.6, 2.6) / Math.max(1, Math.max(p.hx, p.hy, p.hz) * .8)); rbWrite(p); rbAct.add(p); c.set.P.push(p);
+    const cube = QUAL ? 2 : 1; for (let k = 0; k < cube; k++) addDebris(p.x + R3(-p.hx, p.hx), p.y + R3(-p.hy, p.hy), p.z + R3(-p.hz, p.hz), p.vx + R3(-2, 2), p.vy + R3(0, 4), p.vz + R3(-2, 2), .25, debrisColor(b, p.mv)); if (p.gl > 10) for (let k = 0; k < 2; k++) addDebris(p.x, p.y, p.z, p.vx * 1.3 + R3(-3, 3), R3(-2, 3), p.vz * 1.3 + R3(-3, 3), R3(.12, .4), null, true); }
+}
+const _rm = new THREE.Matrix4(), _qt = new THREE.Quaternion(), _qb = new THREE.Quaternion(), UPS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map(a => new THREE.Vector3(...a));
+const rbExt = (p, q) => { const e = _rm.makeRotationFromQuaternion(q).elements; return [Math.abs(e[0]) * p.hx + Math.abs(e[4]) * p.hy + Math.abs(e[8]) * p.hz, Math.abs(e[1]) * p.hx + Math.abs(e[5]) * p.hy + Math.abs(e[9]) * p.hz, Math.abs(e[2]) * p.hx + Math.abs(e[6]) * p.hy + Math.abs(e[10]) * p.hz]; };
+function stepRubble(dt) {
+  let snd = 0; for (const p of rbAct) {
+    const b = p.b, P = b.pile, c = b.col; p.t += dt;
+    if (p.st == 2) { const u = Math.min(1, (p.k += dt * 3.5)); p.q.copy(p.qa).slerp(p.qz, u); p.y = lerp(p.ya, p.yz, u); rbWrite(p); if (u == 1) rbAct.delete(p); continue; }
+    p.vy -= 13 * dt; const wet = p.y < SEA_Y && terrH(p.x, p.z) < SEA_Y - .6 && !inGrid(p.x, p.z); if (wet) { p.vy = Math.max(p.vy, -5); p.vx *= .97; p.vz *= .97; } p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const wl = p.w.length(); if (wl > .01) p.q.premultiply(_q.setFromAxisAngle(_pv.copy(p.w).divideScalar(wl), wl * dt));
+    const e = rbExt(p, p.q), g0 = rbGround(b, p.x, p.z), ins = c && !b.dead && p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1, fr = ins ? c.fy : -1e9, g = Math.max(g0 + pileH(P, p.x, p.z), fr), low = p.y - e[1] * .82;
+    if (low < g && p.vy < 0) {
+      const imp = -p.vy; p.y = g + e[1] * .82;
+      if (fr >= g - .01 && c.v > 1 && c.fy > b.by + 2) { p.vy = -c.v * .9; p.w.multiplyScalar(.9); } // rides down on the storeys that still stand
+      else {
+        if (imp > 5) { if (snd < 3) { snd++; smoke(p.x, g + .5, p.z, R3(-3, 3), R3(.4, 2), R3(-3, 3), 0xa89c8c, R3(1.2, 2.4), R3(1.6, 4), 1.6, .5); } if (Math.random() < .5) addDebris(p.x + R3(-e[0], e[0]), g + .3, p.z + R3(-e[2], e[2]), R3(-3, 3), R3(1, 4), R3(-3, 3), .25, debrisColor(b, p.mv)); for (const q of peds) if (!q.dead && Math.abs(q.x - p.x) < e[0] + .5 && Math.abs(q.z - p.z) < e[2] + .5) killPed(q, true, 0, 1); if (!player.dead && Math.abs(player.x - p.x) < e[0] + .4 && Math.abs(player.z - p.z) < e[2] + .4 && player.y < p.y + e[1] && player.y > p.y - e[1] - 2) hurt(Math.min(60, imp * 4)); }
+        const sl = 1.6, gx = pileH(P, p.x + sl, p.z) - pileH(P, p.x - sl, p.z), gz = pileH(P, p.x, p.z + sl) - pileH(P, p.x, p.z - sl); p.vx = p.vx * .6 - gx * (gx * gx > 1 ? .9 : .2); p.vz = p.vz * .6 - gz * (gz * gz > 1 ? .9 : .2); p.vy = imp > 4 ? imp * .14 : 0; p.w.multiplyScalar(.55); p.w.x += R3(-.4, .4) * Math.min(1, imp * .1); p.w.z += R3(-.4, .4) * Math.min(1, imp * .1); p.hit++;
+        const cap = b.pileM, hi = g - g0, st = Math.max(Math.abs(gx), Math.abs(gz)); if (p.hit < 12 && (hi > cap * .8 || st > 2.2)) { const dx = p.x - b.cx, dz = p.z - b.cz, d = Math.hypot(dx, dz) || 1, q = st > .8 ? 1 / Math.hypot(gx, gz) : 0; p.vx += (dx / d * .7 - gx * q) * 1.8; p.vz += (dz / d * .7 - gz * q) * 1.8; p.vy = Math.max(p.vy, 1.6); } // too steep to lie here: tumbles down the slope
+        else if (p.hit > 8 || imp < 2.4 && Math.abs(p.vx) + Math.abs(p.vz) < 1.2) { // comes to rest on its nearest side, slightly askew
+          let bi = 0, bd = -9; const mh = Math.max(p.hx, p.hy, p.hz); UPS.forEach((u, k) => { const d = _pv.copy(u).applyQuaternion(p.q).y + 1.9 * (1 - (k < 2 ? p.hx : k < 4 ? p.hy : p.hz) / mh); if (d > bd) { bd = d; bi = k; } }); const up = _pv.copy(UPS[bi]).applyQuaternion(p.q), tl = .06 + .2 * Math.random(), ta = R3(0, 6.28), tu = new THREE.Vector3(Math.cos(ta) * tl, 1, Math.sin(ta) * tl).normalize(); p.qa = p.q.clone(); p.qz = _qb.setFromUnitVectors(up, tu).multiply(p.q).clone(); p.k = 0; p.st = 2; p.ya = p.y;
+          const E = rbExt(p, p.qz), th = clamp(p.vol / (4 * E[0] * E[2]) * 1.7, .2, E[1] * 1.7); p.yz = g + Math.max(th * .5, E[1] * .74); for (let k = Math.floor(p.z - E[2] * .75); k <= p.z + E[2] * .75; k++) for (let i = Math.floor(p.x - E[0] * .75); i <= p.x + E[0] * .75; i++) { const I = i - P.x0, K = k - P.z0; if (I < 0 || K < 0 || I >= P.nx || K >= P.nz) continue; const o = I + K * P.nx; P.H[o] = Math.min(b.pileM, Math.max(P.H[o], g - g0 + th * R3(.8, 1.1))); } P.ch = true;
+        }
+      }
+    }
+    if (p.t > 26 && p.st != 2) { rbAct.delete(p); } rbWrite(p);
+  }
+  if (rbDirty) { rbDirty = false; rbT.needsUpdate = true; }
+  for (const S of rbSets) if (S.b.dead && S.b.pile.ch && !S.P.some(p => rbAct.has(p))) { S.b.pile.ch = false; applyPile(S.b); }
+}
+function rbBlast(x, y, z, r) { for (const S of rbSets) if (!S.baked) for (const p of S.P) { const dx = p.x - x, dy = p.y - y, dz = p.z - z, d = Math.hypot(dx, dy, dz); if (d > r + 1) continue; const k = (1 - d / (r + 1.5)) * 13 / (1 + p.vol * .22); p.st = 0; p.t = 0; p.hit = 3; p.vx = dx / (d + .3) * k; p.vz = dz / (d + .3) * k; p.vy = 1 + k * .7; p.w.set(R3(-2, 2), R3(-1, 1), R3(-2, 2)).multiplyScalar(k * .12); rbAct.add(p); } }
+// the pile becomes walkable ground
+function applyPile(b) { if (b.out) { if (!outDead.includes(b)) outDead.push(b); return; } const P = b.pile; for (let z = P.z0 * CR; z < (P.z0 + P.nz) * CR; z++) for (let x = P.x0 * CR; x < (P.x0 + P.nx) * CR; x++) { if (x < 0 || z < 0 || x >= CWX || z >= CWZ) continue; const i = z * CWX + x, own = bldGrid[i] == b.id, h = pileSm(P, (x + .5) / CR, (z + .5) / CR); if (CG[i] == 0 || CG[i] == 5 || CG[i] == 4 && own) { CG[i] = h > .3 ? 5 : 0; HG[i] = h > .3 ? Math.round(h * 4) : 0; } if (own) bldGrid[i] = 0; } }
 function startCollapse(b, y, f, remote) {
-  if (b.col || b.dead) return; const cyc = Math.floor(y / CH), grp = new THREE.Group(), bm = mkBldMat(); scene.add(grp);
+  if (b.col || b.dead || b.keep) return; y = b.float || b.pv ? 0 : y; const cyc = Math.floor(y / CH), grp = new THREE.Group(), bm = mkBldMat(), low1 = b.float || b.pv ? 0 : Math.max(1, cyc); scene.add(grp);
   for (let i = chunkQ.length - 1; i >= 0; i--) if (chunkQ[i].b === b) { chunkQset.delete(chunkQ[i].id); chunkQ.splice(i, 1); }
-  const yc = Math.max(1, cyc) * CH * VX, rs = []; const low = [];
-  for (const [k, l] of [...b.shell]) { if ((k >> 10) >= Math.max(1, cyc)) for (const s of l) rs.push([s, 6]); }
-  if (rs.length) { const m = new THREE.Mesh(subGeo(shellMesh.geometry, rs), bm); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; grp.add(m); }
-  for (const k of [...b.shell.keys()]) if ((k >> 10) >= Math.max(1, cyc)) hideShell(b, k);
-  for (const [k, m] of b.meshes) if (m) { if ((k >> 10) >= Math.max(1, cyc)) { scene.remove(m); m.material = bm; m.matrixAutoUpdate = true; m.frustumCulled = false; grp.add(m); } else low.push([k, m]); }
-  const by = new Map(); for (const d of b.deco) { if (d.y >= yc - .5) { if (!by.has(d.mesh)) by.set(d.mesh, []); by.get(d.mesh).push([d.s, d.n]); } }
-  for (const [mesh, r] of by) { const m = new THREE.Mesh(subGeo(mesh.geometry, r), mesh.material); m.castShadow = true; m.frustumCulled = false; grp.add(m); }
+  const yc = low1 * CH * VX, rs = []; const low = [];
+  for (const [k, l] of [...b.shell]) if ((k >> 10) >= low1) for (const s of l) rs.push(s);
+  if (rs.length) { const m = new THREE.Mesh(subGeo(b.sm.geometry, rs), bm); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; grp.add(m); }
+  for (const k of [...b.shell.keys()]) if ((k >> 10) >= low1) hideShell(b, k);
+  for (const [k, m] of b.meshes) if (m) { if ((k >> 10) >= low1) { scene.remove(m); m.material = bm; m.matrixAutoUpdate = true; m.frustumCulled = false; grp.add(m); } else low.push([k, m]); }
+  const by = new Map(); for (const d of b.deco) { if (d.y - b.by >= yc - .5) { if (!by.has(d.mesh)) by.set(d.mesh, []); by.get(d.mesh).push([d.s, d.n]); } }
+  for (const [mesh, r] of by) { const m = new THREE.Mesh(subGeo(mesh.geometry, r), mesh.material); m.castShadow = true; m.frustumCulled = false; if (mesh.customDepthMaterial) m.customDepthMaterial = mesh.customDepthMaterial; grp.add(m); }
   for (const d of b.deco) killDeco(d); b.deco = [];
-  for (const s of b.signs) { if (s.position.y >= yc) { scene.remove(s); grp.add(s); } else scene.remove(s); } b.signs = [];
-  const fx = f ? (f[1] + f[3]) - (f[0] + f[2]) : 0, fz = f ? (f[2] + f[3]) - (f[0] + f[1]) : 0, l = Math.hypot(fx, fz) || 1;
-  b.col = { grp, bm, yc, off: 0, v: 0, t: 0, ax: fz / l, az: -fx / l, tilt: 0, lay: Math.max(1, cyc) - 1, low, cx: (b.x0 + b.x1) / 2, cz: (b.z0 + b.z1) / 2, heap: null, rub: 0 }; falling.push(b); dmgStats.collapsed++;
-  const q = clamp(1 - d2(b.col.cx, b.col.cz, player.x, player.z) / 160, .08, 1); sfx.collapse(q); makeHeap(b); for (const q of [rocks, shards]) q.wake(b.x0 - 1.5, b.z0 - 1.5, b.x1 + 1.5, b.z1 + 1.5); for (const p of pieces) if (p.m.position.x > b.x0 - 1 && p.m.position.x < b.x1 + 1 && p.m.position.z > b.z0 - 1 && p.m.position.z < b.z1 + 1) p.rest = 0; panic(b.col.cx, b.col.cz, 90);
-  if (d2(b.col.cx, b.col.cz, player.x, player.z) < 130) big('ОБРУШЕНИЕ', '', '#ffb45a', 2);
+  for (const s of b.signs) { if (s.position.y - b.by >= yc) { scene.remove(s); grp.add(s); } else scene.remove(s); } b.signs = [];
+  if (typeof breakRooms == 'function') breakRooms(b, b.cx, b.by + yc, b.cz, 1e3);
+  const fx = f ? (f[1] + f[3]) - (f[0] + f[2]) : 0, fz = f ? (f[2] + f[3]) - (f[0] + f[1]) : 0, l = Math.hypot(fx, fz) || 1, L = planPieces(b), lowL = L.filter(q => q.y0 * VX < yc).reverse(), upL = L.filter(q => q.y0 * VX >= yc), gr = b.float ? Math.max(SEA_Y, terrH(b.cx, b.cz)) - b.by : 0;
+  b.pile = pileOf(b); b.pileM = clamp(b.h * .2, 1.3, 13); const set = { b, meshes: [], P: [] }; rbSets.push(set);
+  b.col = { grp, bm, yc, gr, off: 0, v: 0, t: 0, ax: fz / l, az: -fx / l, tilt: 0, lay: low1 - 1, low, lowL, upL, order: lowL.concat(upL), set, cx: b.cx, cz: b.cz, fy: b.by + yc, hh: b.float ? 0 : clamp(b.h * .05, .4, 8), rub: 0 }; falling.push(b); dmgStats.collapsed++;
+  const far = d2(b.cx, b.cz, player.x, player.z), q = clamp(1 - far / (b.h > 60 ? 420 : 160), .08, 1); sfx.collapse(q); for (const q of [rocks, shards]) q.wake(b.x0 - 1.5, b.z0 - 1.5, b.x1 + 1.5, b.z1 + 1.5); for (const p of pieces) if (p.m.position.x > b.x0 - 1 && p.m.position.x < b.x1 + 1 && p.m.position.z > b.z0 - 1 && p.m.position.z < b.z1 + 1) p.rest = 0; panic(b.cx, b.cz, 90);
+  if (far < (b.h > 60 ? 600 : 130)) big('ОБРУШЕНИЕ', '', '#ffb45a', 2); if (b.onBreak) b.onBreak();
+  if (!b.float && b.out) for (const q of blds) if (q.float && !q.col && !q.dead && b.x0 < q.x1 + 6 && b.x1 > q.x0 - 6 && b.z0 < q.z1 && b.z1 > q.z0) later(1.2 + Math.random(), () => startCollapse(q, 0, null, true)); // sky bridges fall with their tower
   if (!remote && typeof netCollapse == 'function') netCollapse(b, y);
 }
 function stepCollapse(dt) {
+  if (falling.length) stepCut(falling.some(b => b.col.order.some(l => l.due !== null && !l.out)) ? 9 : QUAL >= 2 ? 7 : 5);
   for (let i = falling.length - 1; i >= 0; i--) {
-    const b = falling[i], c = b.col; c.t += dt; c.v = Math.min(26, c.v + (c.t < .5 ? 2 : 8.5) * dt); c.off += c.v * dt; c.tilt = Math.min(.2, c.tilt + dt * .035 * Math.min(2, c.t));
-    const front = Math.max(c.hh * .55, c.yc - c.off); c.bm.userData.uniforms.uClip.value = front;
-    c.grp.position.set(0, 0, 0); c.grp.quaternion.setFromAxisAngle(_pv.set(c.ax, 0, c.az), c.tilt); _pv.set(c.cx, c.yc, c.cz).applyQuaternion(c.grp.quaternion); c.grp.position.set(c.cx - _pv.x + Math.sin(c.t * 21) * .05, c.yc - _pv.y - c.off, c.cz - _pv.z + Math.cos(c.t * 17) * .05);
-    // crush the storeys below, layer by layer
-    while (c.lay >= 0 && front < c.lay * CH * VX + 5) { for (const [k, m] of c.low) if (m && (k >> 10) == c.lay) { scene.remove(m); m.geometry.dispose(); } for (const k of [...b.shell.keys()]) if ((k >> 10) == c.lay) hideShell(b, k); c.lay--; }
-    const near = d2(c.cx, c.cz, player.x, player.z), W = b.x1 - b.x0, D = b.z1 - b.z0, per = Math.ceil((QUAL >= 2 ? 16 : 8) * dt * 60 * .5);
-    for (let k = 0; k < per; k++) { const s = Math.random() * 4 | 0, u = Math.random(); const x = s == 0 ? b.x0 : s == 1 ? b.x1 : b.x0 + u * W, z = s == 2 ? b.z0 : s == 3 ? b.z1 : b.z0 + u * D, nx = s == 0 ? -1 : s == 1 ? 1 : 0, nz = s == 2 ? -1 : s == 3 ? 1 : 0, sp = R3(3, 11) * Math.min(1, c.v / 10 + .2); smoke(x + nx, front + R3(-1, 2.5), z + nz, nx * sp + R3(-1, 1), R3(-1, 1.5), nz * sp + R3(-1, 1), pick([0xb0a596, 0x9c9184, 0xc0b6a8]), R3(2.4, 5), R3(4, 9), 1.9, .62); if (k % 3 == 0) addDebris(x + nx * .5, front + R3(0, 3), z + nz * .5, nx * R3(1, 9), R3(-2, 4), nz * R3(1, 9), R3(.15, .9), debrisColor(b, V_WALL)); if (k % 5 == 0) addDebris(x, front + R3(0, 3), z, nx * R3(2, 8), R3(0, 3), nz * R3(2, 8), R3(.1, .3), null, true); }
-    if (front < 4) for (let k = 0; k < per * .7; k++) { const a = Math.random() * 6.28, sp = R3(5, 14) * Math.max(.1, 1 - c.rub * .3); smoke(c.cx + Math.cos(a) * W * .5, R3(.3, 2), c.cz + Math.sin(a) * D * .5, Math.cos(a) * sp, R3(.1, 1.2), Math.sin(a) * sp, pick([0xb0a596, 0xa09488]), R3(3, 6), R3(6, 13), 1.5, .5); }
-    if (near < 140) shake = Math.max(shake, .75 * (1 - near / 140)); if (near < 60) dustVeil = Math.min(1, dustVeil + dt * .35 * (1 - near / 60));
-    c.heap.scale.y = clamp((c.yc - front) / Math.max(1, c.yc - c.hh * .55) * .8 + .1 + c.rub * .1, .05, 1); if (front <= c.hh * .56) c.rub += dt;
-    for (const p of peds) if (!p.dead && p.x > b.x0 - 3 && p.x < b.x1 + 3 && p.z > b.z0 - 3 && p.z < b.z1 + 3 && front < 9) killPed(p, true, p.x - c.cx, p.z - c.cz);
-    for (const q of cars) if (!q.wreck && q.x > b.x0 - 4 && q.x < b.x1 + 4 && q.z > b.z0 - 4 && q.z < b.z1 + 4 && front < 7 && q.type != 'tank') q.hp -= 200 * dt;
-    if (!player.dead && player.x > b.x0 - 2 && player.x < b.x1 + 2 && player.z > b.z0 - 2 && player.z < b.z1 + 2 && front < player.y + 3) hurt((player.car && player.car.type == 'tank' ? 5 : 60) * dt * 2);
-    if (c.off > b.h + 4) {
-      scene.remove(c.grp); c.grp.traverse(o => { if (o.isMesh && o.geometry.boundingSphere && o.geometry.boundingSphere.radius < 1e4) o.geometry.dispose(); }); c.bm.dispose(); c.heap.scale.y = 1; b.dead = true; b.chunks.clear(); b.meshes.clear(); falling.splice(i, 1); applyHeap(b); onBldDead(b);
+    const b = falling[i], c = b.col, W = b.x1 - b.x0, D = b.z1 - b.z0, tall = b.h > 60; c.t += dt; c.v = Math.min(tall ? 34 : 24, c.v + (c.t < .5 ? 2 : 8.5) * dt); c.off += c.v * dt; c.tilt = Math.min(.2, c.tilt + dt * .035 * Math.min(2, c.t));
+    const gnd = c.gr + c.hh * Math.min(1, c.off / Math.max(8, b.h * .6)), front = Math.max(gnd, c.yc - c.off); c.fy = b.by + front; c.bm.userData.uniforms.uClip.value = b.by + front;
+    c.grp.quaternion.setFromAxisAngle(_pv.set(c.ax, 0, c.az), c.tilt); const Yc = b.by + c.yc; _pv.set(c.cx, Yc, c.cz).applyQuaternion(c.grp.quaternion); c.grp.position.set(c.cx - _pv.x + Math.sin(c.t * 21) * .05, Yc - _pv.y - c.off, c.cz - _pv.z + Math.cos(c.t * 17) * .05);
+    // the storeys below are crushed one by one, then the falling part breaks from its underside
+    while (c.lay >= 0 && front < c.lay * CH * VX + 5) { for (const [k, m] of c.low) if (m && (k >> 10) == c.lay) { scene.remove(m); m.geometry.dispose(); } for (const k of [...b.shell.keys()]) if ((k >> 10) == c.lay) hideShell(b, k); for (const l of c.lowL) if (l.due === null && l.y1 >= c.lay * CH) l.due = 0; c.lay--; }
+    if (c.lay < 0) for (const l of c.upL) if (l.due === null && l.y0 * VX - c.off < front + .4) l.due = c.off;
+    for (const l of c.order) if (l.due !== null && !l.out && l.done) releaseLayer(b, l);
+    const near = d2(c.cx, c.cz, player.x, player.z), big1 = clamp(Math.max(W, D) / 22, .45, 2.2), per = Math.ceil((QUAL >= 2 ? 16 : 8) * dt * 30 * Math.min(1, big1 + .2)), wy = b.by + front, falls = b.float && c.off < b.h - c.gr;
+    for (let k = 0; k < per; k++) { const s = Math.random() * 4 | 0, u = Math.random(); const x = s == 0 ? b.x0 : s == 1 ? b.x1 : b.x0 + u * W, z = s == 2 ? b.z0 : s == 3 ? b.z1 : b.z0 + u * D, nx = s == 0 ? -1 : s == 1 ? 1 : 0, nz = s == 2 ? -1 : s == 3 ? 1 : 0, sp = R3(3, 11) * Math.min(1, c.v / 10 + .2) * big1; smoke(x + nx, (b.float ? Math.max(wy, b.by - c.off) : wy) + R3(-1, 2.5), z + nz, nx * sp + R3(-1, 1), R3(-1, 1.5), nz * sp + R3(-1, 1), pick([0xb0a596, 0x9c9184, 0xc0b6a8]), R3(2.4, 5) * big1, R3(4, 9), 1.9 * big1, .62); if (k % 4 == 0) addDebris(x + nx * .5, wy + R3(0, 3), z + nz * .5, nx * R3(1, 9), R3(-2, 4), nz * R3(1, 9), .25, debrisColor(b, b.pv ? b.mainV || V_TWOOD : V_WALL)); if (k % 5 == 0 && !b.pv) addDebris(x, wy + R3(0, 3), z, nx * R3(2, 8), R3(0, 3), nz * R3(2, 8), R3(.1, .3), null, true); }
+    if (front < c.gr + 4 && !falls) for (let k = 0; k < per * .7; k++) { const a = Math.random() * 6.28, sp = R3(5, 14) * big1 * Math.max(.1, 1 - c.rub * .3); smoke(c.cx + Math.cos(a) * W * .5, b.by + c.gr + R3(.3, 2), c.cz + Math.sin(a) * D * .5, Math.cos(a) * sp, R3(.1, 1.2), Math.sin(a) * sp, pick([0xb0a596, 0xa09488]), R3(3, 6) * big1, R3(6, 13), 1.5, .5); }
+    const rg = tall ? 260 : 140; if (near < rg) shake = Math.max(shake, .75 * (1 - near / rg)); if (near < 60) dustVeil = Math.min(1, dustVeil + dt * .35 * (1 - near / 60)); if (front <= gnd + .1) c.rub += dt;
+    const lowY = front < c.gr + 9;
+    for (const p of peds) if (!p.dead && lowY && p.x > b.x0 - 3 && p.x < b.x1 + 3 && p.z > b.z0 - 3 && p.z < b.z1 + 3 && Math.abs((p.y || 0) - b.by) < b.h + 2 && !b.float) killPed(p, true, p.x - c.cx, p.z - c.cz);
+    if (!b.float) for (const q of cars) if (!q.wreck && q.x > b.x0 - 4 && q.x < b.x1 + 4 && q.z > b.z0 - 4 && q.z < b.z1 + 4 && front < 7 && (q.y || 0) < wy + 4 && q.type != 'tank') q.hp -= 200 * dt;
+    if (!player.dead && !b.float && player.x > b.x0 - 2 && player.x < b.x1 + 2 && player.z > b.z0 - 2 && player.z < b.z1 + 2 && wy < player.y + 3 && player.y < b.by + b.h) hurt((player.car && player.car.type == 'tank' ? 5 : 60) * dt * 2);
+    if (c.off > b.h - c.gr + 4 && c.order.every(l => l.out)) {
+      scene.remove(c.grp); c.grp.traverse(o => { if (o.isMesh && o.geometry.boundingSphere && o.geometry.boundingSphere.radius < 1e4) o.geometry.dispose(); }); c.bm.dispose(); b.dead = true; b.chunks.clear(); b.meshes.clear(); c.order = c.lowL = c.upL = null; falling.splice(i, 1); applyPile(b); if (!b.out) roofFill(b.x0, b.z0, b.x1, b.z1, 0); b.pile.ch = true; if (!b.out) onBldDead(b); if (b.float) { splashFx(c.cx, c.cz, 60, 4); sfx.splash(1); }
       if (player.y > 0 && player.x > b.x0 && player.x < b.x1 && player.z > b.z0 && player.z < b.z1) player.grounded = false;
     }
   }
-}
-function makeHeap(b) {
-  const c = b.col, W = b.x1 - b.x0, D = b.z1 - b.z0, ex = 4, hh = c.hh = Math.min(7.5, 1.6 + b.h * .085), sd = b.seed;
-  const nz2 = (x, z) => { const s = (f, o) => { const X = Math.floor(x * f), Z = Math.floor(z * f), u = x * f - X, v = z * f - Z, a = ih(X, Z, sd + o), e = ih(X + 1, Z, sd + o), g = ih(X, Z + 1, sd + o), h = ih(X + 1, Z + 1, sd + o); return lerp(lerp(a, e, u), lerp(g, h, u), v); }; return s(.13, 1) * .6 + s(.4, 2) * .28 + s(1.1, 3) * .18; };
-  const H = b.heapH = (x, z) => { const dx = Math.min(x - b.x0 + ex, b.x1 + ex - x), dz = Math.min(z - b.z0 + ex, b.z1 + ex - z), e = Math.min(dx, dz); if (e <= 0) return -.3; const k = clamp(e / (ex + 5), 0, 1); return hh * Math.sqrt(k) * k * (.35 + nz2(x, z) * 1.05) + (e < 1.2 ? -.25 * (1 - e / 1.2) : 0); };
-  // the heap is a stepped pile of even blocks in the colours of the house
-  const U = Math.max(.75, Math.sqrt((W + ex * 2) * (D + ex * 2) / [1100, 2200, 3600, 5000][QUAL])), ax = Math.ceil((W + ex * 2) / U), az = Math.ceil((D + ex * 2) / U), T = [], cols = [0xa8a49a, 0x9a968c, 0xb4aea2, b.tint, b.tint, 0x8a4028, 0x8c887e, 0x6e6a64];
-  const put = (x, y, z, s, sy, ry, i) => T.push([x, y, z, s, sy, ry, cols[ih(i, 41, sd) * cols.length | 0], .82 + ih(i, 43, sd) * .3]);
-  for (let j = 0; j < az; j++) for (let i = 0; i < ax; i++) { const x = b.x0 - ex + (i + .5) * U, z = b.z0 - ex + (j + .5) * U, n = j * ax + i, h = Math.round(H(x, z) / .25) * .25 + (ih(n, 47, sd) < .22 ? .25 : 0); if (h < .15) continue; put(x, h - .75, z, U, 1.5, 0, n); }
-  for (let i = 0, n = Math.min(QUAL ? 420 : 200, W * D * .3 | 0); i < n; i++) { const x = lerp(b.x0 - 3, b.x1 + 3, ih(i, 11, sd)), z = lerp(b.z0 - 3, b.z1 + 3, ih(i, 13, sd)), s = [.25, .375, .5, .5, .75, 1][ih(i, 19, sd) * 6 | 0], h = Math.max(0, H(b.x0 - ex + (Math.floor((x - b.x0 + ex) / U) + .5) * U, b.z0 - ex + (Math.floor((z - b.z0 + ex) / U) + .5) * U)); put(x, Math.round(h / .25) * .25 + s / 2, z, s, s, ih(i, 31, sd) < .5 ? 0 : ih(i, 33, sd) * 1.57, i + 9000); }
-  const g = cubeGeo.clone(); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(c.cx, hh / 2, c.cz), Math.hypot(W + ex * 2, D + ex * 2) / 2 + hh); const m = new THREE.InstancedMesh(g, debMat, T.length); T.forEach((t, i) => { _eu.set(0, t[5], 0); _mx.compose(_pv.set(t[0], t[1], t[2]), _q.setFromEuler(_eu), _sv.set(t[3], t[4], t[3])); m.setMatrixAt(i, _mx); m.setColorAt(i, _col.setHex(t[6]).multiplyScalar(t[7])); });
-  m.castShadow = QUAL > 0; m.receiveShadow = true; m.scale.y = .05; scene.add(m); c.heap = m; b.heapMesh = m;
-}
-function applyHeap(b) {
-  for (let z = Math.floor((b.z0 - 4) * CR); z < (b.z1 + 4) * CR; z++) for (let x = Math.floor((b.x0 - 4) * CR); x < (b.x1 + 4) * CR; x++) { if (x < 0 || z < 0 || x >= CWX || z >= CWZ) continue; const i = z * CWX + x, wx = (x + .5) / CR, wz = (z + .5) / CR, h = b.heapH(wx, wz); if (CG[i] == 4 && bldGrid[i] == b.id || CG[i] == 0) { if (h > .3) { CG[i] = 5; HG[i] = Math.round(h * 4); } else if (CG[i] == 4) { CG[i] = 0; HG[i] = 0; } bldGrid[i] = bldGrid[i] == b.id ? 0 : bldGrid[i]; } }
-  roofFill(b.x0, b.z0, b.x1, b.z1, 0);
 }
 // ---------------- particles: one draw call, lit smoke with a noise texture ----------------
 const NPART = [500, 1000, 2200, 3200][QUAL];
@@ -165,8 +235,8 @@ function stepParticles(dt) {
   ptGeo.setDrawRange(0, n); ptMesh.visible = n > 0; if (n) for (const a of ['position', 'aC', 'aS']) { const A = ptGeo.attributes[a]; A.updateRange.count = n * A.itemSize; A.needsUpdate = true; } ptMat.uniforms.uH.value = PP.h;
 }
 let dustVeil = 0;
-function stepDestruction(dt) { rocks.step(dt); shards.step(dt); stepPieces(dt); stepCollapse(dt); stepParticles(dt); processChunks(chunkQ.length && chunkQ.some(q => q.pr < 0) ? 7 : QUAL >= 2 ? 4 : 2.5); dustVeil = Math.max(0, dustVeil - dt * .09); }
+function stepDestruction(dt) { rocks.step(dt); shards.step(dt); stepPieces(dt); stepCollapse(dt); stepRubble(dt); stepParticles(dt); processChunks(chunkQ.length && chunkQ.some(q => q.pr < 0) ? 7 : QUAL >= 2 ? 4 : 2.5); dustVeil = Math.max(0, dustVeil - dt * .09); }
 // blast: carve every building in range, throw fire, smoke and light
 function blastWorld(x, y, z, r, o = {}) {
-  let hit = 0; const seen = new Set(); for (const b of blds) if (!b.dead && !b.col && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r && y < b.h + r) { hit += carve(b, x, y, z, r, o); seen.add(b); } if (r > 1) hit += structBlast(x, y, z, r); return hit;
+  let hit = 0; const seen = new Set(); for (const b of blds) if (!b.dead && !b.col && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r && y < b.by + b.h + r && y > b.by - r) { hit += carve(b, x, y, z, r, o); seen.add(b); } if (r > 1) rbBlast(x, y, z, r * 1.7); return hit;
 }

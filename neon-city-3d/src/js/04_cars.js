@@ -186,7 +186,7 @@ function syncCar(c, dt) {
   c.m.tailM.color.setHex(c.wreck ? 0x110000 : c.braking ? 0xff2020 : 0x6a0c0c);
 }
 // accurate oriented-rectangle collision against grid + poles
-const carSolid = (px, pz, tank) => { const v = cg(px, pz); if (!v) return false; if (v == 1) return hg(px, pz) > (tank ? 3 : .3); if (v == 4) return voxSolid(px, .7, pz) || voxSolid(px, 1.2, pz); if (v == 5) return hg(px, pz) > (tank ? 9 : .95); return true; };
+const carSolid = (px, pz, tank) => { const v = cg(px, pz); if (!v) return false; if (v == 1) return hg(px, pz) > (tank ? 3 : .3); if (v == 4) { const g = inGrid(px, pz) ? 0 : terrH(px, pz); return voxSolid(px, g + .7, pz) || voxSolid(px, g + 1.2, pz); } if (v == 5) return hg(px, pz) > (tank ? 9 : .95); return true; };
 function carHits(x, z, a, c) {
   const L = (c ? c.L : 4.5) / 2, Wd = (c ? c.Wd : 1.9) / 2, ca = Math.cos(a), sa = Math.sin(a), tank = c && c.type == 'tank';
   for (let lx = -L; lx <= L + 0.01; lx += 0.45) for (const lz of [-Wd, Wd]) if (carSolid(x + ca * lx - sa * lz, z + sa * lx + ca * lz, tank)) return true;
@@ -197,7 +197,7 @@ function carHits(x, z, a, c) {
 // ramming: tanks plough through walls, fast cars leave a hole
 function ramWall(c, x, z) {
   const tank = c.type == 'tank', sp = Math.abs(c.v); if (sp < (tank ? .8 : 15) || (c.ramT || 0) > time) return false; const dir = c.v > 0 ? 1 : -1, ca = Math.cos(c.a) * dir, sa = Math.sin(c.a) * dir; let hit = false;
-  for (const o of tank ? [-1.1, 0, 1.1] : [0]) { const X = x + ca * (c.L / 2 + .3) - sa * o, Z = z + sa * (c.L / 2 + .3) + ca * o, b = bldAt(X, Z); if (b && !b.dead && !b.col) { const r = tank ? 1.5 : .95; if (carve(b, X, tank ? 1.3 : .9, Z, r, { dx: ca, dz: sa, glass: 1.4 })) { hit = true; netCarve(X, tank ? 1.3 : .9, Z, r); } } }
+  for (const o of tank ? [-1.1, 0, 1.1] : [0]) { const X = x + ca * (c.L / 2 + .3) - sa * o, Z = z + sa * (c.L / 2 + .3) + ca * o, Y = (inGrid(X, Z) ? 0 : terrH(X, Z)) + (tank ? 1.3 : .9), b = bldAt(X, Z, Y); if (b && !b.dead && !b.col) { const r = tank ? 1.5 : .95; if (carve(b, X, Y, Z, r, { dx: ca, dz: sa, glass: 1.4 })) { hit = true; netCarve(X, Y, Z, r); } } }
   if (hit) { c.ramT = time + (tank ? .12 : .6); sfx.crash(); if (c === player.car) shake = .35; for (let i = 0; i < 8; i++) smoke(x + ca * 3, R3(.3, 2), z + sa * 3, R3(-2, 2), R3(.3, 1.5), R3(-2, 2), 0xb0a698, R3(.8, 1.5), R3(1, 2.4), 1.4, .5); }
   return hit;
 }

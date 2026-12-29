@@ -24,7 +24,7 @@ function addObs(o) { if (o.r) { o.x0 = o.x - o.r; o.x1 = o.x + o.r; o.z0 = o.z -
 function obsAt(x, z, y) { const l = OBS.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (l) for (const o of l) { if (y !== undefined && (y < o.y0 || y > o.h || o.S && o.S.holes && o.S.holes.length && inHole(o.S, x, y, z))) continue; if (o.r ? (x - o.x) ** 2 + (z - o.z) ** 2 < o.r * o.r : x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1) return o; } return null; }
 const inGrid = (x, z) => x >= 0 && z >= 0 && x < WX && z < WZ;
 let swimOK = false; // only the player can swim
-function outCode(x, z) { if (Math.abs(x - TX0 - TSIZE / 2) > TSIZE / 2 - 40 || Math.abs(z - TZ0 - TSIZE / 2) > TSIZE / 2 - 40) return 1; const o = obsAt(x, z); if (o && o.y0 < 6) return 1; if (bridgeAt(x, z)) return 0; return terrH(x, z) < SEA_Y - .55 ? 2 : 0; }
+function outCode(x, z) { if (Math.abs(x - TX0 - TSIZE / 2) > TSIZE / 2 - 40 || Math.abs(z - TZ0 - TSIZE / 2) > TSIZE / 2 - 40) return 1; const o = obsAt(x, z); if (o && o.y0 < 6) return 1; if (outBld(x, z)) return 4; if (bridgeAt(x, z)) return 0; return terrH(x, z) < SEA_Y - .55 ? 2 : 0; }
 function outTop(x, z) { const o = obsAt(x, z); return o ? o.h : 999; }
 const outGround = (x, z) => { const b = bridgeAt(x, z); return b ? deckH(b, x) : terrH(x, z); };
 // ---- height texture for the shaders ----

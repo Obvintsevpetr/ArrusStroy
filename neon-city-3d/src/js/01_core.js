@@ -72,7 +72,7 @@ const groundH = (x, z) => { if (!inGrid(x, z) || x > 276 && Math.abs(z - 246) < 
 function floorAt(x, z, y) {
   const c = cg(x, z);
   if (c == 5) return hg(x, z);
-  if (c == 4) { const f = voxFloor(x, z, y + 0.55); if (f !== null) return f; }
+  if (c == 4 || c != 1 && !inGrid(x, z)) { const f = voxFloor(x, z, y + 0.55); if (f !== null) return f; if (c != 4 && outDead.length) { const h = pileAt(x, z); if (h !== null) return Math.max(h, groundH(x, z)); } }
   if (x > 276) { // bridge deck above, water below
     const b = bridgeAt(x, z); if (b) { const d = deckH(b, x); return y > d - 1.6 ? d : c == 2 || !inGrid(x, z) ? Math.max(SWIM_Y, Math.min(terrH(x, z), d)) : 0; }
     if (x > 288 && x < 326 && z > 146 && z < 154) return 0;
@@ -81,7 +81,7 @@ function floorAt(x, z, y) {
 }
 const SWIM_Y = -1.95; // a swimmer floats with the eyes just above the water
 function pointBlocked(x, z, y, door) {
-  const c = cg(x, z); if (!c) return false;
+  const c = cg(x, z), out = !inGrid(x, z); if (out && (voxSolid(x, y + 0.62, z) || voxSolid(x, y + 1.1, z) || voxSolid(x, y + 1.6, z))) return true; if (out && outDead.length) { const h = pileAt(x, z); if (h !== null && h > y + .6) return true; } if (!c || out && c == 4) return false;
   if (c == 1) return hg(x, z) > y + 0.35;
   if (c == 2) return !swimOK && y < 0.6;
   if (c == 3) return !!door;

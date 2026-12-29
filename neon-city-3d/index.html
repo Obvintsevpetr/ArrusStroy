@@ -354,7 +354,7 @@ const groundH = (x, z) => { if (!inGrid(x, z) || x > 276 && Math.abs(z - 246) < 
 function floorAt(x, z, y) {
   const c = cg(x, z);
   if (c == 5) return hg(x, z);
-  if (c == 4) { const f = voxFloor(x, z, y + 0.55); if (f !== null) return f; }
+  if (c == 4 || c != 1 && !inGrid(x, z)) { const f = voxFloor(x, z, y + 0.55); if (f !== null) return f; if (c != 4 && outDead.length) { const h = pileAt(x, z); if (h !== null) return Math.max(h, groundH(x, z)); } }
   if (x > 276) { // bridge deck above, water below
     const b = bridgeAt(x, z); if (b) { const d = deckH(b, x); return y > d - 1.6 ? d : c == 2 || !inGrid(x, z) ? Math.max(SWIM_Y, Math.min(terrH(x, z), d)) : 0; }
     if (x > 288 && x < 326 && z > 146 && z < 154) return 0;
@@ -363,7 +363,7 @@ function floorAt(x, z, y) {
 }
 const SWIM_Y = -1.95; // a swimmer floats with the eyes just above the water
 function pointBlocked(x, z, y, door) {
-  const c = cg(x, z); if (!c) return false;
+  const c = cg(x, z), out = !inGrid(x, z); if (out && (voxSolid(x, y + 0.62, z) || voxSolid(x, y + 1.1, z) || voxSolid(x, y + 1.6, z))) return true; if (out && outDead.length) { const h = pileAt(x, z); if (h !== null && h > y + .6) return true; } if (!c || out && c == 4) return false;
   if (c == 1) return hg(x, z) > y + 0.35;
   if (c == 2) return !swimOK && y < 0.6;
   if (c == 3) return !!door;
@@ -852,35 +852,62 @@ gfxReady = true;
 // ============================================================
 const VX = 0.25, CH = 24, GF = 18, FL = 14; // voxel size, chunk (6 m), ground floor / floor height in voxels
 const V_WALL = 1, V_GLASS = 2, V_SLAB = 3, V_PART = 4, V_COL = 8, V_STAIR = 9, V_ROOF = 10, V_FURN = 11, V_CORE = 19, V_GONE = 255;
+// blocks of the small buildings: tinted boards, white trim, tiles, metal, concrete, planks, plaster, tinted concrete, dark, red, stone
+const V_TWOOD = 24, V_TRIM = 25, V_TILE = 26, V_METAL = 27, V_CONC = 28, V_PLANK = 29, V_PLAST = 30, V_TCON = 31, V_DARK = 32, V_RED = 33, V_STONE = 34;
 const blds = [], bldGrid = new Uint8Array(CWX * CWZ);
 let curBld = null;
-const ST_OFFICE = 0, ST_BRICK = 1, ST_CLASSIC = 2, ST_MODERN = 3;
+const ST_OFFICE = 0, ST_BRICK = 1, ST_CLASSIC = 2, ST_MODERN = 3, ST_TOWER = 4;
 const ST_ID = { office: 0, brick: 1, classic: 2, modern: 3 };
 const winRect = [[1, 3, 15, 13], [5, 3, 11, 11], [5, 2, 11, 12], [2, 4, 14, 11]]; // window in a 16 x 14 voxel cell
 const ih = (a, b, c) => { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 1274126177); h = Math.imul(h ^ (h >>> 13), 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-function makeBld(x0, z0, x1, z1, floors, style, tint, store) {
-  const b = { id: blds.length + 1, x0, z0, x1, z1, floors, style, tint, store: store || {}, nx: Math.round((x1 - x0) / VX), nz: Math.round((z1 - z0) / VX), roofY: GF + FL * floors, seed: Math.floor(rnd() * 9973) + 1, chunks: new Map(), meshes: new Map(), shell: new Map(), deco: [], signs: [], dirty: false, dead: false, rem: null, col: null };
-  b.ny = b.roofY + 5; b.h = b.ny * VX;
-  b.mz = Math.floor(b.nz / 2); b.corr = b.nz >= 56; b.sx = Math.floor(b.nx / 2) - 5; b.sz = Math.min(b.nz - 22, b.mz + 5);
-  blds.push(b);
-  cgFill(x0, z0, x1, z1, 4, b.h); roofFill(x0, z0, x1, z1, b.roofY * VX);
-  for (let z = Math.floor(z0 * CR); z < z1 * CR; z++) for (let x = Math.floor(x0 * CR); x < x1 * CR; x++) bldGrid[z * CWX + x] = b.id;
-  return b;
+const floorsY = lv => lv ? GF + (lv - 1) * FL : 0, lvOf = y => y < GF ? 0 : 1 + Math.floor((y - GF) / FL); // voxel height of a storey and back
+// every building of the game is made of blocks; by: world height of its lowest block
+function newBld(o) {
+  const b = Object.assign({ id: blds.length + 1, by: 0, store: {}, chunks: new Map(), meshes: new Map(), shell: new Map(), deco: [], signs: [], dirty: false, dead: false, rem: null, col: null }, o);
+  b.ny = b.ny || b.roofY + 5; b.h = b.ny * VX; b.cx = (b.x0 + b.x1) / 2; b.cz = (b.z0 + b.z1) / 2;
+  b.mz = Math.floor(b.nz / 2); b.corr = b.nz >= 56; b.sx = Math.floor(b.nx / 2) - 5; b.sz = Math.min(b.nz - 22, b.mz + 5); { const d = b.corr ? b.mz - 5 : 0; b.deep = d >= 42 ? [Math.round(d * .5), b.nz - 1 - Math.round((b.nz - b.mz - 5) * .5)] : null; } blds.push(b); return b;
 }
-const bldAt = (x, z) => { x = Math.floor(x * CR); z = Math.floor(z * CR); return (x < 0 || z < 0 || x >= CWX || z >= CWZ) ? null : blds[bldGrid[z * CWX + x] - 1] || null; };
+function gridBld(b) { cgFill(b.x0, b.z0, b.x1, b.z1, 4, b.h); roofFill(b.x0, b.z0, b.x1, b.z1, b.roofY * VX); for (let z = Math.floor(b.z0 * CR); z < b.z1 * CR; z++) for (let x = Math.floor(b.x0 * CR); x < b.x1 * CR; x++) bldGrid[z * CWX + x] = b.id; }
+function makeBld(x0, z0, x1, z1, floors, style, tint, store) {
+  const b = newBld({ x0, z0, x1, z1, floors, style, tint, store: store || {}, nx: Math.round((x1 - x0) / VX), nz: Math.round((z1 - z0) / VX), roofY: GF + FL * floors, seed: Math.floor(rnd() * 9973) + 1 });
+  gridBld(b); return b;
+}
+// buildings outside the old city: a 32 m hash instead of the grid
+const outH = new Map(), outDead = [];
+function hashBld(b) { b.out = true; for (let i = Math.floor(b.x0 / 32); i <= Math.floor(b.x1 / 32); i++) for (let j = Math.floor(b.z0 / 32); j <= Math.floor(b.z1 / 32); j++) { const k = i * 4096 + j; if (!outH.has(k)) outH.set(k, []); outH.get(k).push(b); } return b; }
+function outBld(x, z, y) { // y undefined: only buildings that stand on the ground
+  const l = outH.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (l) for (const b of l) { if (b.dead || x < b.x0 || x >= b.x1 || z < b.z0 || z >= b.z1) continue; if (y === undefined ? b.float : y < b.by - .6 || y > b.by + b.h + 1.2) continue; if (b.ms && !inM(b, Math.floor((x - b.x0) / VX), Math.floor((z - b.z0) / VX), y === undefined ? 0 : clamp(lvOf(Math.floor((y - b.by) / VX)), 0, b.floors))) continue; return b; } return null;
+}
+const bldAt = (x, z, y) => { const X = Math.floor(x * CR), Z = Math.floor(z * CR); return (X < 0 || Z < 0 || X >= CWX || Z >= CWZ) ? outBld(x, z, y) : blds[bldGrid[Z * CWX + X] - 1] || null; };
+// round and stepped towers: one outline of 1 m cells for every storey
+const mskC = new Map();
+function discMask(nc, r) { const k = nc * 1000 + Math.round(r * 4); let m = mskC.get(k); if (m) return m; m = new Uint8Array(nc * nc); for (let z = 0; z < nc; z++) for (let x = 0; x < nc; x++) if (Math.hypot(x + .5 - nc / 2, z + .5 - nc / 2) < r) m[x + z * nc] = 1; mskC.set(k, m); return m; }
+const inM = (b, x, z, lv) => x >= 0 && z >= 0 && x < b.nx && z < b.nz && b.ms[lv][(x >> 2) + (z >> 2) * b.nc] == 1;
+function towerVox(b, x, y, z) { // the skin of a tower; -1: ordinary inside
+  const top = y >= b.roofY, lv = top ? b.floors : lvOf(y), ly = top ? 1 : lv ? (y - GF) % FL : y, M = b.ms[lv], nc = b.nc, i = (x >> 2) + (z >> 2) * nc, inn = M[i];
+  if (!top && lv && ly == 0) { if (!inn) return b.ms[lv - 1][i] ? V_ROOF : 0; } else if (!inn) return 0;
+  const ax = (x & 3) == 0 && !inM(b, x - 1, z, lv) || (x & 3) == 3 && !inM(b, x + 1, z, lv), az = (z & 3) == 0 && !inM(b, x, z - 1, lv) || (z & 3) == 3 && !inM(b, x, z + 1, lv);
+  if (top) return y == b.roofY ? V_ROOF : ax || az ? V_WALL : 0; if (!ax && !az) return -1; if (ax && az) return V_WALL;
+  return ((ax ? z : x) & 15) != 0 && ly >= 3 && ly < (lv ? 13 : 15) ? V_GLASS : V_WALL;
+}
 // original (undamaged) content of a voxel
 function procVox(b, x, y, z) {
   const nx = b.nx, nz = b.nz;
   if (x < 0 || y < 0 || z < 0 || x >= nx || z >= nz || y >= b.ny) return 0;
   const ex = x == 0 || x == nx - 1, ez = z == 0 || z == nz - 1, edge = ex || ez;
-  if (y >= b.roofY) return y == b.roofY ? V_ROOF : edge ? V_WALL : 0;
+  if (b.cuts) for (const c of b.cuts) if (y >= c[1] && y < c[4] && x >= c[0] && x < c[3] && z >= c[2] && z < c[5]) return 0;
+  if (b.pv) return b.pv(x, y, z);
+  if (b.ms) { const t = towerVox(b, x, y, z); if (t >= 0) return t; }
+  else if (y >= b.roofY) return y == b.roofY ? V_ROOF : edge ? V_WALL : 0;
   const lv = y < GF ? 0 : 1 + Math.floor((y - GF) / FL), ly = lv ? (y - GF) % FL : y;
-  if (edge) {
+  if (edge && !b.ms) {
     if (ex && ez) return V_WALL;
     const u = ex ? z : x, c = u & 15;
+    if (b.style == ST_TOWER) return c && ly >= 3 && ly < (lv ? 13 : 15) ? V_GLASS : V_WALL;
     if (!lv) { const f = ez ? (z ? 's' : 'n') : (x ? 'e' : 'w'); return b.store[f] && c >= 1 && c < 15 && y >= 2 && y < 14 ? V_GLASS : V_WALL; }
     const r = winRect[b.style]; return c >= r[0] && c < r[2] && ly >= r[1] && ly < r[3] ? V_GLASS : V_WALL;
   }
+  if (b.float) return ly == 0 ? V_SLAB : 0; // sky bridges are one long gallery
   // staircase shaft
   const sx = x - b.sx, sz = z - b.sz, inS = sx >= 0 && sx < 10 && sz >= 0 && sz < 20, rise = lv ? FL : GF;
   if (ly == 0) { if (lv && inS && sx < 5 && sz >= 3 && sz < GF) return 0; return V_SLAB; }
@@ -900,15 +927,8 @@ function procVox(b, x, y, z) {
   const inCorr = b.corr && z > b.mz - 5 && z < b.mz + 4;
   if (!inCorr && x % wide == 0) { part = true; const zz = z & 15; door = !b.corr && zz >= 6 && zz < 10 && ly < 9; }
   if (!b.corr && z == b.mz) { part = true; const k = x & 15; door = k >= 6 && k < 10 && ly < 9; }
+  if (!inCorr && b.deep && (z == b.deep[0] || z == b.deep[1])) { part = true; const k = x & 15; door = k >= 6 && k < 10 && ly < 9; } // a second row of rooms behind the first
   if (part) return door ? 0 : V_PART + Math.floor(ih(x >> 4, lv, b.seed + (z >> 5)) * 4);
-  if (inCorr) return 0;
-  // furniture per 4 x 4 m cell
-  if (ly > 9) return 0; const rx = x >> 4, rz = z >> 4, k = Math.floor(ih(rx, rz + lv * 57, b.seed) * 6), ix = x & 15, iz = z & 15;
-  if (k == 0) { if (ix >= 3 && ix < 10 && iz >= 4 && iz < 8) { if (ly == 3) return V_FURN; if (ly < 3 && (ix == 3 || ix == 9) && (iz == 4 || iz == 7)) return V_FURN; if (ly == 4 && ix == 6 && iz == 5) return V_FURN + 7; if (ly == 5 && ix >= 5 && ix < 8 && iz == 5) return V_FURN + 7; } if (ix >= 5 && ix < 7 && iz >= 9 && iz < 11 && (ly <= 2 || (iz == 10 && ly < 5))) return V_FURN + 2; }
-  else if (k == 1) { if (ix >= 3 && ix < 11 && iz >= 9 && iz < 13) return ly <= 2 ? V_FURN + 3 : ly < 4 && (iz == 12 || ix == 3 || ix == 10) ? V_FURN + 3 : 0; }
-  else if (k == 2) { if (ix >= 12 && ix < 14 && iz >= 3 && iz < 12 && ly < 9) return ly % 2 == 1 || iz == 3 || iz == 11 ? V_FURN : ih(x, y, z) < 0.7 ? V_FURN + Math.floor(ih(z, y, x) * 8) : 0; }
-  else if (k == 3) { if (ix >= 3 && ix < 11 && iz >= 3 && iz < 10) return ly == 1 ? V_FURN : ly == 2 ? V_FURN + 1 : ly == 3 && iz < 5 ? V_FURN + 6 : 0; }
-  else if (k == 4) { if (ix >= 6 && ix < 9 && iz >= 6 && iz < 9) return ly < 3 ? V_FURN + 6 : ly < 8 && ih(x, y, z) < 0.6 ? V_FURN + 5 : 0; }
   return 0;
 }
 const ckey = (cx, cy, cz) => cx + cz * 32 + cy * 1024;
@@ -924,12 +944,14 @@ function getVox(b, x, y, z) {
 }
 function setVox(b, x, y, z, v) { getChunk(b, (x / CH) | 0, (y / CH) | 0, (z / CH) | 0)[x % CH + CH * (z % CH + CH * (y % CH))] = v; }
 const isSolid = v => v != 0 && v != V_GONE;
-function voxSolid(x, y, z) { const b = bldAt(x, z); if (!b || b.dead) return false; if (b.col) return y < b.col.yc - b.col.off && y > .3; if (!b.dirty) return y < b.h; return isSolid(getVox(b, Math.floor((x - b.x0) / VX), Math.floor(y / VX), Math.floor((z - b.z0) / VX))); }
-function voxFloor(x, z, y) {
-  const b = bldAt(x, z); if (!b || b.dead || b.col) return b && b.col ? 0 : null; if (!b.dirty) return y > b.h - 1.2 ? (b.roofY + 1) * VX : 0;
+// top of an undamaged building above a point, measured from its base; 0 outside its outline
+function colTop(b, x, z) { if (!b.ms) return (b.roofY + 1) * VX; const X = Math.floor((x - b.x0) / VX), Z = Math.floor((z - b.z0) / VX); for (let lv = b.floors; lv >= 0; lv--) if (inM(b, X, Z, lv)) return (lv == b.floors ? b.roofY + 1 : floorsY(lv + 1) + 1) * VX; return 0; }
+function voxSolid(x, y, z) { const b = bldAt(x, z, y); if (!b || b.dead) return false; y -= b.by; if (b.col) return y < b.col.yc - b.col.off && y > .3; if (!b.dirty) return y < (b.ms ? colTop(b, x, z) : b.h) && y > -.3; return isSolid(getVox(b, Math.floor((x - b.x0) / VX), Math.floor(y / VX), Math.floor((z - b.z0) / VX))); }
+function voxFloor(x, z, y) { // null: the plain ground
+  const b = bldAt(x, z, y), none = b && b.out ? null : 0; if (!b || b.dead || b.col) return b && b.col ? none : null; y -= b.by; if (!b.dirty) { const t = colTop(b, x, z); return y > t - 1.2 && t ? b.by + t : none; }
   const vx = Math.floor((x - b.x0) / VX), vz = Math.floor((z - b.z0) / VX);
-  for (let vy = Math.min(b.ny - 1, Math.floor(y / VX)); vy >= 0; vy--) if (isSolid(getVox(b, vx, vy, vz))) return (vy + 1) * VX;
-  return 0;
+  for (let vy = Math.min(b.ny - 1, Math.floor(y / VX)); vy >= 0; vy--) if (isSolid(getVox(b, vx, vy, vz))) return b.by + (vy + 1) * VX;
+  return none;
 }
 // ---------------- the building material: facades with parallax windows and interior mapping + plain voxel surfaces ----------------
 const FACADE_BODY = `
@@ -937,9 +959,10 @@ const FACADE_BODY = `
  vec3 an=abs(oN); vec2 uv; vec3 T,B; if(an.y>=an.x&&an.y>=an.z){ uv=vOP.xz; T=vec3(1,0,0);B=vec3(0,0,1);} else if(an.x>an.z){ uv=vec2(vOP.z,vOP.y); T=vec3(0,0,1);B=vec3(0,1,0);} else { uv=vOP.xy; T=vec3(1,0,0);B=vec3(0,1,0);}
  float mac=vnoise(vOP.xz*.31+vOP.y*.43)*.3+.85;
  if(kind>=20.){ lay=kind-20.; vec4 a=texture(uTA,vec3(uv/MS[int(lay)],lay)),q=texture(uTN,vec3(uv/MS[int(lay)],lay)); diffuseColor.rgb=tint*a.rgb*a.rgb*mac*1.25; g_n=(T*(q.x*2.-1.)+B*(q.y*2.-1.)); g_rough=q.z; g_ao=q.a; }
- else { float seed=floor(vFA.y+.5),nf=floor(vFA.z+.5); float H=vFuv.y,L=vFuv.x; float gf=step(H,4.5); bool store=gf>.5&&vFA.w>.5; float fl=gf>.5?0.:1.+floor((H-4.5)/3.5); float ly=gf>.5?H:mod(H-4.5,3.5); float topY=4.5+nf*3.5; float cell=floor(L/4.); float cx=L-cell*4.; bool par=H>topY;
+ else if(kind==5.){ vec2 fw=max(fwidth(vOP.xy+vOP.zz),vec2(.002)); float sd=vFA.y; vec3 V=normalize(vWP-cameraPosition); float fr=pow(1.-abs(dot(V,oN)),4.); vec2 g=abs(fract(uv/vec2(1.,1.25)+.5)-.5)*vec2(1.,1.25); float mu=smoothstep(.045,.03,min(g.x,g.y)); float n=vnoise(uv*1.1+sd); float on=step(.42,h11(sd+3.)); vec3 wl=mix(vec3(1.,.66,.34),vec3(1.,.84,.62),h11(sd+9.)); float cur=smoothstep(.35,.6,vnoise(vec2(uv.x*1.3+sd,2.))); vec3 room=mix(vec3(.10,.085,.07),vec3(.42,.38,.33)*(.7+.3*sin(uv.x*40.)),cur*.7); diffuseColor.rgb=mix(vec3(.05,.06,.065),vec3(.78,.76,.70),mu); g_rough=mix(.05,.6,mu); g_metal=0.; totalEmissiveRadiance+=room*(1.-mu)*(uAmb*.55+wl*on*(.05+1.5*uNight)*(.6+.7*n))*(1.-.7*fr); }
+ else { bool tw=kind==4.; float seed=floor(vFA.y+.5),nf=floor(vFA.z+.5); float H=vFuv.y,L=vFuv.x; float gf=step(H,4.5); bool store=gf>.5&&vFA.w>.5; float fl=gf>.5?0.:1.+floor((H-4.5)/3.5); float ly=gf>.5?H:mod(H-4.5,3.5); float topY=4.5+nf*3.5; float cell=floor(L/4.); float cx=L-cell*4.; bool par=H>topY;
   vec4 w= store?vec4(.25,.5,3.75,3.5): kind<.5?vec4(.25,.75,3.75,3.25): kind<1.5?vec4(1.25,.75,2.75,2.75): kind<2.5?vec4(1.25,.5,2.75,3.):vec4(.5,1.,3.5,2.75);
-  if(par||(gf>.5&&!store)) w=vec4(9.);
+  if(tw) w=vec4(.25,.75,4.,gf>.5?3.75:3.25); if(par||(gf>.5&&!store&&!tw)) w=vec4(9.); if(tw) kind=0.;
   lay= store? 14. : kind<.5?9.: kind<1.5?4.: kind<2.5?5.:3.; if(gf>.5&&!store&&kind<1.5) lay=3.;
   vec2 duv=vFuv/MS[int(lay)]; vec4 a=texture(uTA,vec3(duv,lay)),q=texture(uTN,vec3(duv,lay)); vec3 wc=a.rgb*a.rgb*mac; vec2 nn=q.xy*2.-1.; float rg=q.z,ao=q.a,met=0.;
   vec2 fw=max(fwidth(vFuv),vec2(.002)); vec2 pc=vec2(cx,ly); 
@@ -947,7 +970,7 @@ const FACADE_BODY = `
   #define EDGE(e_,t_) smoothstep(t_+fw.x,t_-fw.x,abs(e_))
   float far=smoothstep(60.,140.,distance(vWP,cameraPosition));
   if(store){ wc=vec3(.09,.09,.10)*(.7+.6*a.r); rg=.28; if(ly>3.62){ vec3 sc=.35+.5*cos(6.28*(h11(seed+1.)+vec3(0.,.33,.67))); wc=mix(vec3(.05),sc*.35,step(.45,h11(seed+3.))); rg=.4; } nn*=.2; }
-  else if(kind<.5){ vec3 al=tint*vec3(.62,.66,.70); wc=mix(al,wc*al*1.4,.35); met=.85; rg=.34; float sp=step(ly,.72)+step(3.28,ly); if(!par) { float pn=EDGE(cx-2.,.02)+EDGE(cx,.02)+EDGE(cx-4.,.02); wc*=1.-.6*min(1.,pn); } }
+  else if(kind<.5){ vec3 al=tint*vec3(.62,.66,.70); wc=mix(al,wc*al*1.4,.35); met=tw?.35:.85; rg=.34; float sp=step(ly,.72)+step(3.28,ly); if(!par) { float pn=EDGE(cx-2.,.02)+EDGE(cx,.02)+EDGE(cx-4.,.02); wc*=1.-.6*min(1.,pn); } }
   else if(kind<1.5){ wc*=tint*1.35; vec4 li=vec4(w.x-.2,w.w,w.z+.2,w.w+.25),si=vec4(w.x-.13,w.y-.14,w.z+.13,w.y); float s=max(BOX(li),BOX(si)); wc=mix(wc,vec3(.50,.48,.44)*(.7+.4*a.r),s); nn*=1.-s; float under=smoothstep(.55,.0,w.y-.14-ly)*step(ly,w.y-.14)*smoothstep(w.x-.2,w.x,cx)*smoothstep(w.z+.2,w.z,cx); ao*=1.-under*.45; if(gf>.5) wc*=.85; }
   else if(kind<2.5){ wc*=tint; float tr=BOX((w+vec4(-.18,-.1,.18,.2)))-BOX(w); wc=mix(wc,tint*vec3(.80,.78,.73),clamp(tr,0.,1.)*.85); nn=mix(nn,vec2(0.),clamp(tr,0.,1.)); float bnd=EDGE(ly-3.36,.11)*(1.-gf); wc=mix(wc,tint*.80,bnd); nn.y+=bnd*(ly-3.36)*6.; ao*=1.-.5*smoothstep(.0,.35,ly-2.9)*step(ly,3.25); if(gf>.5){ float r=abs(fract(ly/.5)-.5)*2.; float jt=smoothstep(.93,.99,r); wc*=1.-.5*jt; nn.y+=jt*(fract(ly/.5)>.5?-.6:.6); } }
   else { wc*=tint*1.15; float j=max(EDGE(cx,.02),max(EDGE(cx-4.,.02),EDGE(ly-3.48,.02))); wc*=1.-.55*j; float fin=BOX(vec4(.12,.0,.34,3.5)); wc=mix(wc,wc*.55,fin*.0); }
@@ -957,7 +980,7 @@ const FACADE_BODY = `
   if(cov>.001){ vec3 V=normalize(vWP-cameraPosition); vec3 d=vec3(dot(V,T),V.y,max(.02,dot(V,-oN))); float dp=store?.24:kind<.5?.05:.17; vec2 p=pc+d.xy/d.z*dp*(1.-far); vec2 ov=max(w.xy-p,p-w.zw); float out_=max(ov.x,ov.y);
    vec2 id=vec2(cell+seed*7.,fl+seed*3.); float r1=h21(id),r2=h21(id+17.),r3=h21(id+41.),r4=h21(id+93.);
    if(out_>0.){ wc=mix(wc,(kind<.5?vec3(.25):tint*.42)*(.8+.3*a.r),cov); rg=mix(rg,.8,cov); met*=1.-cov; ao*=mix(1.,.6,cov); nn*=1.-cov; }
-   else { vec2 e=min(p-w.xy,w.zw-p); float fr=min(e.x,e.y); float mw=(w.x+w.z)*.5; float mul=kind<.5?abs(p.x-2.)-.03: store? min(abs(p.x-2.)-.025,abs(p.y-2.9)-.025): kind<1.5? min(abs(p.x-mw)-.03,abs(p.y-1.75)-.03): kind<2.5?min(abs(p.x-mw)-.03,abs(p.y-2.2)-.03):min(abs(p.x-1.5)-.03,abs(p.x-2.5)-.03); float fm=min(fr-(kind<.5?.04:.07),mul); float fmA=smoothstep(fw.x,-fw.x,fm);
+   else { vec2 e=min(p-w.xy,w.zw-p); float fr=min(e.x,e.y); float mw=(w.x+w.z)*.5; float mul=tw?min(abs(fract(p.x+.5)-.5)-.02,abs(p.y-2.75)-.02):kind<.5?abs(p.x-2.)-.03: store? min(abs(p.x-2.)-.025,abs(p.y-2.9)-.025): kind<1.5? min(abs(p.x-mw)-.03,abs(p.y-1.75)-.03): kind<2.5?min(abs(p.x-mw)-.03,abs(p.y-2.2)-.03):min(abs(p.x-1.5)-.03,abs(p.x-2.5)-.03); float fm=min(fr-(kind<.5?.04:.07),mul); float fmA=smoothstep(fw.x,-fw.x,fm);
     // interior mapping: a furnished room behind the pane
     float RD=store?7.:4.5+r3*1.5; vec3 ro=vec3(p,0.); float HR=store?4.3:3.3; vec3 tt=vec3(d.x>0.?(4.-ro.x)/d.x:-ro.x/d.x,d.y>0.?(HR-ro.y)/d.y:-(ro.y-.12)/d.y,RD/d.z); float tm=min(tt.x,min(tt.y,tt.z)); vec3 hp=ro+d*tm; vec3 wallC=mix(vec3(.72,.68,.60),.45+.35*cos(6.28*(r2+vec3(0.,.33,.67))),store?.12:kind<.5?.10:.30); vec3 ic; float amb=1.; vec2 lampP=vec2(2.,RD*.45);
     if(tm==tt.y){ if(d.y>0.){ ic=vec3(.8); vec2 lq=abs(vec2(hp.x,hp.z)-lampP); if(store||kind<.5){ vec2 g=abs(fract(vec2(hp.x*.5,hp.z*.4))-.5); ic+=step(g.x,.3)*step(g.y,.12)*5.; } else ic+=step(length(lq),.28)*7.; } else ic=kind<.5?vec3(.18,.2,.24):mix(vec3(.32,.2,.11),vec3(.5,.36,.22),step(.5,fract(hp.x*2.5+floor(hp.z*3.)*.3))); }
@@ -971,7 +994,7 @@ const FACADE_BODY = `
     // curtains and blinds
     if(!store){ if(kind<.5){ float bl=w.w-(w.w-w.y)*r3*r3*.9; if(p.y>bl){ float s=.55+.45*step(.35,fract(p.y*16.)); vec3 bc=vec3(.62,.62,.60)*s; E=bc*(uAmb*.22+lc*lamp*.22); } } else { float cw=(w.z-w.x)*mix(.05,.42,r3); float ed=min(p.x-w.x,w.z-p.x); if(ed<cw||r2>.88){ float fold=.7+.3*sin(p.x*46.+sin(p.y*2.)); vec3 cc=mix(vec3(.75,.70,.62),.42+.25*cos(6.28*(r4+vec3(0.,.33,.67))),.6)*fold; E=cc*(uAmb*.16+lc*lamp*.34); } } }
     vec3 frC=kind<.5||store?vec3(.05,.055,.06):kind<1.5?vec3(.72,.71,.68):kind<2.5?mix(vec3(.70,.68,.62),vec3(.12,.2,.16),step(.6,h11(seed))):vec3(.10);
-    float dirt=.55+.45*fbm2(vFuv*1.7+seed); vec3 F0=vec3(.10,.115,.13)*(kind<.5?mix(vec3(1.),vec3(1.5,1.9,2.3),.6):vec3(1.)); float fre=pow(1.-abs(dot(V,oN)),4.);
+    float dirt=.55+.45*fbm2(vFuv*1.7+seed); vec3 F0=(tw?tint*tint*.62:vec3(.10,.115,.13))*(tw?vec3(1.):kind<.5?mix(vec3(1.),vec3(1.5,1.9,2.3),.6):vec3(1.)); float fre=pow(1.-abs(dot(V,oN)),4.);
     E*=(1.-fmA)*(1.-.75*fre); wc=mix(wc,mix(F0*dirt,frC,fmA),cov); rg=mix(rg,mix(.045+.05*dirt,.5,fmA),cov); met=mix(met,1.-fmA,cov); vec2 pane=vec2(floor((p.x-w.x)*.99),fl)+id; nn=mix(nn,(h22(pane)-.5)*.022*(1.-fmA),cov); ao=mix(ao,mix(1.,.8,fmA)*smoothstep(-.02,.28,w.w-p.y+.02),cov*(1.-.0)); 
    } }
   diffuseColor.rgb=wc; g_rough=rg; g_ao=ao; g_metal=met; g_n=T*nn.x+B*nn.y; totalEmissiveRadiance+=E*cov; } }`;
@@ -984,17 +1007,20 @@ class QuadBuf {
   constructor() { this.p = []; this.n = []; this.u = []; this.a = []; this.c = []; this.i = []; this.nv = 0; }
   quad(v, n, uv, A, c) { // v: 4 corners CCW
     for (let k = 0; k < 4; k++) { this.p.push(v[k][0], v[k][1], v[k][2]); this.n.push(n[0], n[1], n[2]); this.u.push(uv[k][0], uv[k][1]); this.a.push(A[0], A[1], A[2], A[3]); this.c.push(c[0], c[1], c[2]); }
-    const o = this.nv; this.i.push(o, o + 1, o + 2, o, o + 2, o + 3); this.nv += 4; return this.i.length - 6;
+    const o = this.nv; this.i.push(o, o + 1, o + 2, o, o + 2, o + 3); this.nv += 4; return [this.i.length - 6, 6];
   }
+  // takes over the faces of another buffer, returns its range
+  join(q) { const o = this.nv, s = this.i.length; for (const k of ['p', 'n', 'u', 'a', 'c']) { const A = this[k], B = q[k]; for (let i = 0; i < B.length; i++) A.push(B[i]); } for (let i = 0; i < q.i.length; i++) this.i.push(q.i[i] + o); this.nv += q.nv; return [s, q.i.length]; }
   geo() {
     const g = new THREE.BufferGeometry(), F = (a, n) => new THREE.BufferAttribute(new Float32Array(a), n);
     g.setAttribute('position', F(this.p, 3)); g.setAttribute('normal', F(this.n, 3)); g.setAttribute('fuv', F(this.u, 2)); g.setAttribute('fA', F(this.a, 4)); g.setAttribute('color', F(this.c, 3));
     g.setIndex(new THREE.BufferAttribute(this.nv > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), 1)); return g;
   }
 }
-const shellBuf = new QuadBuf(); let shellMesh = null;
+let shellBuf = new QuadBuf();
 const lin = hex => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 function buildShell(b) {
+  const p0 = shellBuf.p.length;
   const T = lin(b.tint), H = b.ny * VX, ry = (b.roofY + 1) * VX, add = (k, i) => { if (!b.shell.has(k)) b.shell.set(k, []); b.shell.get(k).push(i); };
   const cs = CH * VX, ncx = Math.ceil(b.nx / CH), ncz = Math.ceil(b.nz / CH), ncy = Math.ceil(b.ny / CH), W = b.x1 - b.x0, D = b.z1 - b.z0;
   const A = f => [b.style, b.seed, b.floors, b.store[f] ? 1 : 0], RA = [20 + M_ROOF, 0, 0, 0], PA = [20 + M_CONCRETE, 0, 0, 0], w1 = [1, 1, 1];
@@ -1007,6 +1033,7 @@ function buildShell(b) {
       add(ckey(ncx - 1, cy, i), shellBuf.quad([[b.x1, y0, Z1], [b.x1, y0, Z0], [b.x1, y1, Z0], [b.x1, y1, Z1]], [1, 0, 0], [[e, y0], [a, y0], [a, y1], [e, y1]], A('e'), T));
       add(ckey(0, cy, i), shellBuf.quad([[b.x0, y0, Z0], [b.x0, y0, Z1], [b.x0, y1, Z1], [b.x0, y1, Z0]], [-1, 0, 0], [[a, y0], [e, y0], [e, y1], [a, y1]], A('w'), T)); }
   }
+  if (b.float) for (let i = 0; i < ncx; i++) { const X0 = b.x0 + i * cs, X1 = Math.min(b.x1, X0 + cs); for (let j = 0; j < ncz; j++) { const Z0 = b.z0 + j * cs, Z1 = Math.min(b.z1, Z0 + cs); add(ckey(i, 0, j), shellBuf.quad([[X0, 0, Z0], [X1, 0, Z0], [X1, 0, Z1], [X0, 0, Z1]], [0, -1, 0], [[0, 0], [0, 0], [0, 0], [0, 0]], PA, w1)); } }
   const rcy = Math.floor(b.roofY / CH), t = VX, U = [[0, 0], [0, 0], [0, 0], [0, 0]];
   for (let i = 0; i < ncx; i++) for (let j = 0; j < ncz; j++) { const X0 = b.x0 + i * cs, X1 = Math.min(b.x1, X0 + cs), Z0 = b.z0 + j * cs, Z1 = Math.min(b.z1, Z0 + cs), k = ckey(i, rcy, j), kt = ckey(i, Math.floor((b.ny - 1) / CH), j);
     add(k, shellBuf.quad([[X0, ry, Z1], [X1, ry, Z1], [X1, ry, Z0], [X0, ry, Z0]], [0, 1, 0], U, RA, w1));
@@ -1015,19 +1042,41 @@ function buildShell(b) {
     if (j == ncz - 1) { top(X0, Z1 - t, X1, Z1); add(kt, shellBuf.quad([[X1, ry, b.z1 - t], [X0, ry, b.z1 - t], [X0, H, b.z1 - t], [X1, H, b.z1 - t]], [0, 0, -1], U, PA, w1)); }
     if (i == 0) { top(X0, Z0, X0 + t, Z1); add(kt, shellBuf.quad([[b.x0 + t, ry, Z1], [b.x0 + t, ry, Z0], [b.x0 + t, H, Z0], [b.x0 + t, H, Z1]], [1, 0, 0], U, PA, w1)); }
     if (i == ncx - 1) { top(X1 - t, Z0, X1, Z1); add(kt, shellBuf.quad([[b.x1 - t, ry, Z0], [b.x1 - t, ry, Z1], [b.x1 - t, H, Z1], [b.x1 - t, H, Z0]], [-1, 0, 0], U, PA, w1)); } }
+  if (b.by) for (let i = p0 + 1; i < shellBuf.p.length; i += 3) shellBuf.p[i] += b.by;
 }
-function finishShells() { const g = shellBuf.geo(); g.computeBoundingSphere(); shellMesh = new THREE.Mesh(g, bldMat); shellMesh.castShadow = shellMesh.receiveShadow = true; shellMesh.matrixAutoUpdate = false; scene.add(shellMesh); shellBuf.p = shellBuf.n = shellBuf.u = shellBuf.a = shellBuf.c = shellBuf.i = null; }
-function hideShell(b, k) { const l = b.shell.get(k); if (!l) return; const ix = shellMesh.geometry.index; for (const s of l) for (let i = 0; i < 6; i++) ix.array[s + i] = 0; b.shell.delete(k); ix.needsUpdate = true; }
+// towers: the outline of 1 m cells of every storey, long straight faces are joined inside a chunk
+function buildShellM(b) {
+  const T = lin(b.tint), nc = b.nc, A = [b.style, b.seed, b.floors, 0], RA = [20 + M_ROOF, 0, 0, 0], PA = [20 + M_CONCRETE, 0, 0, 0], w1 = [1, 1, 1], U = [[0, 0], [0, 0], [0, 0], [0, 0]], add = (k, r) => { if (!b.shell.has(k)) b.shell.set(k, []); b.shell.get(k).push(r); };
+  const X = i => b.x0 + i, Z = i => b.z0 + i, Yw = v => b.by + v * VX, at = (M, x, z) => x >= 0 && z >= 0 && x < nc && z < nc && M[x + z * nc] == 1;
+  const sides = (M, v0, v1, cy, F, col, inset = 0) => { const y0 = Yw(v0), y1 = Yw(v1), h0 = v0 * VX, h1 = v1 * VX, t = inset; for (let d = 0; d < 4; d++) for (let c = 0; c < nc; c++) for (let i = 0; i < nc;) {
+    const hit = q => d < 2 ? at(M, c, q) && !at(M, c + (d ? -1 : 1), q) : at(M, q, c) && !at(M, q, c + (d == 3 ? -1 : 1)); if (!hit(i)) { i++; continue; } let e = i + 1; while (e < nc && hit(e) && (e / 6 | 0) == (i / 6 | 0)) e++;
+    const k = d < 2 ? ckey(c / 6 | 0, cy, i / 6 | 0) : ckey(i / 6 | 0, cy, c / 6 | 0), s = t ? -1 : 1; let v, n;
+    if (d < 2) { const x = X(c + (d ? 0 : 1)) + (d ? t : -t); n = [d ? -s : s, 0, 0]; v = [[x, y0, Z(i)], [x, y0, Z(e)], [x, y1, Z(e)], [x, y1, Z(i)]]; if ((d == 0) != (t > 0)) v = [v[1], v[0], v[3], v[2]]; add(k, shellBuf.quad(v, n, v.map(p => [p[2] - b.z0, p[1] - b.by]), F, col)); }
+    else { const z = Z(c + (d == 3 ? 0 : 1)) + (d == 3 ? t : -t); n = [0, 0, d == 3 ? -s : s]; v = [[X(i), y0, z], [X(e), y0, z], [X(e), y1, z], [X(i), y1, z]]; if ((d == 3) != (t > 0)) v = [v[1], v[0], v[3], v[2]]; add(k, shellBuf.quad(v, n, v.map(p => [p[0] - b.x0, p[1] - b.by]), F, col)); }
+    if (t) { const a = d < 2 ? [d ? X(c) : X(c + 1) - t, Z(i), d ? X(c) + t : X(c + 1), Z(e)] : [X(i), d == 3 ? Z(c) : Z(c + 1) - t, X(e), d == 3 ? Z(c) + t : Z(c + 1)]; add(k, shellBuf.quad([[a[0], y1, a[3]], [a[2], y1, a[3]], [a[2], y1, a[1]], [a[0], y1, a[1]]], [0, 1, 0], U, F, col)); }
+    i = e; } };
+  const flat = (f, v, up, cy, F) => { const y = Yw(v); for (let z = 0; z < nc; z++) for (let x = 0; x < nc;) { if (!f(x, z)) { x++; continue; } let e = x + 1; while (e < nc && f(e, z) && (e / 6 | 0) == (x / 6 | 0)) e++; const q = [[X(x), y, Z(z + 1)], [X(e), y, Z(z + 1)], [X(e), y, Z(z)], [X(x), y, Z(z)]]; add(ckey(x / 6 | 0, cy, z / 6 | 0), shellBuf.quad(up ? q : [q[3], q[2], q[1], q[0]], [0, up ? 1 : -1, 0], U, F, w1)); x = e; } };
+  for (let lv = 0; lv <= b.floors;) { let e = lv; while (e < b.floors && b.ms[e + 1] === b.ms[lv]) e++; const M = b.ms[lv], v0 = floorsY(lv), v1 = e == b.floors ? b.ny : floorsY(e + 1) + 1;
+    for (let v = v0; v < v1;) { const cy = v / CH | 0, t = Math.min(v1, (cy + 1) * CH); sides(M, v, t, cy, A, T); v = t; }
+    if (e == b.floors) { flat((x, z) => at(M, x, z), b.roofY + 1, true, b.roofY / CH | 0, RA); sides(M, b.roofY + 1, b.ny, (b.ny - 1) / CH | 0, PA, w1, VX); }
+    else { const N = b.ms[e + 1], y = floorsY(e + 1); flat((x, z) => at(M, x, z) && !at(N, x, z), y + 1, true, y / CH | 0, RA); flat((x, z) => !at(M, x, z) && at(N, x, z), y, false, y / CH | 0, PA); }
+    lv = e + 1; }
+}
+// small buildings: their skin and rooms are meshed from the blocks themselves
+function buildShellV(b) { b.dirty = true; b.rem = new Float32Array(b.ny * 4); for (let cy = 0; cy * CH < b.ny; cy++) for (let cz = 0; cz * CH < b.nz; cz++) for (let cx = 0; cx * CH < b.nx; cx++) { const X = cx * CH, Y = cy * CH, Z = cz * CH, S = CH + 2; let i = 0, any = 0; for (let y = -1; y <= CH; y++) for (let z = -1; z <= CH; z++) for (let x = -1; x <= CH; x++) any |= _pad[i++] = procVox(b, X + x, Y + y, Z + z); if (!any) continue; const q = meshVoxels(b, _pad, CH, CH, CH, X, Y, Z, 'q'); if (q.nv) b.shell.set(ckey(cx, cy, cz), [shellBuf.join(q)]); } }
+function finishShells(cast = true) { if (!shellBuf.nv) return null; const g = shellBuf.geo(); g.computeBoundingSphere(); const m = new THREE.Mesh(g, bldMat); m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); for (const b of blds) if (!b.sm) b.sm = m; shellBuf = new QuadBuf(); return m; }
+function hideShell(b, k) { const l = b.shell.get(k); if (!l) return; const ix = b.sm.geometry.index; for (const [s, n] of l) for (let i = 0; i < n; i++) ix.array[s + i] = 0; b.shell.delete(k); ix.needsUpdate = true; }
 // colours of inner surfaces: [layer, colour]
-const VLOOK = (() => { const L = []; L[V_SLAB] = [M_WOOD, 0xffffff]; L[V_COL] = [M_CONCRETE, 0xffffff]; L[V_STAIR] = [M_CONCRETE, 0xe8e4dc]; L[V_ROOF] = [M_CONCRETE, 0xffffff]; L[V_CORE] = [M_PLASTER, 0xd8dcd8]; [0xf4ead8, 0xc9d8dc, 0xe0c8b0, 0xd4dcc4].forEach((c, i) => L[V_PART + i] = [M_PLASTER, c]); [[M_WOOD, 0xd8b890], [M_PLAIN, 0xd8d8d4], [M_FABRIC, 0x202428], [M_FABRIC, 0x40608c], [M_FABRIC, 0x8c3434], [M_GRASS, 0xffffff], [M_PLAIN, 0xc8b48c], [M_PLAIN, 0x0c0d10]].forEach((c, i) => L[V_FURN + i] = c); return L.map(e => e && [20 + e[0], ...lin(e[1])]); })();
-const WALL_LAYER = [M_CONCRETE, M_BRICK, M_BRICK, M_CONCRETE], WHITE3 = [1, 1, 1];
+const VLOOK = (() => { const L = []; L[V_SLAB] = [M_WOOD, 0xffffff]; L[V_COL] = [M_CONCRETE, 0xffffff]; L[V_STAIR] = [M_CONCRETE, 0xe8e4dc]; L[V_ROOF] = [M_CONCRETE, 0xffffff]; L[V_CORE] = [M_PLASTER, 0xd8dcd8]; [0xf4ead8, 0xc9d8dc, 0xe0c8b0, 0xd4dcc4].forEach((c, i) => L[V_PART + i] = [M_PLASTER, c]); [[M_WOOD, 0xd8b890], [M_PLAIN, 0xd8d8d4], [M_FABRIC, 0x202428], [M_FABRIC, 0x40608c], [M_FABRIC, 0x8c3434], [M_GRASS, 0xffffff], [M_PLAIN, 0xc8b48c], [M_PLAIN, 0x0c0d10]].forEach((c, i) => L[V_FURN + i] = c); [[M_WOOD, 0xffffff], [M_PLASTER, 0xf4f0e6], [M_ROOF, 0x9a8c84], [M_METAL, 0xffffff], [M_CONCRETE, 0xe8e4dc], [M_WOOD, 0xe8c8a0], [M_PLASTER, 0xf0e6d4], [M_CONCRETE, 0xffffff], [M_PLAIN, 0x1c1e22], [M_PLAIN, 0xc83424], [M_CONCRETE, 0xa8a098]].forEach((c, i) => L[V_TWOOD + i] = c); return L.map(e => e && [20 + e[0], ...lin(e[1])]); })();
+const isTint = v => v == V_TWOOD || v == V_METAL || v == V_TCON, WALL_LAYER = [M_CONCRETE, M_BRICK, M_BRICK, M_CONCRETE, M_CONCRETE], WHITE3 = [1, 1, 1];
 const DN = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 // surface extraction for a padded voxel block. P has (nx+2)(ny+2)(nz+2) cells; ox.. = voxel coords of the first inner cell
 function meshVoxels(b, P, nx, ny, nz, ox, oy, oz, piece) {
   const sx = nx + 2, sy = ny + 2, sz = nz + 2, SX = 1, SZ = sx, SY = sx * sz, q = new QuadBuf(), at = (x, y, z) => P[x + 1 + sx * (z + 1 + sz * (y + 1))];
   const sol = new Uint8Array(P.length); for (let i = 0; i < P.length; i++) { const v = P[i]; sol[i] = v != 0 && v != V_GONE && v != V_GLASS ? 1 : 0; }
-  const T = lin(b.tint), dims = [nx, ny, nz], wl = 20 + WALL_LAYER[b.style], sA = { 0: [b.style, b.seed, b.floors, b.store.e ? 1 : 0], 1: [b.style, b.seed, b.floors, b.store.w ? 1 : 0], 4: [b.style, b.seed, b.floors, b.store.s ? 1 : 0], 5: [b.style, b.seed, b.floors, b.store.n ? 1 : 0] };
-  const look = (v, dir, broken, ext) => {
+  const T = lin(b.tint), dims = [nx, ny, nz], wl = 20 + WALL_LAYER[b.style], outM = (dir, x, y, z) => { const d = DN[dir]; return !inM(b, x + d[0], z + d[2], y >= b.roofY ? b.floors : lvOf(y)); }, sA = { 0: [b.style, b.seed, b.floors, b.store.e ? 1 : 0], 1: [b.style, b.seed, b.floors, b.store.w ? 1 : 0], 4: [b.style, b.seed, b.floors, b.store.s ? 1 : 0], 5: [b.style, b.seed, b.floors, b.store.n ? 1 : 0] };
+  const gA = [5, b.seed, 0, 0], look = (v, dir, broken, ext) => {
+    if (b.pv) { if (v == V_GLASS) return [gA, WHITE3]; const l = VLOOK[v] || VLOOK[V_CONC]; return [[broken && (v == V_CONC || v == V_TCON || v == V_STONE) ? 20 + M_RUBBLE : l[0], 0, 0, 0], isTint(v) ? T : l.slice(1)]; }
     if (ext) return [sA[dir], T];
     if (broken) return v >= V_FURN && v < V_CORE ? [[VLOOK[v][0], 0, 0, 0], VLOOK[v].slice(1)] : v == V_WALL ? [[wl, 0, 0, 0], b.style == 2 ? [0.95, 0.9, 0.85] : [0.85, 0.82, 0.8]] : [[20 + M_RUBBLE, 0, 0, 0], [1.05, 1.02, 0.98]];
     if (v == V_WALL) return [[20 + M_PLASTER, 0, 0, 0], [0.86, 0.84, 0.78]];
@@ -1046,9 +1095,10 @@ function meshVoxels(b, P, nx, ny, nz, ox, oy, oz, piece) {
         c[ua] = u; c[va] = v; const o = c[0] + 1 + sx * (c[2] + 1 + sz * (c[1] + 1)), m = P[o]; let r = 0;
         if (m && m != V_GONE) {
           const nb = P[o + step];
-          if (m == V_GLASS) { if (bound && nb != V_GLASS) r = 1000 + 1; }
+          if (b.pv) { if (m == V_GLASS) { if (nb != V_GLASS && !sol[o + step] && ax != 1 && b.outf(ox + c[0] + D[0], oy + c[1], oz + c[2] + D[2])) r = m; } else if (!sol[o + step]) r = nb == V_GONE ? 512 + m : m; }
+          else if (m == V_GLASS) { if (nb != V_GLASS && (b.ms ? ax != 1 && outM(dir, ox + c[0], oy + c[1], oz + c[2]) : bound)) r = 1000 + 1; }
           else if (!sol[o + step]) {
-            const ext = bound; const broken = nb == V_GONE; r = ext ? 1001 : broken ? 512 + m : m;
+            const ext = b.ms ? ax != 1 && outM(dir, ox + c[0], oy + c[1], oz + c[2]) : bound; const broken = nb == V_GONE; r = ext ? 1001 : broken ? 512 + m : m;
           }
         }
         mask[u + v * nu] = r; if (r) any = true;
@@ -1058,7 +1108,7 @@ function meshVoxels(b, P, nx, ny, nz, ox, oy, oz, piece) {
         const m = mask[u + v * nu]; if (!m) { u++; continue; }
         let w = 1; while (u + w < nu && mask[u + w + v * nu] == m) w++; let h = 1; outer: while (v + h < nv) { for (let k = 0; k < w; k++) if (mask[u + k + (v + h) * nu] != m) break outer; h++; }
         for (let j = 0; j < h; j++) for (let k = 0; k < w; k++) mask[u + k + (v + j) * nu] = 0;
-        const base = [0, 0, 0]; base[ax] = s + pos; const f = (i, j) => { const e = [base[0], base[1], base[2]]; e[ua] = u + i; e[va] = v + j; return [b.x0 + (ox + e[0]) * VX, (oy + e[1]) * VX, b.z0 + (oz + e[2]) * VX]; };
+        const base = [0, 0, 0]; base[ax] = s + pos; const f = (i, j) => { const e = [base[0], base[1], base[2]]; e[ua] = u + i; e[va] = v + j; return [b.x0 + (ox + e[0]) * VX, b.by + (oy + e[1]) * VX, b.z0 + (oz + e[2]) * VX]; };
         emit([f(0, 0), f(w, 0), f(w, h), f(0, h)], m >= 1000 ? V_WALL : m & 511, m >= 512 && m < 1000, m >= 1000); u += w;
       }
     }
@@ -1066,10 +1116,10 @@ function meshVoxels(b, P, nx, ny, nz, ox, oy, oz, piece) {
       // winding: make it face D
       const e1 = [V[1][0] - V[0][0], V[1][1] - V[0][1], V[1][2] - V[0][2]], e2 = [V[2][0] - V[0][0], V[2][1] - V[0][1], V[2][2] - V[0][2]]; let N = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]; let dt = N[0] * D[0] + N[1] * D[1] + N[2] * D[2];
       if (dt < 0) V = [V[0], V[3], V[2], V[1]]; N = D; // every broken edge follows the block grid
-      const [A, C] = look(m, dir, broken, ext && !broken || ext); q.quad(V, N, V.map(p => ax == 0 ? [p[2] - b.z0, p[1]] : [p[0] - b.x0, p[1]]), A, C);
+      const [A, C] = look(m, dir, broken, ext && !broken || ext); q.quad(V, N, V.map(p => ax == 0 ? [p[2] - b.z0, p[1] - b.by] : [p[0] - b.x0, p[1] - b.by]), A, C);
     }
   }
-  return q.nv ? q.geo() : null;
+  return piece == 'q' ? q : q.nv ? q.geo() : null;
 }
 const _pad = new Uint8Array((CH + 2) ** 3);
 function padChunk(b, cx, cy, cz) {
@@ -1088,31 +1138,31 @@ function buildChunk(b, cx, cy, cz) {
 // ---------------- chunk queue: the inside of a building opens up progressively ----------------
 const chunkQ = []; const chunkQset = new Set();
 function queueChunk(b, cx, cy, cz, pr) { if (cx < 0 || cy < 0 || cz < 0 || cx * CH >= b.nx || cz * CH >= b.nz || cy * CH >= b.ny) return; const id = b.id * 65536 + ckey(cx, cy, cz); if (chunkQset.has(id)) return; chunkQset.add(id); chunkQ.push({ b, cx, cy, cz, pr, id }); }
-function queueAround(b, wx, wy, wz, rad) { const cs = CH * VX, X = (wx - b.x0) / cs, Y = wy / cs, Z = (wz - b.z0) / cs, r = rad / cs; for (let y = Math.floor(Y - r * 0.8); y <= Y + r * 0.8; y++) for (let z = Math.floor(Z - r); z <= Z + r; z++) for (let x = Math.floor(X - r); x <= X + r; x++) { const d = Math.hypot(x + 0.5 - X, (y + 0.5 - Y) * 1.3, z + 0.5 - Z); if (d <= r + 0.6 && !b.meshes.has(ckey(x, y, z))) queueChunk(b, x, y, z, d); } }
+function queueAround(b, wx, wy, wz, rad) { if (b.pv) return; const cs = CH * VX, X = (wx - b.x0) / cs, Y = (wy - b.by) / cs, Z = (wz - b.z0) / cs, r = rad / cs; for (let y = Math.floor(Y - r * 0.8); y <= Y + r * 0.8; y++) for (let z = Math.floor(Z - r); z <= Z + r; z++) for (let x = Math.floor(X - r); x <= X + r; x++) { const d = Math.hypot(x + 0.5 - X, (y + 0.5 - Y) * 1.3, z + 0.5 - Z); if (d <= r + 0.6 && !b.meshes.has(ckey(x, y, z))) queueChunk(b, x, y, z, d); } }
 function processChunks(ms) { if (!chunkQ.length) return; const t0 = performance.now(); chunkQ.sort((a, b) => b.pr - a.pr); while (chunkQ.length && performance.now() - t0 < ms) { const q = chunkQ.pop(); chunkQset.delete(q.id); buildChunk(q.b, q.cx, q.cy, q.cz); } }
 // ---------------- damage ----------------
-const WEIGHT = v => v == V_WALL ? 1 : v == V_COL ? 9 : v == V_CORE ? 1.5 : v >= V_PART && v < V_PART + 4 ? 0.35 : 0;
+const WEIGHT = v => v == V_WALL ? 1 : v == V_COL ? 9 : v == V_CORE ? 1.5 : v >= V_PART && v < V_PART + 4 ? 0.35 : v == V_TWOOD || v == V_METAL || v == V_CONC || v == V_TCON || v == V_STONE ? 1 : v == V_TRIM || v == V_PLAST ? .5 : 0;
 const layerOrig = b => (b.orig || (b.orig = new Map()));
-function layerWeight(b, y) { const lv = y < GF ? 0 : 1, ly = lv ? (y - GF) % FL : y, key = lv * 100 + ly, M = layerOrig(b); let w = M.get(key); if (w) return w; w = [0, 0, 0, 0]; const yy = lv ? GF + ly : ly; for (let z = 0; z < b.nz; z++) for (let x = 0; x < b.nx; x++) { const v = WEIGHT(procVox(b, x, yy, z)); if (v) w[(x * 2 >= b.nx ? 1 : 0) + (z * 2 >= b.nz ? 2 : 0)] += v; } M.set(key, w); return w; }
+function layerWeight(b, y) { const lv = y < GF ? 0 : 1, ly = lv ? (y - GF) % FL : y, own = b.pv || b.ms, key = own ? y : lv * 100 + ly, M = layerOrig(b); let w = M.get(key); if (w) return w; w = [0, 0, 0, 0]; const yy = own ? y : lv ? GF + ly : ly; for (let z = 0; z < b.nz; z++) for (let x = 0; x < b.nx; x++) { const v = WEIGHT(procVox(b, x, yy, z)); if (v) w[(x * 2 >= b.nx ? 1 : 0) + (z * 2 >= b.nz ? 2 : 0)] += v; } M.set(key, w); return w; }
 const dmgStats = { voxels: 0, collapsed: 0 };
 // remove a rough sphere of material. Returns the number of removed voxels
 function carve(b, wx, wy, wz, r, o = {}) {
   if (b.dead || b.col) return 0;
-  const cx = (wx - b.x0) / VX, cy = wy / VX, cz = (wz - b.z0) / VX, R = r / VX, GR = (o.glass ?? 2.1) * R, M = Math.max(R * 1.25, GR);
+  const cx = (wx - b.x0) / VX, cy = (wy - b.by) / VX, cz = (wz - b.z0) / VX, R = r / VX, GR = (o.glass ?? 2.1) * R, M = Math.max(R * 1.25, GR);
   const x0 = Math.max(0, Math.floor(cx - M)), x1 = Math.min(b.nx - 1, Math.ceil(cx + M)), y0 = Math.max(0, Math.floor(cy - M)), y1 = Math.min(b.ny - 1, Math.ceil(cy + M)), z0 = Math.max(0, Math.floor(cz - M)), z1 = Math.min(b.nz - 1, Math.ceil(cz + M));
   if (x0 > x1 || y0 > y1 || z0 > z1) return 0;
   if (!b.dirty) b.dirty = true; if (!b.rem) b.rem = new Float32Array(b.ny * 4);
   const out = [], glassOut = []; let n = 0; const touched = new Set();
   for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
-    const dx = x + 0.5 - cx, dy = y + 0.5 - cy, dz = z + 0.5 - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > M) continue; if (d > R * 1.4 && x > 0 && z > 0 && x < b.nx - 1 && z < b.nz - 1) continue;
-    const v = getVox(b, x, y, z); if (!v || v == V_GONE) continue; if (y == 0 && v == V_SLAB) continue;
+    const dx = x + 0.5 - cx, dy = y + 0.5 - cy, dz = z + 0.5 - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > M) continue; if (d > R * 1.4 && x > 0 && z > 0 && x < b.nx - 1 && z < b.nz - 1 && !b.ms && !b.pv) continue;
+    const v = getVox(b, x, y, z); if (!v || v == V_GONE) continue; if (y == 0 && !b.float && v == V_SLAB || b.pv && y < (b.fy || 0)) continue;
     let lim; if (v == V_GLASS) lim = GR * (0.75 + 0.5 * ih(x >> 2, y >> 2, z >> 2)); else lim = R * (v == V_COL ? 0.72 : v >= V_FURN && v < V_CORE ? 1.25 : 1) * (0.78 + 0.3 * ih(x >> 1, y >> 1, z >> 1) + 0.16 * ih(x, y, z));
     if (d > lim && !(R < 1.2 && d < 0.9)) continue;
     setVox(b, x, y, z, V_GONE); n++; const w = WEIGHT(v); if (w) b.rem[y * 4 + (x * 2 >= b.nx ? 1 : 0) + (z * 2 >= b.nz ? 2 : 0)] += w;
     (v == V_GLASS ? glassOut : out).push([x, y, z, v]);
     for (let a = -1; a <= 1; a += 1) { touched.add(ckey(((x + a) / CH) | 0, (y / CH) | 0, (z / CH) | 0)); touched.add(ckey((x / CH) | 0, ((y + a) / CH) | 0, (z / CH) | 0)); touched.add(ckey((x / CH) | 0, (y / CH) | 0, ((z + a) / CH) | 0)); }
   }
-  if (!n) return 0; dmgStats.voxels += n;
+  if (!n) return 0; dmgStats.voxels += n; if (b.onHit) b.onHit(wx, wy, wz, r);
   if (r > 0.7) detachFloating(b, cx, cy, cz, R, touched, o);
   // the changed chunks are re-meshed first, over the next few frames (hidden by the fireball)
   for (const k of touched) { const x = k & 31, z = (k >> 5) & 31, y = k >> 10; if (x * CH >= b.nx || z * CH >= b.nz || y * CH >= b.ny) continue; const id = b.id * 65536 + k, pr = -10 + Math.hypot(x + .5 - cx / CH, y + .5 - cy / CH, z + .5 - cz / CH); if (chunkQset.has(id)) { const q = chunkQ.find(q => q.id == id); if (q) q.pr = Math.min(q.pr, pr); } else queueChunk(b, x, y, z, pr); }
@@ -1121,14 +1171,15 @@ function carve(b, wx, wy, wz, r, o = {}) {
   dropDeco(b, wx, wy, wz, r * 1.15);
   // debris thrown out of the hole
   const nd = Math.min(o.small ? 6 : QUAL >= 2 ? 70 : 34, Math.ceil(out.length * 0.12) + 1);
-  for (let i = 0; i < nd && out.length; i++) { const q = out[(Math.random() * out.length) | 0], X = b.x0 + (q[0] + 0.5) * VX, Y = (q[1] + 0.5) * VX, Z = b.z0 + (q[2] + 0.5) * VX; let dx = X - wx, dy = Y - wy, dz = Z - wz; const l = Math.hypot(dx, dy, dz) || 1, sp = R3(2, 8) * (o.small ? 0.4 : 1); addDebris(X, Y, Z, dx / l * sp - (o.dx || 0) * R3(1, 6), dy / l * sp + R3(1, 5), dz / l * sp - (o.dz || 0) * R3(1, 6), o.small ? R3(0.05, 0.12) : R3(0.07, 0.3) * (Math.random() < 0.12 ? 2 : 1), debrisColor(b, q[3])); }
-  for (let i = 0; i < Math.min(o.small ? 10 : 60, glassOut.length); i++) { const q = glassOut[(Math.random() * glassOut.length) | 0]; addDebris(b.x0 + q[0] * VX + R3(0, .25), q[1] * VX + R3(0, .25), b.z0 + q[2] * VX + R3(0, .25), R3(-2, 2) - (o.dx || 0) * 2, R3(-1, 2), R3(-2, 2) - (o.dz || 0) * 2, R3(0.06, 0.2), null, true); }
+  for (let i = 0; i < nd && out.length; i++) { const q = out[(Math.random() * out.length) | 0], X = b.x0 + (q[0] + 0.5) * VX, Y = b.by + (q[1] + 0.5) * VX, Z = b.z0 + (q[2] + 0.5) * VX; let dx = X - wx, dy = Y - wy, dz = Z - wz; const l = Math.hypot(dx, dy, dz) || 1, sp = R3(2, 8) * (o.small ? 0.4 : 1); addDebris(X, Y, Z, dx / l * sp - (o.dx || 0) * R3(1, 6), dy / l * sp + R3(1, 5), dz / l * sp - (o.dz || 0) * R3(1, 6), o.small ? R3(0.05, 0.12) : Math.random() < .7 ? .25 : R3(0.09, 0.2), debrisColor(b, q[3])); }
+  for (let i = 0; i < Math.min(o.small ? 10 : 60, glassOut.length); i++) { const q = glassOut[(Math.random() * glassOut.length) | 0]; addDebris(b.x0 + q[0] * VX + R3(0, .25), b.by + q[1] * VX + R3(0, .25), b.z0 + q[2] * VX + R3(0, .25), R3(-2, 2) - (o.dx || 0) * 2, R3(-1, 2), R3(-2, 2) - (o.dz || 0) * 2, R3(0.06, 0.2), null, true); }
+  if (typeof breakRooms == 'function' && r > .5) breakRooms(b, wx, wy, wz, r);
   if (glassOut.length > 3) sfx.glass(clamp(1 - d2(wx, wz, player.x, player.z) / 90, 0.05, 1));
   if (!o.noCollapse) checkCollapse(b);
   return n;
 }
 const R3 = (a, b) => a + Math.random() * (b - a);
-const debrisColor = (b, v) => v == V_WALL ? (b.style == ST_BRICK || b.style == ST_CLASSIC ? pick([0x8a4028, 0x7a3622, 0xa8a095, b.tint]) : pick([0x9a968e, 0x86827a, b.tint])) : v >= V_FURN && v < V_CORE ? pick([0x7a5a38, 0xb8b0a0, 0x54565a]) : pick([0x9a968e, 0xaaa69c, 0x807c74]);
+const debrisColor = (b, v) => v >= V_TWOOD && v <= V_STONE ? (isTint(v) ? b.tint : [0xf0ece2, 0x4e4844, 0, 0xb4b0a8, 0xb08c60, 0xe0d6c4, 0, 0x1c1e22, 0xc83424, 0x8c867e][v - V_TRIM]) : v == V_WALL ? (b.style == ST_BRICK || b.style == ST_CLASSIC ? pick([0x8a4028, 0x7a3622, 0xa8a095, b.tint]) : pick([0x9a968e, 0x86827a, b.tint])) : v >= V_FURN && v < V_CORE ? pick([0x7a5a38, 0xb8b0a0, 0x54565a]) : pick([0x9a968e, 0xaaa69c, 0x807c74]);
 // parts that lost every connection to the rest of the house fall as rigid pieces
 // bulk read of a voxel box (chunk by chunk, far faster than single lookups)
 function readBox(b, X0, Y0, Z0, X1, Y1, Z1) {
@@ -1164,18 +1215,19 @@ function detachFloating(b, cx, cy, cz, R, touched, o) {
       const y = (c / sY) | 0, z = ((c % sY) / nx) | 0, x = c % nx, v = A[c]; if (big) P[x - a0 + 1 + (px + 2) * (z - c0 + 1 + (pz + 2) * (y - b0 + 1))] = v == V_GLASS ? V_GONE : v;
       const X = X0 + x, Y = Y0 + y, Z = Z0 + z; setVox(b, X, Y, Z, V_GONE); const w = WEIGHT(v); if (w) b.rem[Y * 4 + (X * 2 >= b.nx ? 1 : 0) + (Z * 2 >= b.nz ? 2 : 0)] += w; for (let q = -1; q <= 1; q++) { touched.add(ckey(((X + q) / CH) | 0, (Y / CH) | 0, (Z / CH) | 0)); touched.add(ckey((X / CH) | 0, ((Y + q) / CH) | 0, (Z / CH) | 0)); touched.add(ckey((X / CH) | 0, (Y / CH) | 0, ((Z + q) / CH) | 0)); }
     }
-    if (big) { const g = meshVoxels(b, P, px, py, pz, X0 + a0, Y0 + b0, Z0 + c0, true); if (g) { made++; addPiece(b, g, b.x0 + (X0 + a0 + px / 2) * VX, (Y0 + b0 + py / 2) * VX, b.z0 + (Z0 + c0 + pz / 2) * VX, px * VX, py * VX, pz * VX, list.length); } }
-    else for (let k = 0; k < Math.min(4, list.length); k++) { const c = list[(Math.random() * list.length) | 0]; addDebris(b.x0 + (X0 + c % nx + .5) * VX, (Y0 + ((c / sY) | 0) + .5) * VX, b.z0 + (Z0 + (((c % sY) / nx) | 0) + .5) * VX, R3(-1, 1), 0, R3(-1, 1), R3(.1, .25), debrisColor(b, A[c])); }
+    if (big) { const g = meshVoxels(b, P, px, py, pz, X0 + a0, Y0 + b0, Z0 + c0, true); if (g) { made++; addPiece(b, g, b.x0 + (X0 + a0 + px / 2) * VX, b.by + (Y0 + b0 + py / 2) * VX, b.z0 + (Z0 + c0 + pz / 2) * VX, px * VX, py * VX, pz * VX, list.length); } }
+    else for (let k = 0; k < Math.min(4, list.length); k++) { const c = list[(Math.random() * list.length) | 0]; addDebris(b.x0 + (X0 + c % nx + .5) * VX, b.by + (Y0 + ((c / sY) | 0) + .5) * VX, b.z0 + (Z0 + (((c % sY) / nx) | 0) + .5) * VX, R3(-1, 1), 0, R3(-1, 1), R3(.1, .25), debrisColor(b, A[c])); }
   }
 }
 // load-bearing check: when a storey keeps too little of its walls and columns, everything above comes down
 function checkCollapse(b) {
-  if (!b.rem || b.col || b.dead) return;
+  if (!b.rem || b.col || b.dead || b.keep) return;
+  if (b.float) { let s = 0; for (const v of b.rem) s += v; if (s > 520) startCollapse(b, 0, null); return; } // a bridge that is cut through falls
   for (let y = 1; y < b.roofY; y++) {
     const r0 = b.rem[y * 4], r1 = b.rem[y * 4 + 1], r2 = b.rem[y * 4 + 2], r3 = b.rem[y * 4 + 3]; if (r0 + r1 + r2 + r3 < 10) continue; const w = layerWeight(b, y), tot = w[0] + w[1] + w[2] + w[3]; if (tot < 40) continue;
     const f = [r0 / w[0], r1 / w[1], r2 / w[2], r3 / w[3]], all = (r0 + r1 + r2 + r3) / tot, tall = 1 - y / b.roofY; const lim = 0.5 - 0.14 * tall; const worst = Math.max(...f);
     if (all > lim || worst > 0.86 && all > 0.26 || (f[0] + f[1] > 1.45 || f[2] + f[3] > 1.45 || f[0] + f[2] > 1.45 || f[1] + f[3] > 1.45)) { startCollapse(b, y, f); return; }
-    if (all > lim * 0.6 && !b.creak) { b.creak = 1; sfx.creak(clamp(1 - d2((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, player.x, player.z) / 120, 0.1, 1)); if (d2((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, player.x, player.z) < 60) toast('Здание трещит — ещё немного, и оно рухнет!', 2.5); }
+    if (all > lim * 0.6 && !b.creak) { b.creak = 1; sfx.creak(clamp(1 - d2(b.cx, b.cz, player.x, player.z) / 120, 0.1, 1)); if (d2(b.cx, b.cz, player.x, player.z) < 60) toast('Здание трещит — ещё немного, и оно рухнет!', 2.5); }
   }
 }
 // ---------------- attached details (cornices, balconies, signs, AC units) ----------------
@@ -1245,7 +1297,7 @@ function addDebris(x, y, z, vx, vy, vz, s, col, glass) { (glass ? shards : rocks
 const pieces = [];
 function addPiece(b, g, x, y, z, sx, sy, sz, n) {
   g.translate(-x, -y, -z); g.computeBoundingSphere(); const m = new THREE.Mesh(g, bldMat); m.castShadow = m.receiveShadow = true; m.position.set(x, y, z); scene.add(m);
-  const out = Math.atan2(z - (b.z0 + b.z1) / 2, x - (b.x0 + b.x1) / 2), big = Math.max(sx, sy, sz); pieces.push({ m, b, vx: Math.cos(out) * R3(.2, 1.4), vy: 0, vz: Math.sin(out) * R3(.2, 1.4), w: new THREE.Vector3(R3(-1, 1), R3(-.4, .4), R3(-1, 1)).multiplyScalar(1.6 / Math.max(.8, big * .5)), hx: sx / 2, hy: sy / 2, hz: sz / 2, n, t: 0, rest: 0, tint: b.style == ST_BRICK ? 0x7a3622 : 0x9a968e });
+  const out = Math.atan2(z - (b.z0 + b.z1) / 2, x - (b.x0 + b.x1) / 2), big = Math.max(sx, sy, sz); pieces.push({ m, b, vx: Math.cos(out) * R3(.2, 1.4), vy: 0, vz: Math.sin(out) * R3(.2, 1.4), w: new THREE.Vector3(R3(-1, 1), R3(-.4, .4), R3(-1, 1)).multiplyScalar(1.6 / Math.max(.8, big * .5)), hx: sx / 2, hy: sy / 2, hz: sz / 2, n, t: 0, rest: 0, tint: b.pv ? b.tint : b.style == ST_BRICK ? 0x7a3622 : 0x9a968e });
   if (pieces.length > [24, 46, 80, 120][QUAL] * LITE) { const p = pieces.shift(); crumble(p); killPiece(p); }
 }
 function killPiece(p) { scene.remove(p.m); p.m.geometry.dispose(); }
@@ -1261,7 +1313,7 @@ function stepPieces(dt) {
     if (s.y + low < h && p.vy < 0) {
       const sp = -p.vy; for (const q of peds) if (!q.dead && Math.abs(q.x - s.x) < p.hx + .8 && Math.abs(q.z - s.z) < p.hz + .8 && sp > 3) killPed(q, true, 0, 1);
       if (!player.dead && Math.abs(player.x - s.x) < p.hx + .5 && Math.abs(player.z - s.z) < p.hz + .5 && sp > 4 && player.y < s.y + 1) hurt(Math.min(70, sp * 4));
-      if (sp > 8 && p.n > 30) { shatter(p, sp); killPiece(p); pieces.splice(i, 1); continue; }
+      if (sp > 8 && p.n > 30) shatter(p, sp); // the piece itself stays whole and keeps lying there
       s.y = h - low; p.vy = sp > 2 ? sp * .18 : 0; p.vx *= .6; p.vz *= .6; p.w.x += lz * sp * .12; p.w.z -= lx * sp * .12; p.w.multiplyScalar(.62); if (sp > 3) shatterLite(p);
       if (sp < 1.2 && p.w.length() < .5) p.rest = 1;
     }
@@ -1272,60 +1324,130 @@ function shatterLite(p) { const s = p.m.position; for (let i = 0; i < 4; i++) { 
 // ---------------- collapse ----------------
 const falling = [];
 function subGeo(src, ranges) { let n = 0; for (const r of ranges) n += r[1]; const ix = new Uint32Array(n); let o = 0; for (const [s, c] of ranges) { ix.set(src.index.array.subarray(s, s + c), o); o += c; } const g = new THREE.BufferGeometry(); for (const k in src.attributes) g.setAttribute(k, src.attributes[k]); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); return g; }
+// ---------------- the building comes apart into its own blocks ----------------
+// Every piece is cut out of the real voxels (walls with their facade, floors, stairs, partitions), so whatever stood there lies in the pile.
+// One draw call per storey: a texture holds place and turn of each piece, the vertex shader moves it.
+const RBN = 2048, rbD = new Float32Array(RBN * 8), rbT = new THREE.DataTexture(rbD, 64, RBN / 32, THREE.RGBAFormat, THREE.FloatType); rbT.minFilter = rbT.magFilter = THREE.NearestFilter; rbT.needsUpdate = true;
+const RB_V = 'attribute float pid; uniform highp sampler2D uPT; vec3 qr(vec4 q,vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }', RB_F = 'ivec2 pi_=ivec2(int(pid+.5)%32*2,int(pid+.5)/32); vec4 pA=texelFetch(uPT,pi_,0),pQ=texelFetch(uPT,pi_+ivec2(1,0),0);';
+const rbMat = (() => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 }); m.userData.uniforms = { uClip: { value: -99 }, uProd: PRODU, uPT: { value: rbT } }; return patchStd(m, Object.assign({}, FATTR, { id: 'rubble', vpars: FATTR.vpars + RB_V, vnormal: RB_F + ' objectNormal=qr(pQ,objectNormal);', vmain: FATTR.vmain + ' transformed=qr(pQ,position*pA.w)+pA.xyz;' })); })();
+const rbDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); rbDepth.onBeforeCompile = sh => { sh.uniforms.uPT = { value: rbT }; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + RB_V).replace('#include <begin_vertex>', `#include <begin_vertex>\n${RB_F} transformed=qr(pQ,position*pA.w)+pA.xyz;`); };
+const rbFree = []; for (let i = RBN - 1; i >= 0; i--) rbFree.push(i); const rbSets = [], rbAct = new Set(), NRUB = [130, 280, 480, 760][QUAL] * LITE | 0; let rbDirty = false;
+function rbWrite(p) { const o = p.i * 8; rbD[o] = p.x; rbD[o + 1] = p.y; rbD[o + 2] = p.z; rbD[o + 3] = 1; rbD[o + 4] = p.q.x; rbD[o + 5] = p.q.y; rbD[o + 6] = p.q.z; rbD[o + 7] = p.q.w; rbDirty = true; }
+// oldest pile: written into plain geometry, its places in the texture become free again. It looks the same and stays for good
+function rbBake(S) {
+  const v = new THREE.Vector3(), by = new Map(S.P.map(p => [p.i, p])); for (const m of S.meshes) { const g = m.geometry, A = g.attributes.position, N = g.attributes.normal, I = g.attributes.pid; for (let i = 0; i < A.count; i++) { const p = by.get(I.getX(i)); if (!p) continue; v.fromBufferAttribute(A, i).applyQuaternion(p.q); A.setXYZ(i, v.x + p.x, v.y + p.y, v.z + p.z); v.fromBufferAttribute(N, i).applyQuaternion(p.q); N.setXYZ(i, v.x, v.y, v.z); } A.needsUpdate = N.needsUpdate = true; g.deleteAttribute('pid'); m.material = bldMat; m.customDepthMaterial = undefined; }
+  for (const p of S.P) { rbAct.delete(p); rbFree.push(p.i); } S.P = []; S.baked = true;
+}
+function pileOf(b) { const m = 12, x0 = Math.floor(b.x0 - m), z0 = Math.floor(b.z0 - m), nx = Math.ceil(b.x1 + m) - x0, nz = Math.ceil(b.z1 + m) - z0; return { x0, z0, nx, nz, H: new Float32Array(nx * nz) }; } // heights above the ground, 1 m cells
+const pileH = (P, x, z) => { const i = Math.floor(x - P.x0), k = Math.floor(z - P.z0); return i < 0 || k < 0 || i >= P.nx || k >= P.nz ? 0 : P.H[i + k * P.nx]; };
+const pileSm = (P, x, z) => { const u = x - .5, v = z - .5, i = Math.floor(u), k = Math.floor(v), a = u - i, c = v - k; return lerp(lerp(pileH(P, i, k), pileH(P, i + 1, k), a), lerp(pileH(P, i, k + 1), pileH(P, i + 1, k + 1), a), c); };
+function pileAt(x, z) { let h = null; for (const b of outDead) { const P = b.pile; if (x < P.x0 || z < P.z0 || x > P.x0 + P.nx || z > P.z0 + P.nz) continue; const q = pileSm(P, x, z); if (q > .15) h = Math.max(h ?? -1e9, rbGround(b, x, z) + q); } return h; }
+const rbGround = (b, x, z) => { if (b.out) return terrH(x, z); const t = inGrid(x, z) ? groundH(x, z) : terrH(x, z); return t; };
+// cuts the building into pieces: small houses into 1-2 m lumps, towers into 6 m ones
+function planPieces(b) {
+  const S = [5, 6, 8, 10, 12, 16, 20, 24]; let s = 24; for (const q of S) if (Math.ceil(b.nx / q) * Math.ceil(b.nz / q) * Math.ceil(b.ny / q) * (b.nx > 60 ? .8 : .6) <= NRUB) { s = q; break; }
+  const L = [], nx = Math.ceil(b.nx / s), nz = Math.ceil(b.nz / s), ny = Math.ceil(b.ny / s), tot = nx * nz * ny, keep = Math.min(1, NRUB * 1.15 / (tot * .8));
+  for (let y = 0; y < ny; y++) { const l = { y0: y * s, y1: Math.min(b.ny, y * s + s) - 1, box: [], P: [], buf: null, due: null, done: false, b }; for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) { const edge = x == 0 || z == 0 || x == nx - 1 || z == nz - 1; if (Math.random() > (edge ? Math.min(1, keep * 1.7) : keep * .8)) continue; l.box.push([x * s, z * s, Math.min(b.nx, x * s + s) - 1, Math.min(b.nz, z * s + s) - 1]); } L.push(l); }
+  return L;
+}
+function cutPiece(b, l, B) { // one box of voxels -> loose pieces: hollow boxes fall apart into walls and floors
+  const [X0, Z0, X1, Z1] = B; emitPiece(b, l, X0, l.y0, Z0, X1 - X0 + 1, l.y1 - l.y0 + 1, Z1 - Z0 + 1, readBox(b, X0, l.y0, Z0, X1, l.y1, Z1).slice(), b.h < 45 ? 3 : 0);
+}
+function emitPiece(b, l, X0, Y0, Z0, nx, ny, nz, A, dep) {
+  let n = 0, gl = 0, a0 = 99, a1 = -1, b0 = 99, b1 = -1, c0 = 99, c1 = -1, i = 0, mv = 0;
+  for (let y = 0; y < ny; y++) for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) { const v = A[i++]; if (v == V_GLASS) gl++; if (!v || v == V_GONE || v == V_GLASS) continue; n++; mv = v; if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y; if (z < c0) c0 = z; if (z > c1) c1 = z; }
+  if (n < 5) return;
+  if (dep && n > 60 && n < (a1 - a0 + 1) * (b1 - b0 + 1) * (c1 - c0 + 1) * .45) { // the fullest flat layer comes off as a plate
+    const cx = new Int32Array(nx), cy = new Int32Array(ny), cz = new Int32Array(nz); i = 0; for (let y = 0; y < ny; y++) for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) { const v = A[i++]; if (v && v != V_GONE) { cx[x]++; cy[y]++; cz[z]++; } }
+    let bs = 0, ax = 0, at = 0; const ex = a1 - a0 + 1, ey = b1 - b0 + 1, ez = c1 - c0 + 1; for (let x = a0; x <= a1; x++) { const q = cx[x] / (ey * ez); if (q > bs) { bs = q; ax = 0; at = x; } } for (let y = b0; y <= b1; y++) { const q = cy[y] / (ex * ez); if (q > bs) { bs = q; ax = 1; at = y; } } for (let z = c0; z <= c1; z++) { const q = cz[z] / (ex * ey); if (q > bs) { bs = q; ax = 2; at = z; } }
+    const pn = ax == 0 ? cx[at] : ax == 1 ? cy[at] : cz[at]; if (bs > .35 && n - pn > 12) { const P = new Uint8Array(A.length); i = 0; for (let y = 0; y < ny; y++) for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++, i++) if ((ax == 0 ? x : ax == 1 ? y : z) == at) { P[i] = A[i]; A[i] = 0; } emitPiece(b, l, X0, Y0, Z0, nx, ny, nz, P, 0); emitPiece(b, l, X0, Y0, Z0, nx, ny, nz, A, dep - 1); return; }
+  }
+  if (!rbFree.length) { const o = rbSets.find(s => !s.baked && s.b !== b && s.b.dead); if (o) rbBake(o); if (!rbFree.length) return; }
+  const px = a1 - a0 + 1, py = b1 - b0 + 1, pz = c1 - c0 + 1, P = new Uint8Array((px + 2) * (py + 2) * (pz + 2)).fill(V_GONE); for (let y = 0; y < py; y++) for (let z = 0; z < pz; z++) for (let x = 0; x < px; x++) { const v = A[x + a0 + nx * (z + c0 + nz * (y + b0))]; P[x + 1 + (px + 2) * (z + 1 + (pz + 2) * (y + 1))] = v == V_GLASS || !v ? V_GONE : v; }
+  const q = meshVoxels(b, P, px, py, pz, X0 + a0, Y0 + b0, Z0 + c0, 'q'); if (!q.nv) return; const x = b.x0 + (X0 + a0 + px / 2) * VX, y = b.by + (Y0 + b0 + py / 2) * VX, z = b.z0 + (Z0 + c0 + pz / 2) * VX;
+  for (let k = 0; k < q.p.length; k += 3) { q.p[k] -= x; q.p[k + 1] -= y; q.p[k + 2] -= z; } const id = rbFree.pop(); l.buf = l.buf || new QuadBuf(); l.pid = l.pid || []; for (let k = 0; k < q.nv; k++) l.pid.push(id); l.buf.join(q);
+  l.P.push({ i: id, b, x, y, z, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(), w: new THREE.Vector3(R3(-1, 1), R3(-.5, .5), R3(-1, 1)), hx: px * VX / 2, hy: py * VX / 2, hz: pz * VX / 2, vol: n * VX ** 3, gl, mv, t: 0, st: 0, hit: 0 });
+}
+function stepCut(ms) { const t0 = performance.now(); for (const b of falling) for (const l of b.col.order) { if (l.done) continue; while (l.box.length) { cutPiece(b, l, l.box.pop()); if (performance.now() - t0 > ms) return; } l.done = true; } }
+function releaseLayer(b, l) { // the storey is crushed: its pieces start to move
+  const c = b.col; l.out = true; if (!l.buf) return; const g = l.buf.geo(); g.setAttribute('pid', new THREE.BufferAttribute(new Float32Array(l.pid), 1)); l.buf = l.pid = null; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(b.cx, b.by, b.cz), 1e4);
+  const m = new THREE.Mesh(g, rbMat); m.customDepthMaterial = rbDepth; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.frustumCulled = false; scene.add(m); c.set.meshes.push(m); const R0 = Math.max(b.x1 - b.x0, b.z1 - b.z0) / 2;
+  for (const p of l.P) { const dx = p.x - b.cx, dz = p.z - b.cz, d = Math.hypot(dx, dz) || 1, e = d / R0, sp = R3(.4, 1) * (e > .55 ? 2.2 + c.v * .32 : 1.1); p.y -= l.due; p.vx = dx / d * sp * e + R3(-.7, .7); p.vz = dz / d * sp * e + R3(-.7, .7); p.vy = -c.v * R3(.2, .8) + (e > .7 ? R3(0, 2) : 0); p.w.multiplyScalar(R3(.6, 2.6) / Math.max(1, Math.max(p.hx, p.hy, p.hz) * .8)); rbWrite(p); rbAct.add(p); c.set.P.push(p);
+    const cube = QUAL ? 2 : 1; for (let k = 0; k < cube; k++) addDebris(p.x + R3(-p.hx, p.hx), p.y + R3(-p.hy, p.hy), p.z + R3(-p.hz, p.hz), p.vx + R3(-2, 2), p.vy + R3(0, 4), p.vz + R3(-2, 2), .25, debrisColor(b, p.mv)); if (p.gl > 10) for (let k = 0; k < 2; k++) addDebris(p.x, p.y, p.z, p.vx * 1.3 + R3(-3, 3), R3(-2, 3), p.vz * 1.3 + R3(-3, 3), R3(.12, .4), null, true); }
+}
+const _rm = new THREE.Matrix4(), _qt = new THREE.Quaternion(), _qb = new THREE.Quaternion(), UPS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map(a => new THREE.Vector3(...a));
+const rbExt = (p, q) => { const e = _rm.makeRotationFromQuaternion(q).elements; return [Math.abs(e[0]) * p.hx + Math.abs(e[4]) * p.hy + Math.abs(e[8]) * p.hz, Math.abs(e[1]) * p.hx + Math.abs(e[5]) * p.hy + Math.abs(e[9]) * p.hz, Math.abs(e[2]) * p.hx + Math.abs(e[6]) * p.hy + Math.abs(e[10]) * p.hz]; };
+function stepRubble(dt) {
+  let snd = 0; for (const p of rbAct) {
+    const b = p.b, P = b.pile, c = b.col; p.t += dt;
+    if (p.st == 2) { const u = Math.min(1, (p.k += dt * 3.5)); p.q.copy(p.qa).slerp(p.qz, u); p.y = lerp(p.ya, p.yz, u); rbWrite(p); if (u == 1) rbAct.delete(p); continue; }
+    p.vy -= 13 * dt; const wet = p.y < SEA_Y && terrH(p.x, p.z) < SEA_Y - .6 && !inGrid(p.x, p.z); if (wet) { p.vy = Math.max(p.vy, -5); p.vx *= .97; p.vz *= .97; } p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const wl = p.w.length(); if (wl > .01) p.q.premultiply(_q.setFromAxisAngle(_pv.copy(p.w).divideScalar(wl), wl * dt));
+    const e = rbExt(p, p.q), g0 = rbGround(b, p.x, p.z), ins = c && !b.dead && p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1, fr = ins ? c.fy : -1e9, g = Math.max(g0 + pileH(P, p.x, p.z), fr), low = p.y - e[1] * .82;
+    if (low < g && p.vy < 0) {
+      const imp = -p.vy; p.y = g + e[1] * .82;
+      if (fr >= g - .01 && c.v > 1 && c.fy > b.by + 2) { p.vy = -c.v * .9; p.w.multiplyScalar(.9); } // rides down on the storeys that still stand
+      else {
+        if (imp > 5) { if (snd < 3) { snd++; smoke(p.x, g + .5, p.z, R3(-3, 3), R3(.4, 2), R3(-3, 3), 0xa89c8c, R3(1.2, 2.4), R3(1.6, 4), 1.6, .5); } if (Math.random() < .5) addDebris(p.x + R3(-e[0], e[0]), g + .3, p.z + R3(-e[2], e[2]), R3(-3, 3), R3(1, 4), R3(-3, 3), .25, debrisColor(b, p.mv)); for (const q of peds) if (!q.dead && Math.abs(q.x - p.x) < e[0] + .5 && Math.abs(q.z - p.z) < e[2] + .5) killPed(q, true, 0, 1); if (!player.dead && Math.abs(player.x - p.x) < e[0] + .4 && Math.abs(player.z - p.z) < e[2] + .4 && player.y < p.y + e[1] && player.y > p.y - e[1] - 2) hurt(Math.min(60, imp * 4)); }
+        const sl = 1.6, gx = pileH(P, p.x + sl, p.z) - pileH(P, p.x - sl, p.z), gz = pileH(P, p.x, p.z + sl) - pileH(P, p.x, p.z - sl); p.vx = p.vx * .6 - gx * (gx * gx > 1 ? .9 : .2); p.vz = p.vz * .6 - gz * (gz * gz > 1 ? .9 : .2); p.vy = imp > 4 ? imp * .14 : 0; p.w.multiplyScalar(.55); p.w.x += R3(-.4, .4) * Math.min(1, imp * .1); p.w.z += R3(-.4, .4) * Math.min(1, imp * .1); p.hit++;
+        const cap = b.pileM, hi = g - g0, st = Math.max(Math.abs(gx), Math.abs(gz)); if (p.hit < 12 && (hi > cap * .8 || st > 2.2)) { const dx = p.x - b.cx, dz = p.z - b.cz, d = Math.hypot(dx, dz) || 1, q = st > .8 ? 1 / Math.hypot(gx, gz) : 0; p.vx += (dx / d * .7 - gx * q) * 1.8; p.vz += (dz / d * .7 - gz * q) * 1.8; p.vy = Math.max(p.vy, 1.6); } // too steep to lie here: tumbles down the slope
+        else if (p.hit > 8 || imp < 2.4 && Math.abs(p.vx) + Math.abs(p.vz) < 1.2) { // comes to rest on its nearest side, slightly askew
+          let bi = 0, bd = -9; const mh = Math.max(p.hx, p.hy, p.hz); UPS.forEach((u, k) => { const d = _pv.copy(u).applyQuaternion(p.q).y + 1.9 * (1 - (k < 2 ? p.hx : k < 4 ? p.hy : p.hz) / mh); if (d > bd) { bd = d; bi = k; } }); const up = _pv.copy(UPS[bi]).applyQuaternion(p.q), tl = .06 + .2 * Math.random(), ta = R3(0, 6.28), tu = new THREE.Vector3(Math.cos(ta) * tl, 1, Math.sin(ta) * tl).normalize(); p.qa = p.q.clone(); p.qz = _qb.setFromUnitVectors(up, tu).multiply(p.q).clone(); p.k = 0; p.st = 2; p.ya = p.y;
+          const E = rbExt(p, p.qz), th = clamp(p.vol / (4 * E[0] * E[2]) * 1.7, .2, E[1] * 1.7); p.yz = g + Math.max(th * .5, E[1] * .74); for (let k = Math.floor(p.z - E[2] * .75); k <= p.z + E[2] * .75; k++) for (let i = Math.floor(p.x - E[0] * .75); i <= p.x + E[0] * .75; i++) { const I = i - P.x0, K = k - P.z0; if (I < 0 || K < 0 || I >= P.nx || K >= P.nz) continue; const o = I + K * P.nx; P.H[o] = Math.min(b.pileM, Math.max(P.H[o], g - g0 + th * R3(.8, 1.1))); } P.ch = true;
+        }
+      }
+    }
+    if (p.t > 26 && p.st != 2) { rbAct.delete(p); } rbWrite(p);
+  }
+  if (rbDirty) { rbDirty = false; rbT.needsUpdate = true; }
+  for (const S of rbSets) if (S.b.dead && S.b.pile.ch && !S.P.some(p => rbAct.has(p))) { S.b.pile.ch = false; applyPile(S.b); }
+}
+function rbBlast(x, y, z, r) { for (const S of rbSets) if (!S.baked) for (const p of S.P) { const dx = p.x - x, dy = p.y - y, dz = p.z - z, d = Math.hypot(dx, dy, dz); if (d > r + 1) continue; const k = (1 - d / (r + 1.5)) * 13 / (1 + p.vol * .22); p.st = 0; p.t = 0; p.hit = 3; p.vx = dx / (d + .3) * k; p.vz = dz / (d + .3) * k; p.vy = 1 + k * .7; p.w.set(R3(-2, 2), R3(-1, 1), R3(-2, 2)).multiplyScalar(k * .12); rbAct.add(p); } }
+// the pile becomes walkable ground
+function applyPile(b) { if (b.out) { if (!outDead.includes(b)) outDead.push(b); return; } const P = b.pile; for (let z = P.z0 * CR; z < (P.z0 + P.nz) * CR; z++) for (let x = P.x0 * CR; x < (P.x0 + P.nx) * CR; x++) { if (x < 0 || z < 0 || x >= CWX || z >= CWZ) continue; const i = z * CWX + x, own = bldGrid[i] == b.id, h = pileSm(P, (x + .5) / CR, (z + .5) / CR); if (CG[i] == 0 || CG[i] == 5 || CG[i] == 4 && own) { CG[i] = h > .3 ? 5 : 0; HG[i] = h > .3 ? Math.round(h * 4) : 0; } if (own) bldGrid[i] = 0; } }
 function startCollapse(b, y, f, remote) {
-  if (b.col || b.dead) return; const cyc = Math.floor(y / CH), grp = new THREE.Group(), bm = mkBldMat(); scene.add(grp);
+  if (b.col || b.dead || b.keep) return; y = b.float || b.pv ? 0 : y; const cyc = Math.floor(y / CH), grp = new THREE.Group(), bm = mkBldMat(), low1 = b.float || b.pv ? 0 : Math.max(1, cyc); scene.add(grp);
   for (let i = chunkQ.length - 1; i >= 0; i--) if (chunkQ[i].b === b) { chunkQset.delete(chunkQ[i].id); chunkQ.splice(i, 1); }
-  const yc = Math.max(1, cyc) * CH * VX, rs = []; const low = [];
-  for (const [k, l] of [...b.shell]) { if ((k >> 10) >= Math.max(1, cyc)) for (const s of l) rs.push([s, 6]); }
-  if (rs.length) { const m = new THREE.Mesh(subGeo(shellMesh.geometry, rs), bm); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; grp.add(m); }
-  for (const k of [...b.shell.keys()]) if ((k >> 10) >= Math.max(1, cyc)) hideShell(b, k);
-  for (const [k, m] of b.meshes) if (m) { if ((k >> 10) >= Math.max(1, cyc)) { scene.remove(m); m.material = bm; m.matrixAutoUpdate = true; m.frustumCulled = false; grp.add(m); } else low.push([k, m]); }
-  const by = new Map(); for (const d of b.deco) { if (d.y >= yc - .5) { if (!by.has(d.mesh)) by.set(d.mesh, []); by.get(d.mesh).push([d.s, d.n]); } }
-  for (const [mesh, r] of by) { const m = new THREE.Mesh(subGeo(mesh.geometry, r), mesh.material); m.castShadow = true; m.frustumCulled = false; grp.add(m); }
+  const yc = low1 * CH * VX, rs = []; const low = [];
+  for (const [k, l] of [...b.shell]) if ((k >> 10) >= low1) for (const s of l) rs.push(s);
+  if (rs.length) { const m = new THREE.Mesh(subGeo(b.sm.geometry, rs), bm); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; grp.add(m); }
+  for (const k of [...b.shell.keys()]) if ((k >> 10) >= low1) hideShell(b, k);
+  for (const [k, m] of b.meshes) if (m) { if ((k >> 10) >= low1) { scene.remove(m); m.material = bm; m.matrixAutoUpdate = true; m.frustumCulled = false; grp.add(m); } else low.push([k, m]); }
+  const by = new Map(); for (const d of b.deco) { if (d.y - b.by >= yc - .5) { if (!by.has(d.mesh)) by.set(d.mesh, []); by.get(d.mesh).push([d.s, d.n]); } }
+  for (const [mesh, r] of by) { const m = new THREE.Mesh(subGeo(mesh.geometry, r), mesh.material); m.castShadow = true; m.frustumCulled = false; if (mesh.customDepthMaterial) m.customDepthMaterial = mesh.customDepthMaterial; grp.add(m); }
   for (const d of b.deco) killDeco(d); b.deco = [];
-  for (const s of b.signs) { if (s.position.y >= yc) { scene.remove(s); grp.add(s); } else scene.remove(s); } b.signs = [];
-  const fx = f ? (f[1] + f[3]) - (f[0] + f[2]) : 0, fz = f ? (f[2] + f[3]) - (f[0] + f[1]) : 0, l = Math.hypot(fx, fz) || 1;
-  b.col = { grp, bm, yc, off: 0, v: 0, t: 0, ax: fz / l, az: -fx / l, tilt: 0, lay: Math.max(1, cyc) - 1, low, cx: (b.x0 + b.x1) / 2, cz: (b.z0 + b.z1) / 2, heap: null, rub: 0 }; falling.push(b); dmgStats.collapsed++;
-  const q = clamp(1 - d2(b.col.cx, b.col.cz, player.x, player.z) / 160, .08, 1); sfx.collapse(q); makeHeap(b); for (const q of [rocks, shards]) q.wake(b.x0 - 1.5, b.z0 - 1.5, b.x1 + 1.5, b.z1 + 1.5); for (const p of pieces) if (p.m.position.x > b.x0 - 1 && p.m.position.x < b.x1 + 1 && p.m.position.z > b.z0 - 1 && p.m.position.z < b.z1 + 1) p.rest = 0; panic(b.col.cx, b.col.cz, 90);
-  if (d2(b.col.cx, b.col.cz, player.x, player.z) < 130) big('ОБРУШЕНИЕ', '', '#ffb45a', 2);
+  for (const s of b.signs) { if (s.position.y - b.by >= yc) { scene.remove(s); grp.add(s); } else scene.remove(s); } b.signs = [];
+  if (typeof breakRooms == 'function') breakRooms(b, b.cx, b.by + yc, b.cz, 1e3);
+  const fx = f ? (f[1] + f[3]) - (f[0] + f[2]) : 0, fz = f ? (f[2] + f[3]) - (f[0] + f[1]) : 0, l = Math.hypot(fx, fz) || 1, L = planPieces(b), lowL = L.filter(q => q.y0 * VX < yc).reverse(), upL = L.filter(q => q.y0 * VX >= yc), gr = b.float ? Math.max(SEA_Y, terrH(b.cx, b.cz)) - b.by : 0;
+  b.pile = pileOf(b); b.pileM = clamp(b.h * .2, 1.3, 13); const set = { b, meshes: [], P: [] }; rbSets.push(set);
+  b.col = { grp, bm, yc, gr, off: 0, v: 0, t: 0, ax: fz / l, az: -fx / l, tilt: 0, lay: low1 - 1, low, lowL, upL, order: lowL.concat(upL), set, cx: b.cx, cz: b.cz, fy: b.by + yc, hh: b.float ? 0 : clamp(b.h * .05, .4, 8), rub: 0 }; falling.push(b); dmgStats.collapsed++;
+  const far = d2(b.cx, b.cz, player.x, player.z), q = clamp(1 - far / (b.h > 60 ? 420 : 160), .08, 1); sfx.collapse(q); for (const q of [rocks, shards]) q.wake(b.x0 - 1.5, b.z0 - 1.5, b.x1 + 1.5, b.z1 + 1.5); for (const p of pieces) if (p.m.position.x > b.x0 - 1 && p.m.position.x < b.x1 + 1 && p.m.position.z > b.z0 - 1 && p.m.position.z < b.z1 + 1) p.rest = 0; panic(b.cx, b.cz, 90);
+  if (far < (b.h > 60 ? 600 : 130)) big('ОБРУШЕНИЕ', '', '#ffb45a', 2); if (b.onBreak) b.onBreak();
+  if (!b.float && b.out) for (const q of blds) if (q.float && !q.col && !q.dead && b.x0 < q.x1 + 6 && b.x1 > q.x0 - 6 && b.z0 < q.z1 && b.z1 > q.z0) later(1.2 + Math.random(), () => startCollapse(q, 0, null, true)); // sky bridges fall with their tower
   if (!remote && typeof netCollapse == 'function') netCollapse(b, y);
 }
 function stepCollapse(dt) {
+  if (falling.length) stepCut(falling.some(b => b.col.order.some(l => l.due !== null && !l.out)) ? 9 : QUAL >= 2 ? 7 : 5);
   for (let i = falling.length - 1; i >= 0; i--) {
-    const b = falling[i], c = b.col; c.t += dt; c.v = Math.min(26, c.v + (c.t < .5 ? 2 : 8.5) * dt); c.off += c.v * dt; c.tilt = Math.min(.2, c.tilt + dt * .035 * Math.min(2, c.t));
-    const front = Math.max(c.hh * .55, c.yc - c.off); c.bm.userData.uniforms.uClip.value = front;
-    c.grp.position.set(0, 0, 0); c.grp.quaternion.setFromAxisAngle(_pv.set(c.ax, 0, c.az), c.tilt); _pv.set(c.cx, c.yc, c.cz).applyQuaternion(c.grp.quaternion); c.grp.position.set(c.cx - _pv.x + Math.sin(c.t * 21) * .05, c.yc - _pv.y - c.off, c.cz - _pv.z + Math.cos(c.t * 17) * .05);
-    // crush the storeys below, layer by layer
-    while (c.lay >= 0 && front < c.lay * CH * VX + 5) { for (const [k, m] of c.low) if (m && (k >> 10) == c.lay) { scene.remove(m); m.geometry.dispose(); } for (const k of [...b.shell.keys()]) if ((k >> 10) == c.lay) hideShell(b, k); c.lay--; }
-    const near = d2(c.cx, c.cz, player.x, player.z), W = b.x1 - b.x0, D = b.z1 - b.z0, per = Math.ceil((QUAL >= 2 ? 16 : 8) * dt * 60 * .5);
-    for (let k = 0; k < per; k++) { const s = Math.random() * 4 | 0, u = Math.random(); const x = s == 0 ? b.x0 : s == 1 ? b.x1 : b.x0 + u * W, z = s == 2 ? b.z0 : s == 3 ? b.z1 : b.z0 + u * D, nx = s == 0 ? -1 : s == 1 ? 1 : 0, nz = s == 2 ? -1 : s == 3 ? 1 : 0, sp = R3(3, 11) * Math.min(1, c.v / 10 + .2); smoke(x + nx, front + R3(-1, 2.5), z + nz, nx * sp + R3(-1, 1), R3(-1, 1.5), nz * sp + R3(-1, 1), pick([0xb0a596, 0x9c9184, 0xc0b6a8]), R3(2.4, 5), R3(4, 9), 1.9, .62); if (k % 3 == 0) addDebris(x + nx * .5, front + R3(0, 3), z + nz * .5, nx * R3(1, 9), R3(-2, 4), nz * R3(1, 9), R3(.15, .9), debrisColor(b, V_WALL)); if (k % 5 == 0) addDebris(x, front + R3(0, 3), z, nx * R3(2, 8), R3(0, 3), nz * R3(2, 8), R3(.1, .3), null, true); }
-    if (front < 4) for (let k = 0; k < per * .7; k++) { const a = Math.random() * 6.28, sp = R3(5, 14) * Math.max(.1, 1 - c.rub * .3); smoke(c.cx + Math.cos(a) * W * .5, R3(.3, 2), c.cz + Math.sin(a) * D * .5, Math.cos(a) * sp, R3(.1, 1.2), Math.sin(a) * sp, pick([0xb0a596, 0xa09488]), R3(3, 6), R3(6, 13), 1.5, .5); }
-    if (near < 140) shake = Math.max(shake, .75 * (1 - near / 140)); if (near < 60) dustVeil = Math.min(1, dustVeil + dt * .35 * (1 - near / 60));
-    c.heap.scale.y = clamp((c.yc - front) / Math.max(1, c.yc - c.hh * .55) * .8 + .1 + c.rub * .1, .05, 1); if (front <= c.hh * .56) c.rub += dt;
-    for (const p of peds) if (!p.dead && p.x > b.x0 - 3 && p.x < b.x1 + 3 && p.z > b.z0 - 3 && p.z < b.z1 + 3 && front < 9) killPed(p, true, p.x - c.cx, p.z - c.cz);
-    for (const q of cars) if (!q.wreck && q.x > b.x0 - 4 && q.x < b.x1 + 4 && q.z > b.z0 - 4 && q.z < b.z1 + 4 && front < 7 && q.type != 'tank') q.hp -= 200 * dt;
-    if (!player.dead && player.x > b.x0 - 2 && player.x < b.x1 + 2 && player.z > b.z0 - 2 && player.z < b.z1 + 2 && front < player.y + 3) hurt((player.car && player.car.type == 'tank' ? 5 : 60) * dt * 2);
-    if (c.off > b.h + 4) {
-      scene.remove(c.grp); c.grp.traverse(o => { if (o.isMesh && o.geometry.boundingSphere && o.geometry.boundingSphere.radius < 1e4) o.geometry.dispose(); }); c.bm.dispose(); c.heap.scale.y = 1; b.dead = true; b.chunks.clear(); b.meshes.clear(); falling.splice(i, 1); applyHeap(b); onBldDead(b);
+    const b = falling[i], c = b.col, W = b.x1 - b.x0, D = b.z1 - b.z0, tall = b.h > 60; c.t += dt; c.v = Math.min(tall ? 34 : 24, c.v + (c.t < .5 ? 2 : 8.5) * dt); c.off += c.v * dt; c.tilt = Math.min(.2, c.tilt + dt * .035 * Math.min(2, c.t));
+    const gnd = c.gr + c.hh * Math.min(1, c.off / Math.max(8, b.h * .6)), front = Math.max(gnd, c.yc - c.off); c.fy = b.by + front; c.bm.userData.uniforms.uClip.value = b.by + front;
+    c.grp.quaternion.setFromAxisAngle(_pv.set(c.ax, 0, c.az), c.tilt); const Yc = b.by + c.yc; _pv.set(c.cx, Yc, c.cz).applyQuaternion(c.grp.quaternion); c.grp.position.set(c.cx - _pv.x + Math.sin(c.t * 21) * .05, Yc - _pv.y - c.off, c.cz - _pv.z + Math.cos(c.t * 17) * .05);
+    // the storeys below are crushed one by one, then the falling part breaks from its underside
+    while (c.lay >= 0 && front < c.lay * CH * VX + 5) { for (const [k, m] of c.low) if (m && (k >> 10) == c.lay) { scene.remove(m); m.geometry.dispose(); } for (const k of [...b.shell.keys()]) if ((k >> 10) == c.lay) hideShell(b, k); for (const l of c.lowL) if (l.due === null && l.y1 >= c.lay * CH) l.due = 0; c.lay--; }
+    if (c.lay < 0) for (const l of c.upL) if (l.due === null && l.y0 * VX - c.off < front + .4) l.due = c.off;
+    for (const l of c.order) if (l.due !== null && !l.out && l.done) releaseLayer(b, l);
+    const near = d2(c.cx, c.cz, player.x, player.z), big1 = clamp(Math.max(W, D) / 22, .45, 2.2), per = Math.ceil((QUAL >= 2 ? 16 : 8) * dt * 30 * Math.min(1, big1 + .2)), wy = b.by + front, falls = b.float && c.off < b.h - c.gr;
+    for (let k = 0; k < per; k++) { const s = Math.random() * 4 | 0, u = Math.random(); const x = s == 0 ? b.x0 : s == 1 ? b.x1 : b.x0 + u * W, z = s == 2 ? b.z0 : s == 3 ? b.z1 : b.z0 + u * D, nx = s == 0 ? -1 : s == 1 ? 1 : 0, nz = s == 2 ? -1 : s == 3 ? 1 : 0, sp = R3(3, 11) * Math.min(1, c.v / 10 + .2) * big1; smoke(x + nx, (b.float ? Math.max(wy, b.by - c.off) : wy) + R3(-1, 2.5), z + nz, nx * sp + R3(-1, 1), R3(-1, 1.5), nz * sp + R3(-1, 1), pick([0xb0a596, 0x9c9184, 0xc0b6a8]), R3(2.4, 5) * big1, R3(4, 9), 1.9 * big1, .62); if (k % 4 == 0) addDebris(x + nx * .5, wy + R3(0, 3), z + nz * .5, nx * R3(1, 9), R3(-2, 4), nz * R3(1, 9), .25, debrisColor(b, b.pv ? b.mainV || V_TWOOD : V_WALL)); if (k % 5 == 0 && !b.pv) addDebris(x, wy + R3(0, 3), z, nx * R3(2, 8), R3(0, 3), nz * R3(2, 8), R3(.1, .3), null, true); }
+    if (front < c.gr + 4 && !falls) for (let k = 0; k < per * .7; k++) { const a = Math.random() * 6.28, sp = R3(5, 14) * big1 * Math.max(.1, 1 - c.rub * .3); smoke(c.cx + Math.cos(a) * W * .5, b.by + c.gr + R3(.3, 2), c.cz + Math.sin(a) * D * .5, Math.cos(a) * sp, R3(.1, 1.2), Math.sin(a) * sp, pick([0xb0a596, 0xa09488]), R3(3, 6) * big1, R3(6, 13), 1.5, .5); }
+    const rg = tall ? 260 : 140; if (near < rg) shake = Math.max(shake, .75 * (1 - near / rg)); if (near < 60) dustVeil = Math.min(1, dustVeil + dt * .35 * (1 - near / 60)); if (front <= gnd + .1) c.rub += dt;
+    const lowY = front < c.gr + 9;
+    for (const p of peds) if (!p.dead && lowY && p.x > b.x0 - 3 && p.x < b.x1 + 3 && p.z > b.z0 - 3 && p.z < b.z1 + 3 && Math.abs((p.y || 0) - b.by) < b.h + 2 && !b.float) killPed(p, true, p.x - c.cx, p.z - c.cz);
+    if (!b.float) for (const q of cars) if (!q.wreck && q.x > b.x0 - 4 && q.x < b.x1 + 4 && q.z > b.z0 - 4 && q.z < b.z1 + 4 && front < 7 && (q.y || 0) < wy + 4 && q.type != 'tank') q.hp -= 200 * dt;
+    if (!player.dead && !b.float && player.x > b.x0 - 2 && player.x < b.x1 + 2 && player.z > b.z0 - 2 && player.z < b.z1 + 2 && wy < player.y + 3 && player.y < b.by + b.h) hurt((player.car && player.car.type == 'tank' ? 5 : 60) * dt * 2);
+    if (c.off > b.h - c.gr + 4 && c.order.every(l => l.out)) {
+      scene.remove(c.grp); c.grp.traverse(o => { if (o.isMesh && o.geometry.boundingSphere && o.geometry.boundingSphere.radius < 1e4) o.geometry.dispose(); }); c.bm.dispose(); b.dead = true; b.chunks.clear(); b.meshes.clear(); c.order = c.lowL = c.upL = null; falling.splice(i, 1); applyPile(b); if (!b.out) roofFill(b.x0, b.z0, b.x1, b.z1, 0); b.pile.ch = true; if (!b.out) onBldDead(b); if (b.float) { splashFx(c.cx, c.cz, 60, 4); sfx.splash(1); }
       if (player.y > 0 && player.x > b.x0 && player.x < b.x1 && player.z > b.z0 && player.z < b.z1) player.grounded = false;
     }
   }
-}
-function makeHeap(b) {
-  const c = b.col, W = b.x1 - b.x0, D = b.z1 - b.z0, ex = 4, hh = c.hh = Math.min(7.5, 1.6 + b.h * .085), sd = b.seed;
-  const nz2 = (x, z) => { const s = (f, o) => { const X = Math.floor(x * f), Z = Math.floor(z * f), u = x * f - X, v = z * f - Z, a = ih(X, Z, sd + o), e = ih(X + 1, Z, sd + o), g = ih(X, Z + 1, sd + o), h = ih(X + 1, Z + 1, sd + o); return lerp(lerp(a, e, u), lerp(g, h, u), v); }; return s(.13, 1) * .6 + s(.4, 2) * .28 + s(1.1, 3) * .18; };
-  const H = b.heapH = (x, z) => { const dx = Math.min(x - b.x0 + ex, b.x1 + ex - x), dz = Math.min(z - b.z0 + ex, b.z1 + ex - z), e = Math.min(dx, dz); if (e <= 0) return -.3; const k = clamp(e / (ex + 5), 0, 1); return hh * Math.sqrt(k) * k * (.35 + nz2(x, z) * 1.05) + (e < 1.2 ? -.25 * (1 - e / 1.2) : 0); };
-  // the heap is a stepped pile of even blocks in the colours of the house
-  const U = Math.max(.75, Math.sqrt((W + ex * 2) * (D + ex * 2) / [1100, 2200, 3600, 5000][QUAL])), ax = Math.ceil((W + ex * 2) / U), az = Math.ceil((D + ex * 2) / U), T = [], cols = [0xa8a49a, 0x9a968c, 0xb4aea2, b.tint, b.tint, 0x8a4028, 0x8c887e, 0x6e6a64];
-  const put = (x, y, z, s, sy, ry, i) => T.push([x, y, z, s, sy, ry, cols[ih(i, 41, sd) * cols.length | 0], .82 + ih(i, 43, sd) * .3]);
-  for (let j = 0; j < az; j++) for (let i = 0; i < ax; i++) { const x = b.x0 - ex + (i + .5) * U, z = b.z0 - ex + (j + .5) * U, n = j * ax + i, h = Math.round(H(x, z) / .25) * .25 + (ih(n, 47, sd) < .22 ? .25 : 0); if (h < .15) continue; put(x, h - .75, z, U, 1.5, 0, n); }
-  for (let i = 0, n = Math.min(QUAL ? 420 : 200, W * D * .3 | 0); i < n; i++) { const x = lerp(b.x0 - 3, b.x1 + 3, ih(i, 11, sd)), z = lerp(b.z0 - 3, b.z1 + 3, ih(i, 13, sd)), s = [.25, .375, .5, .5, .75, 1][ih(i, 19, sd) * 6 | 0], h = Math.max(0, H(b.x0 - ex + (Math.floor((x - b.x0 + ex) / U) + .5) * U, b.z0 - ex + (Math.floor((z - b.z0 + ex) / U) + .5) * U)); put(x, Math.round(h / .25) * .25 + s / 2, z, s, s, ih(i, 31, sd) < .5 ? 0 : ih(i, 33, sd) * 1.57, i + 9000); }
-  const g = cubeGeo.clone(); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(c.cx, hh / 2, c.cz), Math.hypot(W + ex * 2, D + ex * 2) / 2 + hh); const m = new THREE.InstancedMesh(g, debMat, T.length); T.forEach((t, i) => { _eu.set(0, t[5], 0); _mx.compose(_pv.set(t[0], t[1], t[2]), _q.setFromEuler(_eu), _sv.set(t[3], t[4], t[3])); m.setMatrixAt(i, _mx); m.setColorAt(i, _col.setHex(t[6]).multiplyScalar(t[7])); });
-  m.castShadow = QUAL > 0; m.receiveShadow = true; m.scale.y = .05; scene.add(m); c.heap = m; b.heapMesh = m;
-}
-function applyHeap(b) {
-  for (let z = Math.floor((b.z0 - 4) * CR); z < (b.z1 + 4) * CR; z++) for (let x = Math.floor((b.x0 - 4) * CR); x < (b.x1 + 4) * CR; x++) { if (x < 0 || z < 0 || x >= CWX || z >= CWZ) continue; const i = z * CWX + x, wx = (x + .5) / CR, wz = (z + .5) / CR, h = b.heapH(wx, wz); if (CG[i] == 4 && bldGrid[i] == b.id || CG[i] == 0) { if (h > .3) { CG[i] = 5; HG[i] = Math.round(h * 4); } else if (CG[i] == 4) { CG[i] = 0; HG[i] = 0; } bldGrid[i] = bldGrid[i] == b.id ? 0 : bldGrid[i]; } }
-  roofFill(b.x0, b.z0, b.x1, b.z1, 0);
 }
 // ---------------- particles: one draw call, lit smoke with a noise texture ----------------
 const NPART = [500, 1000, 2200, 3200][QUAL];
@@ -1353,10 +1475,10 @@ function stepParticles(dt) {
   ptGeo.setDrawRange(0, n); ptMesh.visible = n > 0; if (n) for (const a of ['position', 'aC', 'aS']) { const A = ptGeo.attributes[a]; A.updateRange.count = n * A.itemSize; A.needsUpdate = true; } ptMat.uniforms.uH.value = PP.h;
 }
 let dustVeil = 0;
-function stepDestruction(dt) { rocks.step(dt); shards.step(dt); stepPieces(dt); stepCollapse(dt); stepParticles(dt); processChunks(chunkQ.length && chunkQ.some(q => q.pr < 0) ? 7 : QUAL >= 2 ? 4 : 2.5); dustVeil = Math.max(0, dustVeil - dt * .09); }
+function stepDestruction(dt) { rocks.step(dt); shards.step(dt); stepPieces(dt); stepCollapse(dt); stepRubble(dt); stepParticles(dt); processChunks(chunkQ.length && chunkQ.some(q => q.pr < 0) ? 7 : QUAL >= 2 ? 4 : 2.5); dustVeil = Math.max(0, dustVeil - dt * .09); }
 // blast: carve every building in range, throw fire, smoke and light
 function blastWorld(x, y, z, r, o = {}) {
-  let hit = 0; const seen = new Set(); for (const b of blds) if (!b.dead && !b.col && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r && y < b.h + r) { hit += carve(b, x, y, z, r, o); seen.add(b); } if (r > 1) hit += structBlast(x, y, z, r); return hit;
+  let hit = 0; const seen = new Set(); for (const b of blds) if (!b.dead && !b.col && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r && y < b.by + b.h + r && y > b.by - r) { hit += carve(b, x, y, z, r, o); seen.add(b); } if (r > 1) rbBlast(x, y, z, r * 1.7); return hit;
 }
 
 // generated by tools/gen_terrain.js: eroded height map, 513x513, 12 m per cell
@@ -1388,7 +1510,7 @@ function addObs(o) { if (o.r) { o.x0 = o.x - o.r; o.x1 = o.x + o.r; o.z0 = o.z -
 function obsAt(x, z, y) { const l = OBS.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (l) for (const o of l) { if (y !== undefined && (y < o.y0 || y > o.h || o.S && o.S.holes && o.S.holes.length && inHole(o.S, x, y, z))) continue; if (o.r ? (x - o.x) ** 2 + (z - o.z) ** 2 < o.r * o.r : x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1) return o; } return null; }
 const inGrid = (x, z) => x >= 0 && z >= 0 && x < WX && z < WZ;
 let swimOK = false; // only the player can swim
-function outCode(x, z) { if (Math.abs(x - TX0 - TSIZE / 2) > TSIZE / 2 - 40 || Math.abs(z - TZ0 - TSIZE / 2) > TSIZE / 2 - 40) return 1; const o = obsAt(x, z); if (o && o.y0 < 6) return 1; if (bridgeAt(x, z)) return 0; return terrH(x, z) < SEA_Y - .55 ? 2 : 0; }
+function outCode(x, z) { if (Math.abs(x - TX0 - TSIZE / 2) > TSIZE / 2 - 40 || Math.abs(z - TZ0 - TSIZE / 2) > TSIZE / 2 - 40) return 1; const o = obsAt(x, z); if (o && o.y0 < 6) return 1; if (outBld(x, z)) return 4; if (bridgeAt(x, z)) return 0; return terrH(x, z) < SEA_Y - .55 ? 2 : 0; }
 function outTop(x, z) { const o = obsAt(x, z); return o ? o.h : 999; }
 const outGround = (x, z) => { const b = bridgeAt(x, z); return b ? deckH(b, x) : terrH(x, z); };
 // ---- height texture for the shaders ----
@@ -1507,6 +1629,94 @@ function renderVolumes() {
 }
 const ppSoft = fsMat('varying vec2 vUv; uniform sampler2D tC; uniform vec2 px; void main(){ vec3 s=vec3(0.); for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) s+=texture2D(tC,vUv+vec2(x,y)*px*1.3).rgb; gl_FragColor=vec4(s/9.,1.); }', pU('tC', 'px'));
 const ppSoft4 = fsMat('varying vec2 vUv; uniform sampler2D tC; uniform vec2 px; void main(){ vec4 s=texture2D(tC,vUv)*4.; for(int i=0;i<4;i++){ vec2 o=vec2(i<2?-1.:1.,mod(float(i),2.)*2.-1.); s+=texture2D(tC,vUv+o*px); s+=2.*texture2D(tC,vUv+(i<2?vec2(o.y,0.):vec2(0.,o.y))*px); } gl_FragColor=s/16.; }', pU('tC', 'px'));
+
+// ============================================================
+// SMALL BUILDINGS OUT OF BLOCKS: village houses, hangars, the control tower, petrol stations, the club and the shops.
+// Each has a function that tells which block stands at (x, y, z), and a list of rooms for the furnisher (02e_rooms)
+// ============================================================
+// a: {x0,z0,by,nx,ny,nz,tint,pv,outf,rooms,...}
+function smallBld(a) { const b = newBld(Object.assign({ floors: 0, style: ST_MODERN, roofY: a.ny, seed: 700 + blds.length, x1: a.x0 + a.nx * VX, z1: a.z0 + a.nz * VX }, a)); buildShellV(b); return b; }
+// a wooden house: gable roof, two layers of wall, trimmed windows, stairs, chimney, porch down to the ground
+function woodHouse(cx, cz, w, d, two, tint, turn, k, shed) {
+  const U = Math.round(w * 2) * 2, V = Math.round(d * 2) * 2, H = two ? 22 : 11, side = k > .5 ? 1 : -1, m = 4; // u runs along the ridge, v across
+  const hU = U * VX / 2, hV = V * VX / 2, W = (u, v) => turn ? [cx + v, cz + u] : [cx + u, cz + v]; let lo = 1e9, hi = -1e9; for (const u of [-hU, 0, hU]) for (const v of [-hV, 0, hV]) { const t = terrH(...W(u, v)); lo = Math.min(lo, t); hi = Math.max(hi, t); }
+  lo -= .3; const F = Math.max(2, Math.ceil((hi + .12 - lo) / VX) - 1), dU = shed ? U >> 1 : Math.floor(U * .3), tgr = terrH(...W((dU - U / 2) * VX, side * (hV + 1.6))), n = Math.max(0, Math.ceil((lo + (F + 1) * VX - tgr) / VX)), po = 5 + n + 1, sv = side > 0 ? m : po;
+  const NU = U + m * 2, NV = V + m + po, slope = .84, ridge = Math.floor((V / 2 + 2) * slope), top = F + H + 1 + ridge, pu = Math.floor(U * .58), pv2 = V >> 1, fp = !shed, NY = top + (fp ? 6 : 2);
+  const win = (q, L) => { const c = (q - 3) % 10, i = Math.floor((q - 3) / 10); if (q < 3 || q > L - 5 || (i + 1) * 10 > L - 3) return 0; return c >= 2 && c < 7 ? 1 : c == 1 || c == 7 ? 2 : 0; };
+  const at = (u, v, y) => { // u, v from the corner of the house
+    const inH = u >= 0 && v >= 0 && u < U && v < V, rv = Math.abs(v + .5 - V / 2), ry = F + H + 1 + Math.floor((V / 2 + 2 - rv) * slope), dv = side > 0 ? v - V : -1 - v;
+    if (fp && u >= 1 && u < 5 && v >= pv2 - 2 && v < pv2 + 2 && y > F) { const hole = y < F + 5 && u > 1 && u < 5 && v > pv2 - 2 && v < pv2 + 1; if (y < NY - 1 && !hole && (y < F + 7 || u < 4)) return y == NY - 2 ? V_STONE : V_RED; if (hole) return 0; } // fireplace and chimney
+    if (u >= -2 && u < U + 2 && rv < V / 2 + 2 && y <= ry && y > ry - 2 && y > F + H - 1) return y == ry && rv < 1 ? V_TRIM : V_TILE;
+    if (!inH) { if (dv >= 0 && Math.abs(u - dU) < 5) { const t = dv < 5 ? F : F - (dv - 4); if (dv < 5 && (Math.abs(u - dU) == 4) && dv == 4 && y > F && y < F + 10) return V_TRIM; if (dv < 5 && y == F + 10 && !shed) return V_TILE; if (y <= t) return y == t ? V_PLANK : V_STONE; } return 0; }
+    if (y < F) return V_STONE; if (y == F) return V_PLANK;
+    const e0 = u == 0 || v == 0 || u == U - 1 || v == V - 1, e1 = u == 1 || v == 1 || u == U - 2 || v == V - 2, ly = y - F - 1, st = ly % 11;
+    if (y > F + H) return y >= ry ? 0 : u == 0 || u == U - 1 ? V_TWOOD : y == F + H + 1 ? V_PLAST : 0; // gable, ceiling
+    const door = Math.abs(u - dU) < 3 && u - dU > -3 && ly < 9 && (side > 0 ? v >= V - 2 : v < 2); if (door) return Math.abs(u - dU) == 2 || ly == 8 ? (e0 ? V_TRIM : 0) : 0;
+    if (e0 || e1) {
+      const cu = Math.min(u, U - 1 - u), cv = Math.min(v, V - 1 - v); if (e0 && cu < 2 && cv < 2) return V_TRIM;
+      const lng = cv < 2 && cu >= 2, sh = cu < 2 && cv >= 2, q = lng ? win(u, U) : sh ? win(v, V) : 0; let gl = q; if (sh && u < 6 && Math.abs(v - pv2) < 8) gl = 0; if (shed && lng) gl = 0;
+      if (lng && Math.abs(u - dU) < 6 && (side > 0) == (v > V / 2) && ly < 11) gl = 0;
+      if (gl == 1 && st >= 3 && st < 8) return e0 ? V_GLASS : 0; if (e0 && gl && st >= 2 && st < 9) return V_TRIM; if (e0 && ly == 11) return V_TRIM; return e0 ? V_TWOOD : V_PLAST;
+    }
+    if (shed) return 0; if (two && ly == 10) { const sv0 = side > 0 ? 2 : V - 6; return u >= 8 && u < 17 && v >= sv0 && v < sv0 + 4 ? 0 : V_PLANK; }
+    if (two && ly < 11) { const sv0 = side > 0 ? 2 : V - 6, s = u - 7; if (v >= sv0 && v < sv0 + 4 && s >= 0 && s < 11) return ly == s || ly == s - 1 ? V_PLANK : ly < s - 1 && v == (side > 0 ? sv0 + 3 : sv0) ? V_TWOOD : 0; }
+    if (u == pu) { const a = v < pv2 ? v - (pv2 >> 1) : v - pv2 - (pv2 >> 1); return Math.abs(a) < 2.5 && st < 9 ? 0 : V_PLAST; } if (u > pu && v == pv2) return V_PLAST; return 0;
+  };
+  const ox = cx - (turn ? (V / 2 + sv) : (U / 2 + m)) * VX, oz = cz - (turn ? (U / 2 + m) : (V / 2 + sv)) * VX, R = [];
+  const room = (u0, v0, u1, v1, y, type) => { const a = turn ? [v0 + sv, u0 + m, v1 + sv, u1 + m] : [u0 + m, v0 + sv, u1 + m, v1 + sv]; R.push({ x0: a[0], z0: a[1], x1: a[2], z1: a[3], y, h: 10, type, k: R.length }); };
+  if (shed) room(2, 2, U - 2, V - 2, F, 'shed'); else { room(2, 2, pu, V - 2, F, 'cottage'); room(pu + 1, 2, U - 2, pv2, F, 'bedroom'); room(pu + 1, pv2 + 1, U - 2, V - 2, F, 'bath'); if (two) { room(2, 2, pu, V - 2, F + 11, 'study'); room(pu + 1, 2, U - 2, pv2, F + 11, 'kids'); room(pu + 1, pv2 + 1, U - 2, V - 2, F + 11, 'bedroom'); } }
+  const b = smallBld({ x0: ox, z0: oz, by: lo, nx: turn ? NV : NU, nz: turn ? NU : NV, ny: NY, tint, rooms: R, fy: 0, kind: 'house', mainV: V_TWOOD,
+    pv: (x, y, z) => turn ? at(z - m, x - sv, y) : at(x - m, z - sv, y), outf: (x, y, z) => { const u = (turn ? z : x) - m, v = (turn ? x : z) - sv; return u < 0 || v < 0 || u >= U || v >= V; } });
+  b.door = W((dU - U / 2) * VX, side * hV); if (fp) b.fire = [...W((2.5 - U / 2) * VX, 0), lo + (F + 1) * VX]; b.floor0 = lo + (F + 1) * VX; return b;
+}
+// arched hangar, open to the south
+function arcHangar(x0, z0, w, d, tint) {
+  const NX = w * 4, NZ = d * 4, H = Math.round(w * .36 * 4), s = 6, NY = H + s + 3, c = NX / 2, by = -.23;
+  const el = (x, y, t) => { const a = (x + .5 - c) / (c - t), q = Math.max(0, y - s) / (H - t); return a * a + q * q <= 1; };
+  const ox = NX - 38, at = (x, y, z) => {
+    if (y == 0) return V_CONC; const o = el(x, y, 0), i = el(x, y, 2); if (!o) return 0; const rib = z % 24 < 2;
+    if (!i) { if (y > H * .72 && z % 24 > 5 && z % 24 < 20 && Math.abs(x - c) > 10 && Math.abs(x - c) < 26) return V_GLASS; return y < s ? V_CONC : V_METAL; }
+    if (rib && !el(x, y, 4)) return V_DARK; if (z < 1) return y > 14 && y < 24 && x % 16 > 3 && x % 16 < 13 ? V_GLASS : y < 4 ? V_CONC : V_METAL; if (z == NZ - 1 && y > H * .78) return V_RED;
+    // a glazed office in the corner
+    if (x >= ox && x < NX - 8 && z < 30 && y < 14) { if (y == 13) return V_PLAST; const W = x == ox, S = z == 29; if (W || S) { if (S && x >= ox + 4 && x < ox + 8 && y < 10) return 0; return y > 4 && y < 10 && (S ? x : z) % 6 > 0 ? V_GLASS : V_TRIM; } }
+    return 0; };
+  return smallBld({ x0, z0, by, nx: NX, ny: NY, nz: NZ, tint, pv: at, outf: (x, y, z) => x < 0 || z < 0 || x >= NX || z >= NZ || !el(x, y, 0) || (z >= 30 && y < 14) || x < ox && y < 14 && z > 0, kind: 'hangar', mainV: V_METAL, limC: .3,
+    rooms: [{ x0: 8, z0: 3, x1: ox - 4, z1: NZ - 6, y: 0, h: 14, type: 'workshop', k: 1 }, { x0: ox + 1, z0: 2, x1: NX - 9, z1: 29, y: 0, h: 11, type: 'office', k: 2 }] });
+}
+// airfield control tower: a low office block, stairs winding up the shaft, a glazed cabin
+function ctrlTower(x0, z0) {
+  const NX = 72, NZ = 48, NY = 68, at = (x, y, z) => {
+    const sx = x - 24, sz = z - 12, inS = sx >= 0 && sz >= 0 && sx < 24 && sz < 24, eS = inS && (sx < 2 || sz < 2 || sx > 21 || sz > 21), cx = x - 18, cz = z - 6, inC = cx >= 0 && cz >= 0 && cx < 36 && cz < 36, eC = inC && (cx == 0 || cz == 0 || cx == 35 || cz == 35);
+    let ring = -1; if (inS && !eS) { const a = sx - 2, c = sz - 2, q = (v, l) => v < 5 ? l * 10 : l * 10 + v - 4; if (c < 5 && a < 15) ring = q(a, 0); else if (a >= 15 && c < 15) ring = q(c, 1); else if (c >= 15 && a >= 5) ring = q(19 - a, 2); else if (a < 5 && c >= 5) ring = q(19 - c, 3); }
+    if (y == 0) return V_CONC;
+    if (y > 50) { if (y == 63) return cx > -2 && cz > -2 && cx < 38 && cz < 38 ? V_TILE : 0; if (y > 63) return 0; if (!inC) return 0; if (eC) return (cx < 1 || cx > 34) && (cz < 1 || cz > 34) || y < 53 || y > 60 ? V_TCON : (cx + cz) % 9 == 0 ? V_TRIM : V_GLASS; return 0; }
+    if (inS && !eS) { if (ring >= 0) { for (const h of [ring, ring + 40]) if (h <= 50 && y <= h && y > h - 3 && h > 0) return y == h ? V_CONC : V_STONE; if (y == 50) return ring + 40 <= 50 && ring >= 1 ? 0 : ring > 34 ? 0 : V_PLANK; return 0; } return y == 50 ? V_PLANK : 0; }
+    if (y >= 48) return inC ? (y == 50 ? V_PLANK : y == 49 ? V_TCON : eS ? V_TCON : 0) : 0;
+    if (eS) { const dr = sz > 21 && sx >= 3 && sx < 7 && y < 10; if (dr) return 0; if (y > 18 && y % 14 > 4 && y % 14 < 11 && sx > 8 && sx < 15 && (sz == 0 || sz == 23)) return V_GLASS; if (y > 18 && y % 14 > 4 && y % 14 < 11 && sx > 8 && sx < 15 && (sz == 1 || sz == 22)) return 0; return V_TCON; }
+    if (y > 15) return 0; if (y >= 14) return y == 14 ? V_TCON : x == 0 || z == 0 || x == NX - 1 || z == NZ - 1 ? V_TRIM : 0;
+    if (x == 0 || z == 0 || x == NX - 1 || z == NZ - 1) { const q = x == 0 || x == NX - 1 ? z : x; if (z == NZ - 1 && x >= 26 && x < 32 && y < 10) return 0; return y > 4 && y < 11 && q % 10 > 1 && q % 10 < 9 ? V_GLASS : V_TCON; }
+    if ((x == 24 || x == 47) && (z < 12 || z > 35)) return z > 38 && z < 44 && y < 10 || z < 9 && z > 3 && y < 10 ? 0 : V_PLAST; return 0; };
+  return smallBld({ x0, z0, by: -.23, nx: NX, ny: NY, nz: NZ, tint: 0xe8e0d0, pv: at, kind: 'ctrl', mainV: V_TCON, outf: (x, y, z) => { if (x < 0 || z < 0 || x >= NX || z >= NZ) return true; if (y > 50) { const a = x - 18, c = z - 6; return a < 0 || c < 0 || a > 35 || c > 35; } if (y > 15) return x < 24 || z < 12 || x > 47 || z > 35; return false; },
+    rooms: [{ x0: 1, z0: 1, x1: 24, z1: 47, y: 0, h: 13, type: 'office', k: 1 }, { x0: 48, z0: 1, x1: 71, z1: 47, y: 0, h: 13, type: 'staff', k: 2 }, { x0: 25, z0: 36, x1: 47, z1: 47, y: 0, h: 13, type: 'hall', k: 3 }, { x0: 19, z0: 7, x1: 53, z1: 41, y: 50, h: 11, type: 'control', k: 4 }] });
+}
+// petrol station: the kiosk and the roof over the pumps
+function stationBld(x, z, dir) {
+  const NX = 80, NZ = 64, z0 = z - 8, kz = z - dir * 5.2, by = -.2, V = v => Math.floor((v - z0) / VX), back = V(kz - dir * 2.3), front = V(kz + dir * 1.05), zi = V(z + dir * 2.4), kx0 = 24, kx1 = 56, lo = Math.min(back, front), hi = Math.max(back, front);
+  const at = (X, y, Z) => {
+    if (y >= 20 && Math.abs(Z + .5 - zi) < 16 && y < 23) { const e = X == 0 || X == NX - 1 || Math.abs(Z + .5 - zi) > 15; return e && y == 21 ? V_RED : V_TRIM; }
+    if (Math.abs(Z + .5 - zi) < 1 && y < 20 && y > 0) for (const p of [-7.3, -2.3, 2.3, 7.3]) if (Math.abs(X + .5 - 40 - p * 4) < 1) return y < 3 ? V_RED : V_TRIM;
+    if (X < kx0 - 2 || X >= kx1 + 2 || Z < lo - 2 || Z > hi + 2) return 0; const in_ = X >= kx0 && X < kx1 && Z >= lo && Z <= hi; if (y == 14 || y == 15) return y == 15 || in_ ? (Z == front + dir * 2 ? V_RED : V_TRIM) : V_TRIM; if (!in_ || y > 15) return 0; if (y == 0) return V_CONC;
+    if (Z == back || X == kx0 || X == kx1 - 1) return y < 3 ? V_RED : V_PLAST; if (Z == front) { const q = Math.abs(X + .5 - 40); return q < 5 && y < 11 ? 0 : y < 3 ? V_RED : y > 11 ? V_TRIM : q % 5 < 1 ? V_TRIM : V_GLASS; } return 0; };
+  return smallBld({ x0: x - 10, z0, by, nx: NX, ny: 24, nz: NZ, tint: 0xf4f4f0, pv: at, outf: (X, y, Z) => X < kx0 || X >= kx1 || Z < lo || Z > hi, kind: 'fuel', mainV: V_TRIM, rooms: [], limC: .5 });
+}
+// walls of the club and the shops; they stand in the city grid and never fall as a whole
+const KEEPB = [];
+function hallBld(x0, z0, x1, z1, o) {
+  const NX = Math.round((x1 - x0) / VX), NZ = Math.round((z1 - z0) / VX), t = o.t, b = smallBld(Object.assign({ x0, z0, by: 0, nx: NX, nz: NZ, ny: o.hv + 2, keep: true, rooms: [], pv: (x, y, z) => { if (y >= o.hv) return y > o.hv ? o.roof : V_PLAST; const e = Math.min(x, z, NX - 1 - x, NZ - 1 - z); if (e >= t) return 0; const f = z >= NZ - t && x >= t && x < NX - t ? o.front(x, y) : -1; return f >= 0 ? f : o.wall; }, outf: () => true }, o));
+  for (let j = 0; j < NZ / 2; j++) for (let i = 0; i < NX / 2; i++) if (i == 0 || j == 0 || i == NX / 2 - 1 || j == NZ / 2 - 1) { const k = (z0 * 2 + j) * CWX + x0 * 2 + i; if (CG[k] == 1 && HG[k] > 14) { CG[k] = 4; bldGrid[k] = b.id; HG[k] = b.h * 4; } } KEEPB.push(b); return b;
+}
+const keepAt = (x, z, y) => { for (const b of KEEPB) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y < b.h + 1.2) return b; return null; };
+const keepSolid = (x, y, z) => { const b = y > 3 && keepAt(x, z, y); return !!b && isSolid(getVox(b, Math.floor((x - b.x0) / VX), Math.floor(y / VX), Math.floor((z - b.z0) / VX))); };
 
 // ============================================================
 // CITY: ground, buildings, props, traffic lights, club, shops
@@ -1766,11 +1976,6 @@ for (let ix = 0; ix < 5; ix++) for (let iy = 0; iy < 6; iy++) {
 function CLUB_POLES() { return [{ x: 92.8, z: 90.5 }, { x: 96, z: 87.5 }, { x: 99.2, z: 90.5 }]; }
 {
   const { x0, z0, x1, z1 } = CLUB, hh = 9, t = 0.6, dw0 = 93.5, dw1 = 98.5;
-  const walls = new Batch(); const wc = 0x2a0a38;
-  walls.box((x0 + x1) / 2, hh / 2, z0 + t / 2, x1 - x0, hh, t, wc); walls.box(x0 + t / 2, hh / 2, (z0 + z1) / 2, t, hh, z1 - z0, wc); walls.box(x1 - t / 2, hh / 2, (z0 + z1) / 2, t, hh, z1 - z0, wc);
-  walls.box((x0 + dw0) / 2, hh / 2, z1 - t / 2, dw0 - x0, hh, t, wc); walls.box((dw1 + x1) / 2, hh / 2, z1 - t / 2, x1 - dw1, hh, t, wc); walls.box((dw0 + dw1) / 2, (hh + 3.2) / 2, z1 - t / 2, dw1 - dw0, hh - 3.2, t, wc);
-  walls.box((x0 + x1) / 2, hh + 0.25, (z0 + z1) / 2, x1 - x0, 0.5, z1 - z0, 0x1a0624);
-  walls.mesh(vcMatH, { cast: true, receive: true });
   cgFill(x0, z0, x1, z0 + t, 1, hh); cgFill(x0, z0, x0 + t, z1, 1, hh); cgFill(x1 - t, z0, x1, z1, 1, hh);
   cgFill(x0, z1 - t, dw0, z1, 1, hh); cgFill(dw1, z1 - t, x1, z1, 1, hh); cgFill(dw0, z1 - t - 0.5, dw1, z1 + 0.5, 3, 0);
   footprints.push({ x0, z0, x1, z1, h: 9, kind: 'club' });
@@ -1829,17 +2034,11 @@ const farHide = []; // small stuff that is only drawn near the camera
 const shopGlass = {};
 function makeShop(key, x0, z0, x1, z1, title, col, kind) {
   const hh = 4.6, t = 0.3, dx = (x0 + x1) / 2, dw = 1.2;
-  const B2 = new Batch(), wc = kind == 'gun' ? 0x9a8a72 : 0xb9b4aa;
-  B2.box((x0 + x1) / 2, hh / 2, z0 + t / 2, x1 - x0, hh, t, wc); B2.box(x0 + t / 2, hh / 2, (z0 + z1) / 2, t, hh, z1 - z0, wc); B2.box(x1 - t / 2, hh / 2, (z0 + z1) / 2, t, hh, z1 - z0, wc);
-  // front: low wall + top band + pillars, glass in between, door gap
-  B2.box((x0 + x1) / 2, 0.35, z1 - t / 2, x1 - x0, 0.7, t, 0x2a2a2a); B2.box((x0 + x1) / 2, 3.9, z1 - t / 2, x1 - x0, 1.4, t, 0x2a2a2a);
-  for (const px of [x0 + 0.2, dx - dw - 0.1, dx + dw + 0.1, x1 - 0.2]) B2.box(px, 1.6, z1 - t / 2, 0.3, 3.2, t + 0.04, 0x2a2a2a);
-  B2.box((x0 + x1) / 2, hh + 0.2, (z0 + z1) / 2, x1 - x0 + 0.4, 0.4, z1 - z0 + 0.4, 0x3a3a3a);
+  const B2 = new Batch();
   // floor & ceiling
   const ft = canvasTex(128, 128, g => { g.fillStyle = kind == 'gun' ? '#8a7258' : '#e8e8e4'; g.fillRect(0, 0, 128, 128); g.strokeStyle = 'rgba(0,0,0,.2)'; g.lineWidth = 2; g.strokeRect(0, 0, 64, 64); g.strokeRect(64, 64, 64, 64); g.strokeRect(64, 0, 64, 64); g.strokeRect(0, 64, 64, 64); }, true);
   ft.repeat.set((x1 - x0) / 1.2, (z1 - z0) / 1.2);
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 - 0.6, z1 - z0 - 0.6), stdMat({ map: ft, roughness: .22 }, { detail: false })); fl.rotation.x = -Math.PI / 2; fl.position.set((x0 + x1) / 2, 0.025, (z0 + z1) / 2); fl.receiveShadow = true; scene.add(fl);
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 - 0.6, z1 - z0 - 0.6), mat(0xf4f4f0)); ceil.rotation.x = Math.PI / 2; ceil.position.set((x0 + x1) / 2, hh - 0.02, (z0 + z1) / 2); scene.add(ceil);
   for (let x = x0 + 2.5; x < x1 - 1.5; x += 4) for (let z = z0 + 2.5; z < z1 - 1.5; z += 4) glowB.box(x, hh - 0.06, z, 1.6, 0.04, 0.5, 0xffffff);
   // glass
   const gw = (x1 - x0) / 2 - dw - .2, glass = new THREE.Mesh(mergeGeos([-1, 1].map(e => new THREE.PlaneGeometry(gw, 2.5).translate(e * (dw + gw / 2), 0, 0))), stdMat({ color: 0x9fc8e0, transparent: true, opacity: 0.22, roughness: 0.06, side: THREE.DoubleSide, depthWrite: false })); glass.position.set((x0 + x1) / 2, 1.95, z1 - t / 2); scene.add(glass); shopGlass[key] = glass;
@@ -1882,7 +2081,7 @@ function makeShop(key, x0, z0, x1, z1, title, col, kind) {
   } else {
     counter.x = x0 + 5.4; counter.z = z0 + 3.9; counter.clerk = { x: x0 + 5.4, z: z0 + 1.5, a: Math.PI / 2 };
   }
-  B2.mesh(vcMatH, { receive: true, cast: true });
+  B2.mesh(vcMat, { receive: true, cast: true });
   SHOPS[key] = { x0, z0, x1, z1, door: { x: dx, z: z1 }, counter, title, kind };
   POIS.push({ x: dx, z: z1 + 2, icon: kind == 'gun' ? '🔫' : '🛒', name: title, col });
 }
@@ -1910,6 +2109,8 @@ const inShop = (x, z) => { for (const k in SHOPS) { const s = SHOPS[k]; if (x > 
   POIS.push({ x: 300, z: 150, icon: '🎣', name: 'Пирс', col: '#c9a060' });
 }
 // ---------------- finalize batches ----------------
+{ const C = CLUB; hallBld(C.x0, C.z0, C.x1, C.z1, { t: 2, hv: 36, tint: 0x4a1a62, wall: V_TCON, roof: V_DARK, front: (x, y) => x >= 62 && x < 82 && y < 13 ? 0 : -1 });
+  for (const k in SHOPS) { const s = SHOPS[k], n = Math.round((s.x1 - s.x0) / VX), c = n / 2; hallBld(s.x0, s.z0, s.x1, s.z1, { t: 1, hv: 18, shop: k, tint: s.kind == 'gun' ? 0x9a8a72 : 0xb9b4aa, wall: V_TCON, roof: V_DARK, front: (x, y) => { const q = Math.abs(x + .5 - c); return q < 5 && y < 13 ? 0 : y < 3 || y >= 13 || q < 6 ? V_DARK : 0; } }); } }
 finishShells();
 pB.mesh(vcMat, { cast: true, receive: true });
 metalB.mesh(vcPhong, { cast: true });
@@ -1999,11 +2200,8 @@ function popMesh(m, d) { if (!m) return m; m.geometry.computeBoundingSphere(); c
 const wireMat = patchStd(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .45, metalness: .3, transparent: true }), { id: 'wire', detail: false, vpars: 'uniform float uPxW; varying float vCov;', vmain: '{ float r_=uv.x,d_=distance((modelMatrix*vec4(position,1.)).xyz,cameraPosition)*uPxW*.62; vCov=min(1.,r_/d_*1.25); transformed+=objectNormal*max(0.,d_-r_); }', fpars: 'varying float vCov;', body: 'diffuseColor.a*=vCov;' }); wireMat.userData.uniforms = { uPxW: PXW };
 const wireL = [], _wu = new THREE.Vector3(0, 1, 0);
 function wire(x0, y0, z0, x1, y1, z1, r, col) { const d = new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0), L = d.length(), g = new THREE.CylinderGeometry(r, r, L, 6, 1, true), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, r, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(_wu, d.normalize())); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); wireL.push(colorize(g, col)); }
-// a building of the outer world: everything added between struct() and endStruct() belongs to it and falls with it
-const STRUCTS = [], SLABS = { m: null }; let curS = null;
-function struct(o) { curS = Object.assign({ deco: [], obs: [], gy: 1.4, y0: -5, tw: 1, tint: 0xb0aca4 }, o); if (o.r) Object.assign(curS, { x0: o.x - o.r, x1: o.x + o.r, z0: o.z - o.r, z1: o.z + o.r }); STRUCTS.push(curS); for (const b of [wB, wM, wC, wGlow]) b.tag = curS; return curS; }
-function endStruct() { curS = null; for (const b of [wB, wM, wC, wGlow]) b.tag = null; }
-const obsS = o => { addObs(o); if (curS) { curS.obs.push(o); o.S = curS; } return o; };
+// details added while a building is current belong to it and fall with it
+const tagW = b => { for (const q of [wB, wM, wC, wGlow]) q.tag = b; };
 const wB = new Batch(), wM = new Batch(M_METAL), wC = new Batch(M_CONCRETE), wGlow = new Batch();
 for (const b of BRIDGES) {
   const n = Math.round((b.x1 - b.x0) / 6), P = [], big = b.x1 - b.x0 > 300;
@@ -2021,50 +2219,38 @@ for (const b of BRIDGES) {
     for (let x = 306; x < 734; x += 8) { const a = cab(x), c = cab(x + 8); for (const s of [-1, 1]) { wire(x, a, b.z + s * (b.hw + 1.2), x + 8, c, b.z + s * (b.hw + 1.2), .2, 0xc84a28); const dk = deckH(b, x); if (a > dk + 1.6) wire(x, dk, b.z + s * (b.hw + 1.15), x, a, b.z + s * (b.hw + 1.15), .045, 0x9a9a9a); } } }
 }
 if (wireL.length) { const m = new THREE.Mesh(mergeGeos(wireL), wireMat); m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = 3; scene.add(m); }
-// ---------------- harbour district «Сити-Бэй»: round glass towers joined by sky bridges ----------------
-const towerB = [];
-const mkTower = () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .1, metalness: .6, side: THREE.DoubleSide }); m.userData.mk = mkTower; return holeU(patchStd(m, { id: 'tower', detail: false, holes: true, vpars: 'varying vec2 vT;', vmain: 'vT=uv;', fpars: 'varying vec2 vT;', body: `{ vec2 q=vT/vec2(1.55,3.6); vec2 id=floor(q),f=fract(q); vec2 w=fwidth(q); float av=smoothstep(.22,.7,max(w.x,w.y)); float D=distance(vWP,cameraPosition); float fr=max(smoothstep(.055+w.x,.055-w.x,min(f.x,1.-f.x)),smoothstep(.0,w.y+.01,.26-f.y)); fr=mix(fr,.38,smoothstep(.35,1.2,max(w.x,w.y))); vec3 V=normalize(vWP-cameraPosition);
- float fl=h21(vec2(id.y,17.)),r=mix(h21(id+3.7),.5,av),room=h21(vec2(floor(id.x/3.),id.y)+9.); vec3 gl=vColor*vColor*(.55+.5*r); vec3 pan=vec3(.27,.285,.31)*(.8+.3*vnoise(vT*.4)); diffuseColor.rgb=mix(gl,pan,fr); g_metal=mix(.78,.1,fr); g_rough=mix(.085+.05*r,.55,fr);
- // warm rooms behind the glass, every one a little different; whole office floors stay lit late
- float on=step(1.-.5*uNight-.02,room*.8+fl*.3); vec3 warm=mix(vec3(1.,.62,.30),vec3(1.,.86,.66),h21(vec2(floor(id.x/3.),id.y)+31.)); warm=mix(warm,vec3(.66,.82,1.),step(.86,fl)); float cv=.55+.45*vnoise(vec2(vT.x*2.+r*9.,vT.y*1.7)); float ceil_=smoothstep(.2,.95,f.y); totalEmissiveRadiance+=warm*on*(1.-fr)*(.10+.75*uNight)*cv*(.5+.6*ceil_)*smoothstep(-.1,.35,uNight);
- g_n=vec3((h21(id+1.)-.5)*.012,(h21(id+2.)-.5)*.012,(h21(id+5.)-.5)*.012); g_sky=1.; if(!gl_FrontFacing){ diffuseColor.rgb=mix(vec3(.30,.31,.32),vec3(.55,.53,.50),fr); g_metal=0.; g_rough=.8; totalEmissiveRadiance=vec3(.02)*(1.-fr)*(1.-uNight); g_n=vec3(0.); } }` })); }, towerMat = mkTower();
-function latheTower(x, z, h, prof, tint, seg = 40) { // prof: [height fraction, radius]
-  const P = [], Nn = [], U = [], I = [], C = new THREE.Color(tint), Cc = [], y0 = 1.4; for (let j = 0; j < prof.length; j++) for (let i = 0; i <= seg; i++) { const a = i / seg * Math.PI * 2, r = prof[j][1]; const jj = Math.min(prof.length - 2, j), dr = (prof[jj + 1][1] - prof[jj][1]) / ((prof[jj + 1][0] - prof[jj][0]) * h || 1); P.push(x + Math.cos(a) * r, y0 + prof[j][0] * h, z + Math.sin(a) * r); const l = Math.hypot(1, dr); Nn.push(Math.cos(a) / l, -dr / l, Math.sin(a) / l); U.push(a * prof[0][1] * 1.0, prof[j][0] * h); Cc.push(C.r, C.g, C.b); }
-  for (let j = 0; j < prof.length - 1; j++) for (let i = 0; i < seg; i++) { const a = j * (seg + 1) + i, b = a + seg + 1; I.push(a, b, a + 1, a + 1, b, b + 1); }
-  const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', P, 3], ['normal', Nn, 3], ['uv', U, 2], ['color', Cc, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n)); g.setIndex(I); g.bldTag = curS; towerB.push(g);
-}
-function boxTower(x, z, sx, sz, h, tint, y0 = 1.4) { const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]], P = [], Nn = [], U = [], I = [], C = new THREE.Color(tint), Cc = []; let u = 0; for (let k = 0; k < 4; k++) { const a = pts[k], b = pts[(k + 1) % 4], l = k % 2 ? sz : sx, nx = [0, 1, 0, -1][k], nz = [-1, 0, 1, 0][k], o = P.length / 3; for (const [p, uu] of [[a, u], [b, u + l]]) for (const yy of [0, h]) { P.push(x + p[0] * sx / 2, y0 + yy, z + p[1] * sz / 2); Nn.push(nx, 0, nz); U.push(uu, yy); Cc.push(C.r, C.g, C.b); } I.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); u += l; } const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', P, 3], ['normal', Nn, 3], ['uv', U, 2], ['color', Cc, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n)); g.setIndex(I); g.bldTag = curS; towerB.push(g); }
+// ---------------- harbour district «Сити-Бэй»: round glass towers joined by sky bridges, all of blocks ----------------
 const TOWERS = [[930, 160, 17, 150, 0], [930, 310, 19, 196, 1], [930, 480, 18, 168, 2], [930, 570, 15, 118, 0], [838, 165, 18, 122, 1], [836, 320, 20, 214, 2], [836, 490, 17, 140, 0], [1130, 160, 18, 178, 2], [1130, 310, 19, 204, 0], [1130, 480, 18, 186, 1], [1228, 165, 18, 128, 0], [1230, 320, 21, 240, 1], [1230, 490, 17, 150, 2], [1130, 575, 14, 104, 2]];
 const TPROF = [r => [[0, r], [.7, r], [.86, r * .93], [.95, r * .78], [1, r * .55]], r => [[0, r * .92], [.18, r * 1.02], [.45, r * 1.06], [.72, r * .98], [.9, r * .82], [1, r * .74]], r => [[0, r], [.55, r], [.56, r * .84], [.82, r * .84], [.83, r * .66], [1, r * .66]]], TINT = [0x7ea8c0, 0x6f9aa8, 0x8fa4b8];
-const slabs = [];
+const TWB = [], BAYB = [];
+// a tower with a round outline that changes from storey to storey
+function voxTower(x, z, h, rad, tint) { const floors = Math.round((h - 4.5) / 3.5), rs = []; for (let lv = 0; lv <= floors; lv++) rs.push(Math.round(rad((lv + .5) / (floors + 1)) * 2) / 2); const nc = Math.ceil(Math.max(...rs)) * 2, b = newBld({ x0: x - nc / 2, x1: x + nc / 2, z0: z - nc / 2, z1: z + nc / 2, by: 1.4, floors, style: ST_TOWER, tint, nx: nc * 4, nz: nc * 4, nc, roofY: GF + FL * floors, seed: 500 + blds.length, ms: rs.map(r => discMask(nc, r)), rs, kind: 'tower', use: blds.length % 3 ? 'office' : 'hotel' }); buildShellM(b); hashBld(b); return b; }
 TOWERS.forEach(([x, z, r, h, k], n) => {
-  const p = TPROF[k](r); Object.assign(struct({ x, z, r: r * 1.06, h: h + 1.4, tint: 0xc8ccd0 }), { prof: p, th: h, slab: [slabs.length, 0] }); latheTower(x, z, h, p, TINT[(n + k) % 3]); obsS({ x, z, r: r * 1.03, h: h + 2 });
-  const rad = v => { for (let i = 0; i < p.length - 1; i++) if (v <= p[i + 1][0]) return lerp(p[i][1], p[i + 1][1], (v - p[i][0]) / Math.max(1e-4, p[i + 1][0] - p[i][0])); return p[p.length - 1][1]; };
-  const st = QUAL >= 2 ? 3.6 : QUAL ? 7.2 : 14.4; for (let y = 3.6; y < h; y += st) slabs.push({ x, y: 1.4 + y, z, sx: rad(y / h) + .55, sz: rad(y / h) + .55, sy: 1 });
-  const top = p[p.length - 1][1]; wC.cyl(x, 1.4 + h + .3, z, top + .5, top + .5, .8, 28, 0xd8dade); wM.cyl(x, 1.4 + h + 2.4, z, top * .5, top * .55, 4, 20, 0xaab2b8); wM.cyl(x, 1.4 + h + 11, z, .09, .3, 15, 6, 0xcccccc); wGlow.sph(x, 1.4 + h + 18.6, z, .5, .5, .5, 0xff2818, 8);
-  wC.cyl(x, 2.2, z, r + 3.2, r + 3.6, 1.0, 32, 0xc8c4bc); wB.cyl(x, 5.6, z, r + 2.6, r + 2.6, .35, 32, 0xeeeeea); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; wM.cyl(x + Math.cos(a) * (r + 2.1), 3.6, z + Math.sin(a) * (r + 2.1), .16, .16, 4, 8, 0xd8dce0); } wGlow.cyl(x, 5.38, z, r + 2.2, r + 2.2, .06, 32, 0xffcf90); curS.slab[1] = slabs.length; endStruct();
+  const p = TPROF[k](r), rad = v => { for (let i = 0; i < p.length - 1; i++) if (v <= p[i + 1][0]) return lerp(p[i][1], p[i + 1][1], (v - p[i][0]) / Math.max(1e-4, p[i + 1][0] - p[i][0])); return p[p.length - 1][1]; };
+  const b = voxTower(x, z, h, rad, TINT[(n + k) % 3]), top = b.rs[b.floors], Y = b.by + b.h - .6; tagW(b); TWB.push(b); BAYB.push(b);
+  wM.cyl(x, Y + 1.6, z, top * .4, top * .45, 3.2, 20, 0xaab2b8); wM.cyl(x, Y + 10, z, .09, .3, 15, 6, 0xcccccc); wGlow.sph(x, Y + 17.6, z, .5, .5, .5, 0xff2818, 8);
+  wC.cyl(x, 1.4, z, r + 3.2, r + 3.4, .22, 32, 0xc8c4bc); wB.cyl(x, 5.75, z, r + 2.6, r + 2.6, .3, 32, 0xeeeeea); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283 + .26; wM.cyl(x + Math.cos(a) * (r + 2.1), 3.6, z + Math.sin(a) * (r + 2.1), .16, .16, 4.4, 8, 0xd8dce0); addPole(x + Math.cos(a) * (r + 2.1), z + Math.sin(a) * (r + 2.1), .16, 5); } wGlow.cyl(x, 5.56, z, r + 2.2, r + 2.2, .06, 32, 0xffcf90); tagW(null); b.ownMesh = finishShells(QUAL >= 1); popMesh(b.ownMesh, 9e9);
 });
-SLABS.m = instances(new THREE.CylinderGeometry(1, 1, .26, QUAL >= 2 ? 36 : 24), holeU(stdMat({ color: 0xe6e8ea, roughness: .45 }, { detail: false, holes: true })), slabs, { d: [900, 1500, 2600, 4000][QUAL], cast: false });
-for (const [z, y] of [[160, 62], [160, 104], [310, 74], [310, 128], [480, 66], [480, 112]]) { // sky bridges over the canal
-  struct({ x0: 946, x1: 1114, z0: z - 3.7, z1: z + 3.7, y0: y - .8, gy: y, h: y + 5.9, float: true, lim: 1.1 }); boxTower(1030, z, 168, 6.4, 5.2, 0x88a8b8, y); wB.box(1030, y - .3, z, 168, .7, 7.4, 0xdfe2e4); wB.box(1030, y + 5.4, z, 168, .5, 7.4, 0xdfe2e4); obsS({ x0: 940, x1: 1120, z0: z - 3.8, z1: z + 3.8, y0: y - .8, h: y + 5.9 }); for (let x = 952; x < 1110; x += 12) { wM.box(x, y - 1.5, z - 2.6, 12.3, .3, .3, 0xb8c0c6, 0, ((x / 12 | 0) & 1 ? 1 : -1) * .18); wM.box(x, y - 1.5, z + 2.6, 12.3, .3, .3, 0xb8c0c6, 0, ((x / 12 | 0) & 1 ? -1 : 1) * .18); } wGlow.box(1030, y - .72, z, 160, .06, .5, 0x7fd8ff); endStruct();
+const twAt = (x, z) => TWB.find(b => Math.abs(b.cx - x) < 2 && Math.abs(b.cz - z) < 2);
+for (const [z, lv] of [[160, 17], [160, 29], [310, 20], [310, 36], [480, 18], [480, 31]]) { // sky bridges over the canal: a gallery from tower to tower, level with a storey on both sides
+  const A = twAt(930, z), B = twAt(1130, z), x0 = 930 + Math.floor(A.rs[lv]) - 1, x1 = 1130 - Math.floor(B.rs[lv]) + 1, by = 1.4 + floorsY(lv) * VX, b = newBld({ x0, x1, z0: z - 3.25, z1: z + 3.25, by, floors: 0, style: ST_TOWER, tint: 0x88a8b8, nx: (x1 - x0) * 4, nz: 26, roofY: GF, seed: 540 + blds.length, float: true, kind: 'bridge', br: [A, B] }); b.corr = false; buildShell(b); hashBld(b); BAYB.push(b); const y = floorsY(lv);
+  for (const [T, s] of [[A, 1], [B, -1]]) { const e = Math.floor(T.rs[lv]) * 4, c = T.nx / 2; (T.cuts = T.cuts || []).push(s > 0 ? [c + e - 6, y + 1, c - 5, c + e + 4, y + 11, c + 5] : [c - e - 4, y + 1, c - 5, c - e + 6, y + 11, c + 5]); T.sky = T.sky || []; T.sky.push(b); } b.cuts = [[0, 1, 8, 7, 11, 18], [b.nx - 7, 1, 8, b.nx, 11, 18]];
+  tagW(b); const L = x1 - x0, cx = (x0 + x1) / 2; for (let x = x0 + 6; x < x1 - 4; x += 12) { wM.box(x, by - .8, z - 2.6, 12.3, .3, .3, 0xb8c0c6, 0, ((x / 12 | 0) & 1 ? 1 : -1) * .1); wM.box(x, by - .8, z + 2.6, 12.3, .3, .3, 0xb8c0c6, 0, ((x / 12 | 0) & 1 ? -1 : 1) * .1); } wGlow.box(cx, by - .06, z, L - 8, .06, .5, 0x7fd8ff); tagW(null);
 }
-for (const [x, z, sx, sz, h] of [[812, 80, 40, 24, 34], [850, 215, 34, 26, 46], [812, 565, 38, 30, 40], [850, 440, 30, 28, 58], [1262, 80, 30, 24, 40], [1262, 225, 34, 24, 52], [1205, 565, 28, 34, 66], [1262, 410, 30, 40, 44], [1100, 80, 22, 22, 30], [955, 80, 24, 22, 28]]) { struct({ x0: x - sx / 2, x1: x + sx / 2, z0: z - sz / 2, z1: z + sz / 2, h: h + 2.4, lim: .3 }); boxTower(x, z, sx, sz, h, 0x86949c); wC.box(x, 1.4 + h + .5, z, sx + .8, 1, sz + .8, 0xccc8c0); wC.box(x, 2, z, sx + .5, 1.2, sz + .5, 0xa8a49c); wM.box(x + sx * .2, 1.4 + h + 2, z, 6, 2.4, 4, 0x9aa0a4); obsS({ x0: x - sx / 2, x1: x + sx / 2, z0: z - sz / 2, z1: z + sz / 2, h: h + 2 }); endStruct(); }
-{ const m = new THREE.Mesh(mergeGeos(towerB), towerMat); m.matrixAutoUpdate = false; m.frustumCulled = false; m.receiveShadow = true; registerDeco(m, towerB); scene.add(m); }
+[[812, 80, 40, 24, 34, 0], [850, 215, 34, 26, 46, 4], [812, 565, 38, 30, 40, 3], [850, 440, 30, 28, 58, 0], [1262, 80, 30, 24, 40, 4], [1262, 225, 34, 24, 52, 3], [1205, 565, 28, 34, 66, 0], [1262, 410, 30, 40, 44, 4], [1100, 80, 22, 22, 30, 1], [955, 80, 24, 22, 28, 2]].forEach(([x, z, sx, sz, h, st], i) => {
+  const floors = Math.round((h - 4.5) / 3.5), b = newBld({ x0: x - sx / 2, x1: x + sx / 2, z0: z - sz / 2, z1: z + sz / 2, by: 1.4, floors, style: st, tint: st == 4 ? TINT[i % 3] : [0xd8e0ea, 0xffe0c0, 0xf2e2c2, 0xe8e4dc][st], nx: sx * 4, nz: sz * 4, roofY: GF + FL * floors, seed: 560 + i, kind: 'bay', use: ['office', 'flat', 'hotel'][i % 3] }); buildShell(b); hashBld(b); BAYB.push(b); tagW(b);
+  wC.box(x, 1.4, z, sx + 1.4, .22, sz + 1.4, 0xa8a49c); wM.box(x + sx * .2, 1.4 + b.h - .2, z, 6, 2.4, 4, 0x9aa0a4); tagW(null);
+}); popMesh(finishShells(QUAL >= 1), 9e9);
 // embankments of the canal
 for (const s of [-1, 1]) { const x = 1030 + s * 45.5; for (let z = 60; z < 620; z += 20) { wC.box(x, -1.2, z + 10, 2.4, 6, 20, 0xb4b0a6); wB.box(x, 1.95, z + 10, 2.9, .34, 20.02, 0xd6d2c8); } for (let z = 62; z < 620; z += 2.5) { if (Math.abs(z - 246) < 7) continue; wM.box(x + s * .9, 2.65, z, .06, 1.1, .06, 0x3a4448); } for (const [a, b] of [[60, 239], [253, 620]]) { wM.box(x + s * .9, 3.2, (a + b) / 2, .09, .07, b - a, 0x3a4448); wM.box(x + s * .9, 2.7, (a + b) / 2, .05, .05, b - a, 0x3a4448); addObs({ x0: x + s * .9 - .15, x1: x + s * .9 + .15, z0: a, z1: b, h: 3.2 }); }
   for (let z = 74; z < 612; z += 26) { if (Math.abs(z - 246) < 9) continue; const lx = x + s * 4; wM.cyl(lx, 4.1, z, .07, .1, 5.2, 8, 0x2a3034); wGlow.sph(lx, 6.85, z, .26, .26, .26, 0xffd9a0, 8); lampPos.push([lx, z, 0]); addPole(lx, z, .12); } }
 // ---------------- airfield «Чайка» ----------------
 const AIR = { jet: { x: -10, z: 440 }, jet2: { x: 108, z: 357 } };
 {
-  const hang = (x0, z0, w, d, col) => { // arched hangar, open to the south
-    const cx = x0 + w / 2, H = w * .36, n = 16; struct({ x0, x1: x0 + w, z0, z1: z0 + d, h: H + 2, gy: -.2, tw: 0, tint: col, lim: .10 }); for (let i = 0; i < n; i++) { const a0 = Math.PI * i / n, a1 = Math.PI * (i + 1) / n, X0 = Math.cos(a0) * w / 2, X1 = Math.cos(a1) * w / 2, Y0 = Math.sin(a0) * H, Y1 = Math.sin(a1) * H, L = Math.hypot(X1 - X0, Y1 - Y0); wM.box(cx + (X0 + X1) / 2, 1.6 + (Y0 + Y1) / 2, z0 + d / 2, L + .1, .22, d, col, 0, Math.atan2(Y1 - Y0, X1 - X0)); if (i % 2 == 0) for (let z = z0 + 2; z < z0 + d; z += 6) wM.box(cx + (X0 + X1) / 2 * .97, 1.6 + (Y0 + Y1) / 2 * .97, z, L * 2, .25, .25, 0x6a5040, 0, Math.atan2(Y1 - Y0, X1 - X0)); const mx = (X0 + X1) / 2, hh = 1.6 + (Y0 + Y1) / 2; wM.box(cx + mx, hh / 2, z0 + .15, Math.abs(X1 - X0) + .05, hh, .25, 0x98a2a8); }
-    for (const s of [-1, 1]) { wC.box(cx + s * w / 2, .8, z0 + d / 2, .5, 1.7, d, 0xa8a49c); obsS({ x0: cx + s * w / 2 - .5, x1: cx + s * w / 2 + .5, z0, z1: z0 + d, h: 5 }); } obsS({ x0, x1: x0 + w, z0: z0 - .2, z1: z0 + .4, h: H + 1 }); obsS({ x0, x1: x0 + w, z0, z1: z0 + d, y0: 8.5, h: H + 2 }); wC.box(cx, -.02, z0 + d / 2, w, .06, d, 0xb0aca4);
-    for (let k = -1; k <= 1; k++) wGlow.box(cx + k * w * .22, 1.4 + H * .84, z0 + d / 2, 1.2, .1, d * .7, 0xfff4e0); wB.box(cx - w * .36, 1.1, z0 + 3, 4, 2.2, 1.6, 0xb03024); wB.box(cx + w * .36, .9, z0 + 4, 3, 1.8, 2.4, 0x2a5a80); wB.box(cx + w * .30, .45, z0 + 8, 1.6, .9, 1.1, 0xd8a020); endStruct();
-  };
+  const hang = (x0, z0, w, d, col) => { const b = hashBld(arcHangar(x0, z0, w, d, col)), cx = x0 + w / 2, H = w * .36; tagW(b); for (let k = -1; k <= 1; k++) wGlow.box(cx + k * w * .22, 1.2 + H * .80, z0 + d / 2, 1.2, .1, d * .7, 0xfff4e0); tagW(null); }; // open to the south
   hang(86, 341, 44, 32, 0x7c8a90); hang(142, 341, 44, 32, 0x86806e);
   // control tower
-  const ct = struct({ x0: 199, x1: 209, z0: 347, z1: 357, h: 17.5, gy: -.2, tint: 0xd8d4ca, lim: .35 }); wC.box(204, 6, 352, 6, 12.4, 6, 0xd8d4ca); wC.box(204, 1.8, 352, 18, 3.6, 12, 0xc8c4ba); wB.box(204, 12.6, 352, 9, .5, 9, 0x5a6268); wB.box(204, 16.3, 352, 10, .5, 10, 0x5a6268); wB.box(204, 13.2, 352, 8.2, .9, 8.2, 0xe8e8e4); wM.cyl(204, 20, 352, .06, .12, 7, 6, 0xd04030); wGlow.sph(204, 23.6, 352, .3, .3, .3, 0xff2818, 8); obsS({ x0: 195, x1: 213, z0: 346, z1: 358, h: 3.6 }); obsS({ x0: 199, x1: 209, z0: 347, z1: 357, h: 17 }); endStruct();
-  const gl = new THREE.Mesh(new THREE.CylinderGeometry(6.3, 5.6, 2.6, 4, 1, true).rotateY(Math.PI / 4), stdMat({ color: 0x4a7080, roughness: .05, metalness: .5, transparent: true, opacity: .55, side: THREE.DoubleSide }, { detail: false })); gl.position.set(204, 14.9, 352); scene.add(gl); ct.extra = [gl]; popMesh(gl, 1500); farPops[farPops.length - 1].x = 204; farPops[farPops.length - 1].z = 352;
+  const ct = hashBld(ctrlTower(195, 346)); tagW(ct); wM.cyl(204, 19, 352, .06, .12, 7, 6, 0xd04030); wGlow.sph(204, 22.6, 352, .3, .3, .3, 0xff2818, 8); wM.cyl(207, 16.6, 355, .5, .5, .25, 16, 0xe8e8e8); tagW(null); popMesh(finishShells(true), 2200);
   // runway lights, windsock, cones, trucks
   for (let x = -640; x <= 235; x += 29) for (const s of [-1, 1]) { wM.cyl(x, .05, 440 + s * 21, .12, .16, .3, 8, 0xd0a020); wGlow.sph(x, .28, 440 + s * 21, .13, .1, .13, x < -600 || x > 205 ? 0xff5030 : 0xfff0c8, 6); }
   for (let i = 0; i < 5; i++) for (const z of [430, 435, 440, 445, 450]) wGlow.sph(244 + i * 6, .1, z, .12, .1, .12, 0x60ff80, 6);
@@ -2083,37 +2269,32 @@ const AIR = { jet: { x: -10, z: 440 }, jet2: { x: 108, z: 357 } };
 // ---------------- petrol stations ----------------
 const FUEL_ST = [];
 function station(x, z, dir) { // dir: which way (z) the shop front looks
-  const S = struct({ x0: x - 13, x1: x + 13, z0: z - 7.5, z1: z + 7.5, y0: -1, gy: -.2, h: 6.4, tw: 0, tint: 0xd8dce0, lim: .13 }), kz = z - dir * 5.2, pumps = [];
+  const S = hashBld(stationBld(x, z, dir)), kz = z - dir * 5.2, pumps = []; tagW(S);
   wC.box(x, -.16, z, 30, .16, 17, 0xa8a49c); const iz = z + dir * 2.4;
-  wB.box(x, 5.3, iz, 20, .7, 8, 0xf4f4f0); wB.box(x, 5.3, iz, 20.1, .34, 8.1, 0xe03a28); wGlow.box(x, 5.10, iz + dir * 4.06, 20, .07, .05, 0xff7a40); for (const a of [-7, -2.4, 2.4, 7]) wGlow.box(x + a, 4.93, iz, 2, .05, 1, 0xfff8e8);
-  for (const s of [-1, 1]) { const ix = x + s * 4.8; wC.box(ix, 0, iz, 5.6, .28, 1.3, 0xd8d4cc); for (const e of [-1, 1]) { wB.box(ix + e * 2.5, 2.6, iz, .32, 5, .32, 0xe4e6e8); addPole(ix + e * 2.5, iz, .25);
+  for (const a of [-7, -2.4, 2.4, 7]) wGlow.box(x + a, 4.76, iz, 2, .05, 1, 0xfff8e8);
+  for (const s of [-1, 1]) { const ix = x + s * 4.8; wC.box(ix, 0, iz, 5.6, .28, 1.3, 0xd8d4cc); for (const e of [-1, 1]) {
       const px = ix + e * 1.15; pumps.push([px, iz]); wB.box(px, 1.0, iz, .82, 1.75, .52, 0xf0f0ec); wB.box(px, 1.95, iz, .86, .22, .56, 0xe03a28); wB.box(px, .5, iz, .84, .5, .54, 0x30343a); addPole(px, iz, .5, 2.1);
       for (const f of [-1, 1]) { wB.box(px, 1.45, iz + f * .27, .56, .34, .02, 0x0a1014); for (let r = 0; r < 3; r++) wGlow.box(px + .06, 1.55 - r * .1, iz + f * .283, .3 - r * .05, .045, .01, r ? 0x6affa0 : 0xffd060); for (let q = 0; q < 6; q++) wB.box(px - .13 + (q % 3) * .13, 1.17 - (q / 3 | 0) * .09, iz + f * .27, .09, .06, .03, 0x5a6068); for (const [dx, cl] of [[-.33, 0x208040], [.33, 0x1a1a1a]]) { wB.box(px + dx, 1.12, iz + f * .30, .06, .26, .1, cl); wM.cyl(px + dx, 1.0, iz + f * .36, .012, .012, .16, 6, 0xc8ccd0); const t = new THREE.TorusGeometry(.26, .017, 6, 16, Math.PI); t.rotateZ(Math.PI); t.scale(.45, 1.6, 1); t.translate(px + dx * 1.2, 1.02, iz + f * .31); wB.add(t, 0x141414); } } }
     wB.box(ix, .75, iz + .1, .34, .8, .34, 0x2a5a80); wM.cyl(ix, .62, iz - .35, .1, .1, .7, 12, 0xc02820); }
   // the kiosk: glass front, a shelf of goods, a till
-  wB.mid = M_PLASTER; wB.box(x, 1.7, kz - dir * 2.2, 8, 3.6, .25, 0xe4e0d8); for (const s of [-1, 1]) wB.box(x + s * 4, 1.7, kz - dir * .7, .25, 3.6, 3.2, 0xe4e0d8); wB.box(x, 3.6, kz - dir * .5, 9, .3, 4.4, 0xd0ccc4); wB.box(x, 3.62, kz + dir * 1.74, 9.05, .36, .08, 0xe03a28); wGlow.box(x, 3.4, kz - dir * .4, 6, .05, .5, 0xffffff); wB.mid = 0; wC.box(x, -.06, kz - dir * .6, 7.8, .1, 3.2, 0xd8d4cc);
+  wGlow.box(x, 3.22, kz - dir * .4, 6, .05, .5, 0xffffff);
   for (let l = 0; l < 3; l++) wB.box(x, .30 + l * .5, kz - dir * 1.75 + dir * .28, 5.5, .035, .42, 0xe8e8e4); wB.box(x, .85, kz - dir * 2.02, 5.5, 1.9, .05, 0xc8ccd0); wB.box(x + 3.1, .5, kz - dir * .4, .8, 1.1, 1.6, 0x8a5a34); wB.box(x + 3.1, 1.2, kz - dir * .4, .36, .3, .3, 0x202428);
-  S.obs.length = 0; obsS({ x0: x - 4.1, x1: x + 4.1, z0: Math.min(kz - dir * 2.4, kz - dir * 1.3), z1: Math.max(kz - dir * 2.4, kz - dir * 1.3), h: 3.8 }); for (const s of [-1, 1]) obsS({ x0: x + s * 4 - .2, x1: x + s * 4 + .2, z0: kz - 2.3, z1: kz + 1, h: 3.8 }); obsS({ x0: x - 10, x1: x + 10, z0: iz - 4, z1: iz + 4, y0: 4.9, h: 5.8 });
   // the price board
-  const bx = x + 11.6, bz = z + dir * 6.4; wM.box(bx, 3, bz, .3, 6.4, .3, 0x9aa0a4); wB.box(bx, 4.8, bz, 3.1, 3.7, .34, 0x18202c); addPole(bx, bz, .3); S.extra = []; for (const f of [0, Math.PI]) { const k = f ? -1 : 1; [['НЕОН-ОЙЛ', '#ff6a40', 6.1, .8], ['АИ-95  $0.80', '#ffe070', 5.2, .62], ['АИ-98  $0.95', '#8fffb0', 4.4, .62], ['МАГАЗИН 24', '#8fe0ff', 3.6, .62]].forEach(q => S.extra.push(addSign(q[0], q[1], bx, q[2], bz + k * .19, f, 2.8, q[3]))); }
-  S.extra.push(addSign('НЕОН-ОЙЛ', '#ff7a40', x, 5.32, iz + dir * 4.1, dir > 0 ? 0 : Math.PI, 5, .66)); endStruct(); lampPos.push([x - 5, iz, 0], [x + 5, iz, 0]);
+  const bx = x + 11.6, bz = z + dir * 6.4; wM.box(bx, 3, bz, .3, 6.4, .3, 0x9aa0a4); wB.box(bx, 4.8, bz, 3.1, 3.7, .34, 0x18202c); addPole(bx, bz, .3); curBld = S; for (const f of [0, Math.PI]) { const k = f ? -1 : 1; [['НЕОН-ОЙЛ', '#ff6a40', 6.1, .8], ['АИ-95  $0.80', '#ffe070', 5.2, .62], ['АИ-98  $0.95', '#8fffb0', 4.4, .62], ['МАГАЗИН 24', '#8fe0ff', 3.6, .62]].forEach(q => addSign(q[0], q[1], bx, q[2], bz + k * .19, f, 2.8, q[3])); }
+  addSign('НЕОН-ОЙЛ', '#ff7a40', x, 5.2, iz + dir * 4.2, dir > 0 ? 0 : Math.PI, 5, .6); curBld = null; tagW(null); lampPos.push([x - 5, iz, 0], [x + 5, iz, 0]);
   FUEL_ST.push({ x, z, dir, pumps, kx: x, kz: kz - dir * 1.42, S }); POIS.push({ x, z: iz, icon: '⛽', name: 'Заправка «Неон-Ойл»', col: '#ff9a60' });
 }
-station(38, 322.5, -1); station(155, -9.5, 1);
+station(38, 322.5, -1); station(155, -9.5, 1); popMesh(finishShells(true), 1800);
 // ---------------- village on the fjord ----------------
+const VILL = [];
 {
   const v = new Batch(M_WOOD), cols = [0x9a2a1e, 0x8a2218, 0xa83424, 0xb06a24, 0xd8d2c4, 0x7a2018]; let n = 0;
-  const house = (x, z, w, d, h, col, ry) => {
-    const y = terrH(x, z), c = Math.cos(ry), s = Math.sin(ry), hw = Math.max(w, d) / 2 + .4; struct({ x0: x - hw, x1: x + hw, z0: z - hw, z1: z + hw, y0: y - 1, gy: y, h: y + h + d * .45 + 1, fh: 3.1, tint: col, lim: .3 }); v.tag = curS; const bx = (lx, ly, lz, sx, sy, sz, cl, B = v, rz = 0) => B.box(x + lx * c + lz * s, y + ly, z - lx * s + lz * c, sx, sy, sz, cl, ry, rz); bx(0, .2, 0, w + .3, 1.6, d + .3, 0x8a8880, wC); bx(0, 1 + h / 2, 0, w, h, d, col);
-    for (const e of [-1, 1]) { const L = Math.hypot(d / 2 + .5, d * .42), g = new THREE.BoxGeometry(w + .9, .16, L); g.rotateX(e * Math.atan2(d * .42, d / 2 + .5)); g.translate(0, 1 + h + d * .21, e * (d / 4 + .2)); g.rotateY(ry); g.translate(x, y, z); wB.mid = M_ROOF; wB.add(g, 0x5a5450); wB.mid = 0; const t = new THREE.BufferGeometry(); t.setAttribute('position', new THREE.Float32BufferAttribute([e * w / 2, 1 + h, -d / 2, e * w / 2, 1 + h, d / 2, e * w / 2, 1 + h + d * .4, 0], 3)); t.setAttribute('normal', new THREE.Float32BufferAttribute([e, 0, 0, e, 0, 0, e, 0, 0], 3)); t.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, .5, 1], 2)); t.setIndex(e > 0 ? [0, 2, 1] : [0, 1, 2]); t.rotateY(ry); t.translate(x, y, z); v.add(t, col); }
-    for (const e of [-1, 1]) for (const k of [-1, 1]) { bx(e * w * .27, 1 + h * .56, k * d / 2, 1.25, 1.35, .12, 0xf0ece0, wB); wGlow.box(x + e * w * .27 * c + k * (d / 2 + .05) * s, y + 1 + h * .56, z - e * w * .27 * s + k * (d / 2 + .05) * c, .98, 1.08, .06, 0xffb060, ry); bx(e * w / 2, 1 + h / 2, k * d / 2, .2, h, .2, 0xf0ece0, wB); } bx(-w / 2, 2, 0, .12, 2, 1, 0x3a5a4a, wB); bx(-w / 2 - .8, .9, 0, 1.6, .3, 2, 0x8a7050); bx(w * .2, 1 + h + d * .42, d * .12, .6, 1.6, .6, 0x7a3a2a, wC);
-    obsS({ x, z, r: Math.min(w, d) * .55, h: y + h + 3 }); endStruct(); v.tag = null;
-  };
+  const house = (x, z, w, d, h, col, ry) => VILL.push(hashBld(woodHouse(x, z, w, d, h > 4, col, Math.abs(ry) > .8, ih(Math.round(x), Math.round(z), 3)))); // every house has a door, rooms and a fireplace
   for (const [col, x0] of [[0, 1202], [1, 1226], [2, 1250]]) for (let z = -628; z < -436; z += 21) { const k = ih(col, z, 5), k2 = ih(col, z, 9); if (k < .12) continue; house(x0 + (k - .5) * 7, z + (k2 - .5) * 6, 7 + k * 3, 6 + k2 * 2, 3 + (k2 > .6 ? 2.4 : 0), cols[(k * 60 | 0) % 6], (k - .5) * .5 + (k2 > .5 ? Math.PI / 2 : 0)); n++; }
-  for (const z of [-600, -545, -480]) { for (let x = 1158; x < 1196; x += 2) { v.box(x, .55, z, 1.9, .14, 2.6, 0x9a7a54); if (x % 6 < 2) for (const s of [-1, 1]) v.cyl(x, -1.5, z + s * 1.2, .14, .16, 4.6, 8, 0x6a5038); } v.box(1164, 1.7, z + 6, 5, 2.4, 4.4, 0x9a2a1e); wGlow.box(1161.4, 1.8, z + 6, .06, .8, .8, 0xffb060); }
-  popMesh(v.mesh(vcMatH, { cast: true }), [900, 1600, 2600, 3500][QUAL]);
+  for (const z of [-600, -545, -480]) { for (let x = 1158; x < 1196; x += 2) { v.box(x, .55, z, 1.9, .14, 2.6, 0x9a7a54); if (x % 6 < 2) for (const s of [-1, 1]) v.cyl(x, -1.5, z + s * 1.2, .14, .16, 4.6, 8, 0x6a5038); } VILL.push(hashBld(woodHouse(1172, z + 7, 5, 4.5, false, 0x9a2a1e, false, .2, true))); }
+  popMesh(finishShells(true), [1200, 2000, 3000, 4500][QUAL]); popMesh(v.mesh(vcMat, { cast: true }), [900, 1600, 2600, 3500][QUAL]);
 }
-popMesh(wB.mesh(vcMatH, { cast: true }), 9e9); wC.mesh(vcMatH, { cast: true }); wM.mesh(vcPhongH, { cast: QUAL >= 2 });
+popMesh(wB.mesh(vcMat, { cast: true }), 9e9); wC.mesh(vcMat, { cast: true }); wM.mesh(vcPhong, { cast: QUAL >= 2 });
 const wGlowMat = hdrBasic(1.5); wGlow.mesh(wGlowMat, { receive: false });
 // ---------------- forests ----------------
 const pineGeo = (() => { const b = new Batch(); b.cyl(0, 1.2, 0, .09, .2, 2.6, 6, 0x4a3524); const tiers = QUAL >= 2 ? 5 : 3; for (let i = 0; i < tiers; i++) { const u = i / tiers, g = new THREE.ConeGeometry(lerp(2.2, .75, u), 9.5 / tiers + 1.2, QUAL >= 2 ? 9 : 6, 1, true), p = g.attributes.position; for (let k = 0; k < p.count; k++) if (p.getY(k) < 0) { const j = ih(k % (QUAL >= 2 ? 9 : 6), i, 3); p.setXYZ(k, p.getX(k) * (.72 + j * .5), p.getY(k) - j * .5, p.getZ(k) * (.72 + j * .5)); } g.computeVertexNormals(); g.rotateY(i); g.translate(0, 2.4 + u * 8.4 + .6, 0); b.add(g, new THREE.Color(0x2c4424).lerp(new THREE.Color(0x4a6a34), u).getHex()); } return mergeGeos(b.list); })();
@@ -2662,7 +2843,7 @@ function syncCar(c, dt) {
   c.m.tailM.color.setHex(c.wreck ? 0x110000 : c.braking ? 0xff2020 : 0x6a0c0c);
 }
 // accurate oriented-rectangle collision against grid + poles
-const carSolid = (px, pz, tank) => { const v = cg(px, pz); if (!v) return false; if (v == 1) return hg(px, pz) > (tank ? 3 : .3); if (v == 4) return voxSolid(px, .7, pz) || voxSolid(px, 1.2, pz); if (v == 5) return hg(px, pz) > (tank ? 9 : .95); return true; };
+const carSolid = (px, pz, tank) => { const v = cg(px, pz); if (!v) return false; if (v == 1) return hg(px, pz) > (tank ? 3 : .3); if (v == 4) { const g = inGrid(px, pz) ? 0 : terrH(px, pz); return voxSolid(px, g + .7, pz) || voxSolid(px, g + 1.2, pz); } if (v == 5) return hg(px, pz) > (tank ? 9 : .95); return true; };
 function carHits(x, z, a, c) {
   const L = (c ? c.L : 4.5) / 2, Wd = (c ? c.Wd : 1.9) / 2, ca = Math.cos(a), sa = Math.sin(a), tank = c && c.type == 'tank';
   for (let lx = -L; lx <= L + 0.01; lx += 0.45) for (const lz of [-Wd, Wd]) if (carSolid(x + ca * lx - sa * lz, z + sa * lx + ca * lz, tank)) return true;
@@ -2673,7 +2854,7 @@ function carHits(x, z, a, c) {
 // ramming: tanks plough through walls, fast cars leave a hole
 function ramWall(c, x, z) {
   const tank = c.type == 'tank', sp = Math.abs(c.v); if (sp < (tank ? .8 : 15) || (c.ramT || 0) > time) return false; const dir = c.v > 0 ? 1 : -1, ca = Math.cos(c.a) * dir, sa = Math.sin(c.a) * dir; let hit = false;
-  for (const o of tank ? [-1.1, 0, 1.1] : [0]) { const X = x + ca * (c.L / 2 + .3) - sa * o, Z = z + sa * (c.L / 2 + .3) + ca * o, b = bldAt(X, Z); if (b && !b.dead && !b.col) { const r = tank ? 1.5 : .95; if (carve(b, X, tank ? 1.3 : .9, Z, r, { dx: ca, dz: sa, glass: 1.4 })) { hit = true; netCarve(X, tank ? 1.3 : .9, Z, r); } } }
+  for (const o of tank ? [-1.1, 0, 1.1] : [0]) { const X = x + ca * (c.L / 2 + .3) - sa * o, Z = z + sa * (c.L / 2 + .3) + ca * o, Y = (inGrid(X, Z) ? 0 : terrH(X, Z)) + (tank ? 1.3 : .9), b = bldAt(X, Z, Y); if (b && !b.dead && !b.col) { const r = tank ? 1.5 : .95; if (carve(b, X, Y, Z, r, { dx: ca, dz: sa, glass: 1.4 })) { hit = true; netCarve(X, Y, Z, r); } } }
   if (hit) { c.ramT = time + (tank ? .12 : .6); sfx.crash(); if (c === player.car) shake = .35; for (let i = 0; i < 8; i++) smoke(x + ca * 3, R3(.3, 2), z + sa * 3, R3(-2, 2), R3(.3, 1.5), R3(-2, 2), 0xb0a698, R3(.8, 1.5), R3(1, 2.4), 1.4, .5); }
   return hit;
 }
@@ -2907,9 +3088,9 @@ function rayWall(o, d, maxD) {
     const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t; st = y > 95 ? 2 : .12;
     if (!inGrid(x, z) || x > 288) { // outer world: land, water, bridges, towers
       st = y > 60 ? 1.2 : .4; const b = bridgeAt(x, z); if (b) { const h = deckH(b, x); if (y < h && y > h - 1.6) return t; }
-      const g = inGrid(x, z) ? groundH(x, z) : terrH(x, z); if (y < SEA_Y || (y < g && !b)) return t; if (!inGrid(x, z)) { if (obsAt(x, z, y)) return t; continue; }
+      const g = inGrid(x, z) ? groundH(x, z) : terrH(x, z); if (y < SEA_Y || (y < g && !b)) return t; if (!inGrid(x, z)) { if (obsAt(x, z, y) || voxSolid(x, y, z)) return t; if (outDead.length && y < 14) { const h = pileAt(x, z); if (h !== null && y < h) return t; } continue; }
     } else if (y < -.12 || (y < 0 && groundH(x, z) == 0)) return t;
-    const c = cg(x, z); if ((c == 1 || c == 5) && y < hg(x, z)) return t; if (c == 4 && voxSolid(x, y, z)) return t;
+    const c = cg(x, z); if ((c == 1 || c == 5) && y < hg(x, z)) return t; if (c == 4 && voxSolid(x, y, z) || y < 10 && keepSolid(x, y, z)) return t;
     const cell = Math.floor(x) * 4000 + Math.floor(z);
     if (cell != lastCell) { lastCell = cell; for (const p of polesNear(x, z)) if (y < p.h && d2(x, z, p.x, p.z) < p.r * 0.8) return t; }
   }
@@ -3057,8 +3238,8 @@ let hamT = 0;
 function swingHammer() { hamT = .5; sfx.whoosh(); setTimeout(() => { if (player.dead || curW() != 'hammer') return; camera.getWorldPosition(_o); camera.getWorldDirection(_d); const h = castRay(_o, _d, 2.9, null); if (h.t > 2.85 && !h.hit) return; _e.copy(_o).addScaledVector(_d, h.t); shake = Math.max(shake, .16); sfx.smash(); if (h.hit && h.hit.rp) netHit(h.hit.rp.id, 60, false); else if (h.hit && h.hit.p) damagePed(h.hit.p, 90, false, _d.x, _d.z, true); else if (h.hit && h.hit.c) { h.hit.c.hp -= 14; spark(_e.x, _e.y, _e.z, 8); } else { const X = _e.x + _d.x * .2, Y = _e.y + _d.y * .2, Z = _e.z + _d.z * .2, b = bldAt(X, Z); if (b && !b.dead) { carve(b, X, Y, Z, .62, { small: true, glass: 1.8, dx: _d.x, dz: _d.z }); netCarve(X, Y, Z, .62); } dust(_e.x, _e.y, _e.z, 6); } }, 210); }
 // bullets chip masonry and shatter panes
 function bulletWall(p, d, k) {
-  const X = p.x + d.x * .12, Y = p.y + d.y * .12, Z = p.z + d.z * .12, b = bldAt(X, Z); if (!b || b.dead || b.col || Y > b.h) return false;
-  const v = getVox(b, Math.floor((X - b.x0) / VX), Math.floor(Y / VX), Math.floor((Z - b.z0) / VX));
+  const X = p.x + d.x * .12, Y = p.y + d.y * .12, Z = p.z + d.z * .12, b = bldAt(X, Z, Y) || (inGrid(X, Z) ? keepAt(X, Z, Y) : null); if (!b || b.dead || b.col || Y > b.by + b.h) return false;
+  const v = getVox(b, Math.floor((X - b.x0) / VX), Math.floor((Y - b.by) / VX), Math.floor((Z - b.z0) / VX));
   if (v == V_GLASS) { carve(b, X, Y, Z, .22, { small: true, glass: 3.2, dx: d.x, dz: d.z, noCollapse: true }); netCarve(X, Y, Z, .22); return true; }
   smoke(p.x - d.x * .1, p.y, p.z - d.z * .1, -d.x * 1.2, .4, -d.z * 1.2, 0xb0a698, .22, .8, 1, .4); for (let i = 0; i < 3; i++) addDebris(p.x - d.x * .1, p.y, p.z - d.z * .1, -d.x * R3(1, 4) + R3(-1, 1), R3(0, 2.5), -d.z * R3(1, 4) + R3(-1, 1), R3(.03, .08), 0xa8a095);
   if ((k == 'rifle' && ++shotNo % 2 == 0) || k == 'shotgun') { carve(b, X, Y, Z, .24, { small: true, glass: 1, noCollapse: true, dx: d.x, dz: d.z }); netCarve(X, Y, Z, .24); } return true;
@@ -3183,7 +3364,7 @@ function driveJet(c, mx, mz, dt) {
 }
 function jetPoint(c, x, y, z, out) { return out.set(x, y, z).applyQuaternion(jetQuat(c)).add(jetV.set(c.x, c.y, c.z)); }
 function jetQuat(c) { return jq.setFromEuler(new THREE.Euler(c.jr || 0, -c.a, c.jp || 0, 'YZX')); }
-function jetSolid(x, y, z) { if (!inGrid(x, z)) { if (obsAt(x, z, y) || y < terrH(x, z)) return true; const b = bridgeAt(x, z); if (b) { const d = deckH(b, x); if (y < d + .5 && y > d - 1.7) return true; } } else { const v = cg(x, z); if ((v == 1 || v == 5) && y < hg(x, z)) return true; if (v == 4 && voxSolid(x, y, z)) return true; const b = x > 276 && bridgeAt(x, z); if (b) { const d = deckH(b, x); if (y < d + .5 && y > d - 1.7) return true; } } for (const p of polesNear(x, z)) if (y < p.h && y > (p.h > 12 ? p.h - 9 : -9) && d2(x, z, p.x, p.z) < p.r + .5) return true; return false; }
+function jetSolid(x, y, z) { if (!inGrid(x, z)) { if (obsAt(x, z, y) || voxSolid(x, y, z) || y < terrH(x, z)) return true; const b = bridgeAt(x, z); if (b) { const d = deckH(b, x); if (y < d + .5 && y > d - 1.7) return true; } } else { const v = cg(x, z); if ((v == 1 || v == 5) && y < hg(x, z)) return true; if (v == 4 && voxSolid(x, y, z) || y < 10 && keepSolid(x, y, z)) return true; const b = x > 276 && bridgeAt(x, z); if (b) { const d = deckH(b, x); if (y < d + .5 && y > d - 1.7) return true; } } for (const p of polesNear(x, z)) if (y < p.h && y > (p.h > 12 ? p.h - 9 : -9) && d2(x, z, p.x, p.z) < p.r + .5) return true; return false; }
 function jetCrash(c, water) {
   if (c.gone) return; const mine = c === player.car, own = mine || !!c.fall, x = c.x, y = Math.max(.6, c.y + 1), z = c.z, v = c.v, d = new THREE.Vector3(1, 0, 0).applyQuaternion(jetQuat(c)); c.hp = 0; c.gone = true;
   let hit = null; if (!water) for (let s = -4; s < 13 && !hit; s += .5) { const X = x + d.x * s, Y = y + d.y * s, Z = z + d.z * s; if (solidBuilding(X, Y, Z) && jetSolid(X, Y, Z)) hit = new THREE.Vector3(X, Math.max(1, Y), Z); }
@@ -3455,7 +3636,7 @@ const SHI = { food: [], gun: [], store: [] };
 const STORE_SETS = { all: ['cereal', 'cook', 'tea', 'coffee', 'pasta', 'rice', 'corn', 'beans', 'pick', 'choco', 'chips', 'colaP', 'juice', 'oil', 'honey'], pharm: ['med', 'pills', 'vit', 'syrup', 'plast', 'paste', 'shamp', 'soap', 'paper', 'water'], bar: ['whisky', 'rum', 'gin', 'vodka', 'liqueur', 'wineR', 'wineW', 'champ', 'beer', 'beer2', 'nuts', 'chips2', 'crack'], cafe: ['coffee', 'tea', 'cook', 'waf', 'choco2', 'honey', 'juice', 'apple2', 'lemon', 'icetea', 'spark', 'popc', 'cola', 'orange'], home: ['powder', 'wash', 'shamp', 'soap', 'paper', 'paste', 'plast', 'energy', 'water', 'nuts'] };
 const storeSet = b => { const n = b.shop || ''; return STORE_SETS[/АПТЕКА/.test(n) ? 'pharm' : /БАР|КАРАОКЕ|КАЗИНО|ОТЕЛЬ/.test(n) ? 'bar' : /КОФ|ПИЦЦА|ШАУРМА|КИНО/.test(n) ? 'cafe' : /ЦВЕТЫ|ПАРИК|ТАТУ/.test(n) ? 'home' : 'all']; };
 const storeStock = { b: null, x: 1e9, z: 1e9, t: 0, grp: new THREE.Group(), st: null, rev: 0 }; scene.add(storeStock.grp);
-const inStore = (x = player.x, z = player.z, y = player.y) => { const b = bldAt(x, z); return b && b.dirty && !b.dead && !b.col && y < 4 && (b.store.n || b.store.s || b.store.e || b.store.w) ? b : null; };
+const inStore = (x = player.x, z = player.z, y = player.y) => { const b = bldAt(x, z, y); return b && !b.out && b.dirty && !b.dead && !b.col && y < 4 && (b.store.n || b.store.s || b.store.e || b.store.w) ? b : null; };
 function storeEdge() { // the shop front the player is standing at
   const F = [[1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]]; for (const [dx, dz] of F) { const x = player.x + dx, z = player.z + dz, b = bldAt(x, z); if (!b || b.dead || b.col || bldAt(player.x, player.z)) continue; const f = dx > 0 ? 'w' : dx < 0 ? 'e' : dz > 0 ? 'n' : 's'; if (!b.store[f]) continue; const ns = f == 'n' || f == 's', u = Math.floor((ns ? player.x - b.x0 : player.z - b.z0) / VX), cell = u >> 4, n = ns ? b.nx : b.nz; if (u < 1 || u >= n - 1) continue; const k = f + cell; if (b.doors && b.doors[k]) continue; return { b, f, cell, k }; } return null;
 }
@@ -3488,92 +3669,24 @@ function stepStores(dt) {
 function buyDirect(it, key) { const f = FOOD[it.id]; pay(f.price, () => { it.m.visible = false; it.taken = time; if (key) storeStock.taken.set(key, time); player.bag[it.id] = (player.bag[it.id] || 0) + 1; toast(`${f.icon} ${f.name} — в рюкзаке (${isTouch ? '🎒' : 'X'})`); }); }
 
 // ============================================================
-// RUIN: the buildings that are not made of voxels (skyscrapers, hangars, houses, the club, the shops) also break:
-// jagged holes with floors and furniture behind them, then a real collapse. And what happens when a jet hits a building.
+// RUIN: what happens a moment later, fires that keep burning, and a jet that hits a building
 // ============================================================
-STRUCTS.push({ x0: CLUB.x0, x1: CLUB.x1, z0: CLUB.z0, z1: CLUB.z1, y0: 0, h: 9.5, gy: 0, keep: true, tint: 0x3a1a48, tw: 0 });
-for (const k of ['food', 'gun']) { const s = SHOPS[k]; STRUCTS.push({ x0: s.x0, x1: s.x1, z0: s.z0, z1: s.z1, y0: 0, h: 5, gy: 0, keep: true, tint: 0xb9b4aa, tw: 0, shop: k }); }
-STRUCTS.forEach((S, i) => { S.holes = []; S.area = 0; S.seed = 900 + i; S.fl = new Set(); S.deco = S.deco || []; S.cx = (S.x0 + S.x1) / 2; S.cz = (S.z0 + S.z1) / 2; S.w = Math.min(S.x1 - S.x0, S.z1 - S.z0); });
-const HOLES = [], ruining = [];
-function pickHoles() { const A = HOLES.length > 16 ? HOLES.slice().sort((a, b) => d2(a.x, a.z, camPos.x, camPos.z) / a.r - d2(b.x, b.z, camPos.x, camPos.z) / b.r) : HOLES, n = Math.min(16, A.length); for (let i = 0; i < n; i++) G.uHoles.value[i].set(A[i].x, A[i].y, A[i].z, A[i].r); G.uHN.value = n; }
-const inHole = (S, x, y, z) => { for (const h of S.holes) if ((x - h.x) ** 2 + (y - h.y) ** 2 + (z - h.z) ** 2 < h.r * h.r * .8) return true; return false; };
-const radAt = (S, y) => { const p = S.prof, v = clamp((y - 1.4) / S.th, 0, 1); for (let i = 0; i < p.length - 1; i++) if (v <= p[i + 1][0]) return lerp(p[i][1], p[i + 1][1], (v - p[i][0]) / Math.max(1e-4, p[i + 1][0] - p[i][0])); return p[p.length - 1][1]; };
-// storeys behind a fresh hole: slab, ceiling lamps, lift core, columns, partitions, desks, chairs and screens
-function buildInside(S, h) {
-  if (!S.tw) return; const b = new Batch(), f0 = S.gy, FH = S.fh || 3.6, W = S.x1 - S.x0, D = S.z1 - S.z0, sd = S.seed;
-  for (let k = Math.max(0, Math.floor((h.y - h.r - 2 - f0) / FH)); k <= (h.y + h.r + 2 - f0) / FH; k++) {
-    const y = f0 + k * FH; if (y > S.h - 2) break; const key = k + ':' + (W > 60 ? Math.round(h.x / 20) : 0); if (S.fl.has(key)) continue; S.fl.add(key); const rd = S.prof ? radAt(S, y) - .3 : 0, X = W > 60 ? h.x : S.cx, sx = W > 60 ? 40 : W - .5, sz = D - .5;
-    b.mid = M_CONCRETE; if (rd) b.cyl(X, y, S.cz, rd, rd, .32, 32, 0xb8b2a8); else b.box(X, y, S.cz, sx, .32, sz, 0xb8b2a8);
-    b.mid = M_FABRIC; const car = [0x5a6a7a, 0x7a6a58, 0x4a5a50, 0x6a5a6a][k & 3]; if (rd) b.cyl(X, y + .175, S.cz, rd - .1, rd - .1, .03, 32, car); else b.box(X, y + .175, S.cz, sx - .2, .03, sz - .2, car);
-    b.mid = M_PLASTER; if (S.w > 12) { const q = S.w * .32; b.box(X, y + FH / 2, S.cz, q, FH, q, 0xd8d4cc); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + .39, c = S.w * .40; b.mid = M_CONCRETE; b.box(X + Math.cos(a) * c, y + FH / 2, S.cz + Math.sin(a) * c, .6, FH, .6, 0xc4beb4); } }
-    for (let i = 0; i < (QUAL ? 26 : 14); i++) { // furniture close to the hole, inside the outline
-      const a = ih(i, k, sd) * 6.283, e = Math.sqrt(ih(i, k + 50, sd)) * (h.r + 6), x = h.x + Math.cos(a) * e, z = h.z + Math.sin(a) * e; if (S.prof ? d2(x, z, S.cx, S.cz) > rd - 1.4 : x < S.x0 + 1.2 || x > S.x1 - 1.2 || z < S.z0 + 1.2 || z > S.z1 - 1.2) continue; if (S.w > 12 && Math.max(Math.abs(x - X), Math.abs(z - S.cz)) < S.w * .16 + .9) continue;
-      const t = ih(i, k + 9, sd), Y = y + .19, ry = Math.floor(ih(i, 3, k) * 4) * Math.PI / 2;
-      if (t < .5) { b.mid = M_WOOD; b.box(x, Y + .72, z, 1.5, .05, .75, 0xb89468, ry); b.mid = M_METAL; for (const s of [-1, 1]) b.box(x + Math.cos(ry) * s * .68, Y + .36, z - Math.sin(ry) * s * .68, .05, .72, .7, 0x50545a, ry); b.mid = 0; b.box(x, Y + 1.0, z, .62, .38, .04, 0x14181e, ry); b.box(x + Math.sin(ry) * .75, Y + .45, z + Math.cos(ry) * .75, .46, .1, .46, 0x2a3038, ry); b.box(x + Math.sin(ry) * .97, Y + .8, z + Math.cos(ry) * .97, .46, .6, .07, 0x2a3038, ry); }
-      else if (t < .72) { b.mid = M_PLASTER; b.box(x, y + FH / 2, z, 3.4, FH - .3, .14, [0xe8e2d6, 0xc8d4da, 0xe0ceb4][i % 3], ry); }
-      else if (t < .88) { b.mid = M_WOOD; b.box(x, Y + .95, z, 1.0, 1.9, .42, 0x8a6a48, ry); b.mid = 0; for (let q = 0; q < 4; q++) b.box(x + Math.sin(ry) * .06, Y + .35 + q * .45, z + Math.cos(ry) * .06, .86, .26, .40, [0x8a2a2a, 0x2a5a8a, 0xc8a050, 0x3a6a4a][(q + i) & 3], ry); }
-      else { b.mid = M_FABRIC; b.box(x, Y + .26, z, 1.8, .38, .8, 0x7a3a34, ry); b.box(x + Math.sin(ry) * .36, Y + .62, z + Math.cos(ry) * .36, 1.8, .5, .2, 0x7a3a34, ry); }
-    }
-    b.mid = 0; for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283 + k; b.box(clamp(h.x + Math.cos(a) * h.r * .9, S.x0 + 1, S.x1 - 1), y + FH - .2, clamp(h.z + Math.sin(a) * h.r * .9, S.z0 + 1, S.z1 - 1), 1.2, .04, .3, 0xffffff); }
-  }
-  if (!b.list.length) return; const m = new THREE.Mesh(mergeGeos(b.list), vcMatH); m.receiveShadow = true; m.castShadow = QUAL > 1; m.matrixAutoUpdate = false; scene.add(m); (S.inside = S.inside || []).push(m);
-}
-function structBlast(x, y, z, r) {
-  let hit = 0; for (const S of STRUCTS) {
-    if (S.dead || S.col || x < S.x0 - r || x > S.x1 + r || z < S.z0 - r || z > S.z1 + r || y < S.y0 - r || y > S.h + r) continue; if (S.prof && d2(x, z, S.cx, S.cz) > radAt(S, y) + r) continue;
-    hit++; const R = r * 1.12, old = S.holes.find(h => Math.hypot(h.x - x, h.y - y, h.z - z) < Math.max(h.r, R) * .45);
-    if (old) old.r = Math.min(9, Math.max(old.r, R) * 1.06); else { const h = { x, y, z, r: R, S }; S.holes.push(h); HOLES.push(h); buildInside(S, h); } pickHoles(); S.area += r * r; for (let i = S.deco.length - 1; i >= 0; i--) { const q = S.deco[i]; if (!q.mesh.material.userData.mk && Math.hypot(Math.max(0, Math.abs(q.x - x) - q.hx), Math.max(0, Math.abs(q.y - y) - q.hy), Math.max(0, Math.abs(q.z - z) - q.hz)) < R * .8 && q.hx + q.hz < 6) { killDeco(q); S.deco.splice(i, 1); } }
-    // glass and concrete fly out of the wall
-    const nx = x - S.cx, nz = z - S.cz, l = Math.hypot(nx, nz) || 1, n = Math.round((QUAL >= 2 ? 46 : 22) * Math.min(2, r / 3)); for (let i = 0; i < n; i++) { const g = S.tw && i % 2, a = Math.random() * 6.28, e = Math.random() * R; addDebris(x + Math.cos(a) * e * (nz / l), y + Math.sin(a) * e, z + Math.cos(a) * e * (nx / l), nx / l * R3(1, 13) + R3(-4, 4), R3(-2, 9), nz / l * R3(1, 13) + R3(-4, 4), g ? R3(.1, .35) : R3(.15, .3 + r * .16), g ? 0x9fc0cc : S.tint, g); }
-    if (S.keep) { // walls of the club and the shops: you can walk through the hole
-      for (let j = Math.floor((z - r) * CR); j <= (z + r) * CR; j++) for (let i = Math.floor((x - r) * CR); i <= (x + r) * CR; i++) { if (i < 0 || j < 0 || i >= CWX || j >= CWZ) continue; const k = j * CWX + i, X = (i + .5) / CR, Z = (j + .5) / CR; if (CG[k] == 1 && HG[k] > 12 && X > S.x0 - .5 && X < S.x1 + .5 && Z > S.z0 - .5 && Z < S.z1 + .5 && d2(X, Z, x, z) < R * .85 && y - R * .7 < 1.2) { CG[k] = 0; HG[k] = 0; } }
-      if (S.shop && shopGlass[S.shop] && Math.abs(z - S.z1) < r + 1.5 && y < 5 + r) { const g = shopGlass[S.shop]; shopGlass[S.shop] = null; scene.remove(g); for (let i = 0; i < 60; i++) addDebris(R3(S.x0 + .5, S.x1 - .5), R3(.8, 3), S.z1, R3(-2, 2), R3(0, 3), R3(-3, 5), R3(.08, .3), 0x9fc0cc, true); }
-      if (S.shop == 'food') for (const it of SHI.food) if (it.m && it.m.visible && Math.hypot(it.x - x, it.y - y, it.z - z) < R) { it.m.visible = false; it.taken = time + 120; if (Math.random() < .25) addDebris(it.x, it.y, it.z, R3(-5, 5), R3(1, 6), R3(-5, 5), .12, pick([0xc02020, 0x20a040, 0xe0b020, 0x2060c0])); }
-    } else if (S.area > Math.max(20, S.w * S.w * (S.lim || .42))) ruinCollapse(S);
-  } return hit;
-}
-const cutMat = (m, lo, hi) => { const q = m.userData.mk(); q.userData.uniforms = { uCut: { value: new THREE.Vector4(lo, hi, 0, 0) } }; return q; };
-function ruinCollapse(S) {
-  if (S.dead || S.col || S.keep) return; const big_ = S.h - S.gy > 14, ys = S.holes.map(h => h.y).sort((a, b) => a - b), yc = S.float ? S.y0 - 2 : big_ ? clamp(ys[ys.length >> 1] || S.gy, S.gy + 4, S.gy + (S.h - S.gy) * .7) : S.gy + .6, grp = new THREE.Group(), low = new THREE.Group(), up = [], lo = [], by = new Map(); scene.add(grp, low);
-  for (const d of S.deco) { if (!d.mesh.material.userData.mk) continue; if (!by.has(d.mesh)) by.set(d.mesh, []); by.get(d.mesh).push([d.s, d.n]); }
-  const both = (geo, mat) => { for (const [g, L, a, b] of [[grp, up, yc, 1e5], [low, lo, -1e5, yc]]) { if (S.float && g == low) continue; const mt = cutMat(mat, a, b), m = new THREE.Mesh(geo, mt); m.castShadow = g == grp; m.receiveShadow = true; m.frustumCulled = false; g.add(m); L.push(mt); } };
-  for (const [mesh, r] of by) both(subGeo(mesh.geometry, r), mesh.material);
-  for (const d of S.deco) killDeco(d); S.deco = [];
-  if (S.slab && SLABS.m) { const M = new THREE.Matrix4().makeScale(0, 0, 0), b = new Batch(M_CONCRETE); for (let i = S.slab[0]; i < S.slab[1]; i++) { const p = slabs[i]; b.cyl(p.x, p.y, p.z, p.sx, p.sx, .26, 24, 0xd0d2d4); SLABS.m.setMatrixAt(i, M); } SLABS.m.instanceMatrix.needsUpdate = true; both(mergeGeos(b.list), vcMatH); }
-  for (const m of S.inside || []) { scene.remove(m); both(m.geometry, vcMatH); } S.inside = null; for (const m of S.extra || []) scene.remove(m);
-  if (S.onBreak) S.onBreak(); const l = Math.hypot(S.holes.reduce((a, h) => a + h.x - S.cx, 0), S.holes.reduce((a, h) => a + h.z - S.cz, 0)) || 1, fx = S.holes.reduce((a, h) => a + h.x - S.cx, 0) / l, fz = S.holes.reduce((a, h) => a + h.z - S.cz, 0) / l;
-  const c = S.col = { grp, low, up, lo, yc, off: 0, v: 0, t: 0, tilt: 0, ax: fz, az: -fx, cx: S.cx, cz: S.cz, hh: 0, rub: 0 }; ruining.push(S); dmgStats.collapsed++;
-  if (!S.float) { const B = { x0: S.x0, x1: S.x1, z0: S.z0, z1: S.z1, h: S.h - S.gy, seed: S.seed, tint: S.tint, col: c }; makeHeap(B); c.heap.position.y = S.gy - .3; }
-  const near = d2(S.cx, S.cz, player.x, player.z); sfx.collapse(clamp(1 - near / 500, .1, 1)); if (near < 700) big('ОБРУШЕНИЕ', '', '#ffb45a', 2.4); panic(S.cx, S.cz, 120);
-  for (const q of STRUCTS) if (q.float && !q.col && !q.dead && S.x0 < q.x1 + 25 && S.x1 > q.x0 - 25 && S.z0 < q.z1 && S.z1 > q.z0) later(1.2 + Math.random(), () => ruinCollapse(q)); // sky bridges fall with their tower
-}
-function stepRuins(dt) {
-  for (let i = ruining.length - 1; i >= 0; i--) {
-    const S = ruining[i], c = S.col, W = S.x1 - S.x0, D = S.z1 - S.z0, H = S.h - S.gy, gy = S.float ? SEA_Y : S.gy; c.t += dt; c.v = Math.min(42, c.v + (c.t < .6 ? 2 : 9) * dt); c.off += c.v * dt; c.tilt = Math.min(S.float ? .12 : .16, c.tilt + dt * .03 * Math.min(2, c.t));
-    const front = S.float ? gy - 1 : Math.max(gy + c.hh * .5, c.yc - c.off); for (const m of c.up) { const u = m.userData.uniforms.uCut.value; u.x = front; u.z = -c.off; } for (const m of c.lo) m.userData.uniforms.uCut.value.y = front;
-    c.grp.quaternion.setFromAxisAngle(_pv.set(c.ax, 0, c.az), c.tilt); _pv.set(c.cx, c.yc, c.cz).applyQuaternion(c.grp.quaternion); c.grp.position.set(c.cx - _pv.x + Math.sin(c.t * 21) * .06, c.yc - _pv.y - c.off, c.cz - _pv.z + Math.cos(c.t * 17) * .06);
-    const near = d2(c.cx, c.cz, camPos.x, camPos.z), k = clamp(Math.max(W, D) / 16, .5, 2.6), per = Math.ceil((QUAL >= 2 ? 15 : 7) * dt * 30), fy = S.float ? Math.max(gy, S.y0 - c.off) : front;
-    for (let q = 0; q < per; q++) { const a = Math.random() * 6.283, nx = Math.cos(a), nz = Math.sin(a), sp = R3(4, 13) * Math.min(1, c.v / 10 + .2) * k * .7, x = c.cx + clamp(nx * 1.3, -1, 1) * W * .5, z = c.cz + clamp(nz * 1.3, -1, 1) * D * .5; smoke(x, fy + R3(-1, 3), z, nx * sp, R3(-1, 2), nz * sp, pick([0xb0a596, 0x9c9184, 0xc0b6a8]), R3(2.4, 5) * k, R3(4, 9), 1.9 * k, .6); if (q % 2 == 0) addDebris(x, fy + R3(0, 4), z, nx * R3(2, 12), R3(-2, 5), nz * R3(2, 12), R3(.3, 1.3), S.tint); if (q % 3 == 0 && S.tw) addDebris(x, fy + R3(0, 6), z, nx * R3(3, 12), R3(0, 5), nz * R3(3, 12), R3(.15, .5), 0x9fc0cc, true); if (fy < gy + 6) smoke(x, gy + R3(.5, 3), z, nx * sp * 1.8, R3(.1, 1.4), nz * sp * 1.8, 0xb0a596, R3(3, 6) * k, R3(6, 12), 1.8 * k, .5); }
-    if (near < 260) shake = Math.max(shake, .8 * (1 - near / 260)); if (c.heap) { c.heap.scale.y = clamp((c.yc - front) / Math.max(1, c.yc - gy - c.hh * .5), .05, 1); }
-    for (const p of peds) if (!p.dead && p.x > S.x0 - 4 && p.x < S.x1 + 4 && p.z > S.z0 - 4 && p.z < S.z1 + 4 && front < gy + 9) killPed(p, true, p.x - c.cx, p.z - c.cz);
-    if (!player.dead && !S.float && player.x > S.x0 - 2 && player.x < S.x1 + 2 && player.z > S.z0 - 2 && player.z < S.z1 + 2 && front < player.y + 3) hurt(120 * dt);
-    if (c.off > (S.float ? S.h - gy + 4 : H + 3)) { scene.remove(c.grp, c.low); c.up.concat(c.lo).forEach(m => m.dispose()); if (S.float) { splashFx(c.cx, c.cz, 60, 4); sfx.splash(1); } S.dead = true; S.obs.forEach((o, n) => { o.h = !S.float && n == 0 ? gy + 1.6 : -99; if (S.float) o.y0 = 1e9; }); for (let n = HOLES.length - 1; n >= 0; n--) if (HOLES[n].S === S) HOLES.splice(n, 1); S.holes = []; pickHoles(); ruining.splice(i, 1); }
-  }
-}
+for (const b of KEEPB) if (b.shop) b.onHit = (x, y, z, r) => { // shop windows burst, goods fly off the shelves
+  const S = b, R = r * 1.12; if (r < .8) return;
+  if (shopGlass[S.shop] && Math.abs(z - S.z1) < r + 1.5 && y < 5 + r) { const g = shopGlass[S.shop]; shopGlass[S.shop] = null; scene.remove(g); for (let i = 0; i < 60; i++) addDebris(R3(S.x0 + .5, S.x1 - .5), R3(.8, 3), S.z1, R3(-2, 2), R3(0, 3), R3(-3, 5), R3(.08, .3), 0x9fc0cc, true); }
+  if (S.shop == 'food') for (const it of SHI.food) if (it.m && it.m.visible && Math.hypot(it.x - x, it.y - y, it.z - z) < R) { it.m.visible = false; it.taken = time + 120; if (Math.random() < .25) addDebris(it.x, it.y, it.z, R3(-5, 5), R3(1, 6), R3(-5, 5), .12, pick([0xc02020, 0x20a040, 0xe0b020, 0x2060c0])); } };
 // ---------------- things that happen a moment later, and fires that keep burning in a hole ----------------
 const laterQ = [], fires = [];
 function later(t, fn, heavy) { laterQ.push({ t: time + t, fn, heavy }); }
 function fireAt(x, y, z, r, t = 30) { fires.push({ x, y, z, r, t, T: t }); if (fires.length > 10) fires.shift(); }
-let holeT = 0, heavyT = 0;
+let heavyT = 0;
 function stepAfter(dt) {
   let big1 = false; for (let i = 0; i < laterQ.length; i++) { const q = laterQ[i]; if (time < q.t || q.heavy && (big1 || time < heavyT)) continue; if (q.heavy) { big1 = true; heavyT = time + .06; } laterQ.splice(i--, 1); q.fn(); } // one heavy blast at a time
-  if ((holeT -= dt) < 0) { holeT = .4; if (HOLES.length > 16) pickHoles(); }
   for (let i = fires.length - 1; i >= 0; i--) { const f = fires[i]; if ((f.t -= dt) <= 0) { fires.splice(i, 1); continue; } const k = Math.min(1, f.t / 8), D = d2(f.x, f.z, camPos.x, camPos.z); if (D > 900) continue; const n = (QUAL >= 2 ? 34 : 14) * dt * k; for (let q = Math.floor(n + Math.random()); q > 0; q--) { const a = Math.random() * 6.28, e = Math.random() * f.r; GPUP.emit(f.x + Math.cos(a) * e, f.y + R(-.4, .6) * f.r * .5, f.z + Math.sin(a) * e, R(-.6, .6), R(2, 5), R(-.6, .6), pick([0xff9a30, 0xff6a18, 0xffc050]), R(.6, 1.3) * f.r * .32, .4, R(.4, .9), .9, true); if (q % 2) smoke(f.x + Math.cos(a) * e, f.y + f.r * .6, f.z + Math.sin(a) * e, R3(.3, 2), R3(3, 6), R3(-.6, .6), 0x1c1a18, R3(1, 2) * f.r * .4, R3(4, 8), 1.6, .5 * k); } reqLight(f.x, f.y + 1, f.z, 0xff7a30, (4 + Math.sin(time * 17 + i) + Math.sin(time * 29)) * k, f.r * 6, 8); }
-  stepRuins(dt);
 }
 // ---------------- a jet flies into a building ----------------
 let crashCam = null;
-const solidBuilding = (x, y, z) => { if (inGrid(x, z)) { const b = bldAt(x, z); if (b && !b.dead && !b.col && y < b.h + 1) return b; return STRUCTS.find(S => S.keep && x > S.x0 && x < S.x1 && z > S.z0 && z < S.z1 && y < S.h) || null; } const o = obsAt(x, z, y); return o && o.S && !o.S.dead && !o.S.col ? o.S : null; };
+const solidBuilding = (x, y, z) => { const b = bldAt(x, z, y) || (inGrid(x, z) ? keepAt(x, z, y) : null); return b && !b.dead && !b.col && y < b.by + b.h + 1 && y > b.by - 1 ? b : null; };
 function jetImpact(p, d, v, mine, cam) { // a tunnel through the building, wing slots, a fire ball out of the far side
   const w = new THREE.Vector3(-d.z, 0, d.x).normalize(), at = (s, side, r, t, o = {}) => later(t, () => { const x = p.x + d.x * s + w.x * side, y = Math.max(.7, p.y + d.y * s), z = p.z + d.z * s + w.z * side; if (s < 9 || solidBuilding(x, y, z)) explodeAt(x, y, z, r, mine, Object.assign({ car: true }, o)); }, true);
   explodeAt(p.x + d.x * 1.5, p.y, p.z + d.z * 1.5, QUAL ? 6 : 5, mine, { car: true }); at(4, 5, 3.2, .04); at(4, -5, 3.2, .06); at(8, 0, 5.4, .09); at(14, 0, 4.8, .16); at(20, 0, 4.2, .24); at(5, R(-3, 3), 3.4, 1.1); at(9, R(-4, 4), 3, 2.0);
@@ -4598,7 +4711,7 @@ if (isTouch) {
   bind('tBoom', () => detonate()); bind('tEat', () => eat()); bind('tWeap', () => weaponPanel()); bind('tMap', () => openMap()); bind('tPause', () => pauseGame()); bind('tHorn', () => { sfx.horn(); panic(player.x, player.z, 20); });
   bind('tUp', () => tUp = true, () => tUp = false); bind('tDn', () => tDn = true, () => tDn = false); bind('tJump', () => { tJump = true; }, () => { tJump = false; }); bind('tFire', () => { if (inDialog()) nextLine(); tFire = true; }, () => tFire = false); bind('tBrake', () => tBrake = true, () => tBrake = false); bind('tBoost', () => tBoost = true, () => tBoost = false); bind('tRocket', () => tRocket = true, () => tRocket = false);
 }
-function pauseGame() { if (state != 'play') return; state = 'pause'; $('pause').classList.remove('hide'); $('pstat').innerHTML = `Миссия: ${story.m < MISSIONS.length ? MISSIONS[story.m].title : 'сюжет пройден'}<br>Деньги: $${player.money} · Убийств: ${kills} · Рыб поймано: ${fishCaught}<br>Снесено зданий: ${dmgStats.collapsed} из ${blds.length + STRUCTS.filter(q => !q.keep).length} · в рюкзаке: ${Object.values(player.bag).reduce((a, b) => a + b, 0)}`; $('bPMP').classList.toggle('hide', NET.active); if (document.exitPointerLock) document.exitPointerLock(); setClubMusic(false, 0); if (engine) engine.g.gain.value = 0; }
+function pauseGame() { if (state != 'play') return; state = 'pause'; $('pause').classList.remove('hide'); $('pstat').innerHTML = `Миссия: ${story.m < MISSIONS.length ? MISSIONS[story.m].title : 'сюжет пройден'}<br>Деньги: $${player.money} · Убийств: ${kills} · Рыб поймано: ${fishCaught}<br>Снесено зданий: ${dmgStats.collapsed} из ${blds.length - KEEPB.length} · в рюкзаке: ${Object.values(player.bag).reduce((a, b) => a + b, 0)}`; $('bPMP').classList.toggle('hide', NET.active); if (document.exitPointerLock) document.exitPointerLock(); setClubMusic(false, 0); if (engine) engine.g.gain.value = 0; }
 $('bResume').addEventListener('click', () => { $('pause').classList.add('hide'); state = 'play'; tryLock(); });
 
 // ---------------- ped AI ----------------
@@ -4759,7 +4872,7 @@ function update(dt) {
   player.firedHeld = firing;
   player.speed = Math.hypot(player.x - px0, player.z - pz0) / dt;
   updateFishing(dt); updateShops(dt); stepShells(dt); stepChute(dt); stepDestruction(dt); stepAfter(dt);
-  { const bd = bldAt(player.x, player.z); if (bd && bd.dirty && !bd.dead && !bd.col && frameN % 20 == 0) queueAround(bd, player.x, player.y + 1.5, player.z, 14); }
+  { const bd = bldAt(player.x, player.z, player.y + .3); if (bd && bd.dirty && !bd.dead && !bd.col && frameN % 20 == 0) queueAround(bd, player.x, player.y + 1.5, player.z, 14); }
   for (let i = cash.length - 1; i >= 0; i--) { const m = cash[i]; m.m.rotation.y += dt * 3; m.m.position.y = floorAt(m.x, m.z, 1) + 0.3 + Math.sin(time * 4 + i) * 0.08; if (!player.dead && d2(m.x, m.z, player.x, player.z) < (player.car ? 3 : 1.4)) { player.money += m.amt; sfx.coin(); toast(`+$${m.amt}`, 1); scene.remove(m.m); cash.splice(i, 1); } }
 
   // ---------- cars
@@ -4873,11 +4986,11 @@ function setupStatic() {
 // ---------------- render ----------------
 let envNight = 0, weather = 0.15;
 function updateInteriorLight() {
-  const sh = inShop(player.x, player.z), bd = bldAt(player.x, player.z);
+  const sh = inShop(player.x, player.z), bd = bldAt(player.x, player.z, player.y + .3);
   if (sh && sh.kind == 'gun') { reqLight(sh.x1 - 2.4, 3.9, sh.z0 + 6, 0xe8f2ff, 3.4, 16, 30); reqLight(sh.x0 + 5.5, 3.7, sh.z0 + 3, 0xffe2b8, 3.2, 12, 30); }
   if (sh && !player.car) { interiorLight.position.set((sh.x0 + sh.x1) / 2, 3.9, (sh.z0 + sh.z1) / 2); interiorLight.distance = 26; interiorLight.intensity = 1.7; }
   else if (player.car && camMode == 0 && !player.car.m.turret) { const p = player.car.m.body.localToWorld(new THREE.Vector3(player.car.m.eye.x + 0.3, player.car.m.eye.y + 0.1, 0)); interiorLight.position.copy(p); interiorLight.distance = 2.2; interiorLight.intensity = envNight * 0.35; }
-  else if (bd && bd.dirty && !bd.dead && player.y < bd.roofY * VX) { const so = inStore(); interiorLight.position.set(camPos.x, so ? 3.7 : camPos.y + .4, camPos.z); interiorLight.distance = so ? 18 : 16; interiorLight.intensity = so ? 1.3 : .35 + envNight * .5; }
+  else if (bd && bd.dirty && !bd.dead && player.y - bd.by < bd.roofY * VX) { const so = inStore(); interiorLight.position.set(camPos.x, so ? 3.7 : camPos.y + .4, camPos.z); interiorLight.distance = so ? 18 : 16; interiorLight.intensity = so ? 1.3 : .35 + envNight * .5; }
   else interiorLight.intensity = 0;
 }
 const EC = { a: new THREE.Color(), b: new THREE.Color() };
@@ -4909,7 +5022,7 @@ function envUpdate() {
   ptMat.uniforms.sunC.value.copy(sun.color).multiplyScalar(sun.intensity);
   for (const h of farHide) h.m.visible = d2(h.x, h.z, camPos.x, camPos.z) < h.r;
   // eye adaptation
-  const club = camPos.y < 9 && inClub(camPos.x, camPos.z), shp = camPos.y < 5 && inShop(camPos.x, camPos.z), bd = bldAt(camPos.x, camPos.z), ins = club || shp || (bd && !bd.dead && camPos.y < bd.roofY * VX);
+  const club = camPos.y < 9 && inClub(camPos.x, camPos.z), shp = camPos.y < 5 && inShop(camPos.x, camPos.z), bd = bldAt(camPos.x, camPos.z, camPos.y), ins = club || shp || (bd && !bd.dead && bd.kind != 'hangar' && camPos.y - bd.by < bd.roofY * VX);
   PU.exp.value = smooth(PU.exp.value, club ? 1.25 : shp ? .95 : ins ? lerp(1.55, 1.9, night) : lerp(inGrid(camPos.x, camPos.z) ? .98 : .80, 1.9, night * night) + gold * .1 + cover * .12 * day, 1.6, 1 / 60); PU.inside.value = smooth(PU.inside.value, club || shp ? 1 : 0, 4, 1 / 60);
   PU.hurt.value = smooth(PU.hurt.value, player.dead ? .8 : 0, 2, 1 / 60); PU.dust.value = dustVeil; PU.mb.value = isJet(player.car) && state == 'play' ? .5 : player.car && state == 'play' ? .5 : .22; PU.mbn.value = isJet(player.car) && camMode == 1 ? 27 : player.car && camMode == 1 ? 15 : 2.2; { const nr = isJet(player.car) && camMode ? .6 : .07; if (camera.near != nr) { camera.near = nr; camera.updateProjectionMatrix(); } }
   bulbMat.color.setScalar(.3 + night * 4.5); poolMat.opacity = night * .16; glowMat.color.setScalar(1.6); headMat.color.setScalar(.8 + night * 5);
@@ -5012,7 +5125,7 @@ function render(dt) {
     ui.money.textContent = '$' + player.money.toLocaleString('ru'); ui.hp.style.width = clamp(player.hp, 0, 100) + '%'; ui.hp.style.background = player.hp > 30 ? '#e33' : '#f80'; ui.arm.style.width = clamp(player.armor, 0, 100) + '%'; ui.arm.parentNode.style.display = player.armor > 0 ? '' : 'none';
     if (kk) { ui.weap.classList.remove('hide'); ui.wname.textContent = WEAPONS[kk].icon + ' ' + WEAPONS[kk].name; ui.wammo.textContent = kk == 'hammer' ? '∞' : player.reload > 0 ? 'перезарядка…' : `${inv.mag} / ${inv.res}`; } else if (fishing) { ui.weap.classList.remove('hide'); ui.wname.textContent = '🎣 Удочка'; ui.wammo.textContent = `поймано: ${fishCaught}`; } else { ui.weap.classList.remove('hide'); const tk = player.car && player.car.type == 'tank'; ui.wname.textContent = tk ? '🪖 Танк · 100 мм' : '✋ Без оружия'; ui.wammo.textContent = tk ? '∞' : isTouch ? '' : 'Q / 1–9'; }
     ui.clock.textContent = '🕒 ' + clk;
-    if (story.m >= MISSIONS.length && !RACE.on) story.obj = `Снесено зданий: ${dmgStats.collapsed} из ${blds.length + STRUCTS.filter(q => !q.keep).length} · выбито ${(dmgStats.voxels / 64).toFixed(0)} м³`;
+    if (story.m >= MISSIONS.length && !RACE.on) story.obj = `Снесено зданий: ${dmgStats.collapsed} из ${blds.length - KEEPB.length} · выбито ${(dmgStats.voxels / 64).toFixed(0)} м³`;
     if (story.obj) { ui.obj.classList.remove('hide'); const md = navTarget() && route ? ` · ${Math.round(routeLen())} м` : ''; ui.obj.innerHTML = `<small>${story.m < MISSIONS.length ? 'Миссия ' + (story.m + 1) + ': ' + MISSIONS[story.m].title : 'Открытый мир'}</small>${story.obj}${md}`; } else ui.obj.classList.add('hide');
   }
   ui.street.textContent = streetName(player.x, player.z);
@@ -5094,7 +5207,7 @@ $('lostBtn').addEventListener('click', () => location.reload());
 addEventListener('pagehide', () => { try { if (!gpuLost) localStorage.removeItem('nc3d_run'); } catch (e) { } if (state != 'menu') save(); });
 addEventListener('visibilitychange', () => { if (gpuLost) return; try { if (document.hidden) localStorage.removeItem('nc3d_run'); else if (state != 'menu') localStorage.setItem('nc3d_run', 1); } catch (e) { } });
 requestAnimationFrame(frame);
-window.__game = { FUEL_ST, HPADS, hovBase, hovHit, carjack, enterCar, exitCar, get fl() { return typeof FLORA == 'undefined' ? null : FLORA; }, keys,  weaponPanel, nearPump, save, HOLES, STRUCTS, ruinCollapse, jetSolid, jetFloor, obsAt, inShopItems: SHI, get lookIt() { return lookIt; }, basket, checkout, eat, startInspect, buyInspected, targets, get inspect() { return inspect; }, G, PU, spawnJets, RACE, terrH, castRay, jetCrash, shops: SHOPS, clock: v => { time = v; }, perf, scene, camera, blds, explodeAt, carve, startCollapse, dmgStats, pieces, falling, chunkQ, renderFrame, setWeather: () => 0, get dyn() { return dynScale; }, tankFire, placeCharge, detonate, voxFloor, floorAt, circleBlocked, mapImg, renderer, look, remotesInfo: () => [...remotes.values()].map(r => ({ id: r.id, n: r.name, x: r.x, z: r.z, car: r.carKey, dead: r.dead })), step: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); }, ctx: () => { const c = context(); return Object.assign({}, c, { act: c.act && c.act.label }); }, buy: (kind, id) => { openShop(kind); const it = SHOP_ITEMS[kind].find(q => q.id == id); const w = it.weapon ? WEAPONS[it.weapon] : null; buy(it, w ? (player.weapons[it.weapon] ? w.ammo[1] : w.price) : it.price); closeShop(); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, peds: peds.length, cars: cars.length }), setTod: v => tod = v, player, story, cars: () => cars, peds: () => peds, fliers, FLY, rocks, shards, piles, damagePed, rescue, startMission, enterCar, exitCar, interact, fishPress, npc, fire, completeNow: () => complete(), keys, get fishing() { return fishing; }, nextLine, inDialog, dancers, openMap, closeMap, openShop, closeShop, get route() { return route; }, selectWeapon, toggleHolster, context, get state() { return state; } };
+window.__game = { FUEL_ST, HPADS, hovBase, hovHit, carjack, enterCar, exitCar, get fl() { return typeof FLORA == 'undefined' ? null : FLORA; }, keys,  weaponPanel, nearPump, save, rbSets, rbAct, bldAt, voxFloor, voxSolid, KEEPB, VILL, getVox, procVox, jetSolid, jetFloor, obsAt, inShopItems: SHI, get lookIt() { return lookIt; }, basket, checkout, eat, startInspect, buyInspected, targets, get inspect() { return inspect; }, G, PU, spawnJets, RACE, terrH, castRay, jetCrash, shops: SHOPS, clock: v => { time = v; }, perf, scene, camera, blds, explodeAt, carve, startCollapse, dmgStats, pieces, falling, chunkQ, renderFrame, setWeather: () => 0, get dyn() { return dynScale; }, tankFire, placeCharge, detonate, voxFloor, floorAt, circleBlocked, mapImg, renderer, look, remotesInfo: () => [...remotes.values()].map(r => ({ id: r.id, n: r.name, x: r.x, z: r.z, car: r.carKey, dead: r.dead })), step: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); }, ctx: () => { const c = context(); return Object.assign({}, c, { act: c.act && c.act.label }); }, buy: (kind, id) => { openShop(kind); const it = SHOP_ITEMS[kind].find(q => q.id == id); const w = it.weapon ? WEAPONS[it.weapon] : null; buy(it, w ? (player.weapons[it.weapon] ? w.ammo[1] : w.price) : it.price); closeShop(); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, peds: peds.length, cars: cars.length }), setTod: v => tod = v, player, story, cars: () => cars, peds: () => peds, fliers, FLY, rocks, shards, piles, damagePed, rescue, startMission, enterCar, exitCar, interact, fishPress, npc, fire, completeNow: () => complete(), keys, get fishing() { return fishing; }, nextLine, inDialog, dancers, openMap, closeMap, openShop, closeShop, get route() { return route; }, selectWeapon, toggleHolster, context, get state() { return state; } };
 
 // ============================================================
 // MULTIPLAYER (WebRTC via PeerJS). Host relays state to everyone (star topology).

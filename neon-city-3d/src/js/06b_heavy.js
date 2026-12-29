@@ -62,8 +62,8 @@ let hamT = 0;
 function swingHammer() { hamT = .5; sfx.whoosh(); setTimeout(() => { if (player.dead || curW() != 'hammer') return; camera.getWorldPosition(_o); camera.getWorldDirection(_d); const h = castRay(_o, _d, 2.9, null); if (h.t > 2.85 && !h.hit) return; _e.copy(_o).addScaledVector(_d, h.t); shake = Math.max(shake, .16); sfx.smash(); if (h.hit && h.hit.rp) netHit(h.hit.rp.id, 60, false); else if (h.hit && h.hit.p) damagePed(h.hit.p, 90, false, _d.x, _d.z, true); else if (h.hit && h.hit.c) { h.hit.c.hp -= 14; spark(_e.x, _e.y, _e.z, 8); } else { const X = _e.x + _d.x * .2, Y = _e.y + _d.y * .2, Z = _e.z + _d.z * .2, b = bldAt(X, Z); if (b && !b.dead) { carve(b, X, Y, Z, .62, { small: true, glass: 1.8, dx: _d.x, dz: _d.z }); netCarve(X, Y, Z, .62); } dust(_e.x, _e.y, _e.z, 6); } }, 210); }
 // bullets chip masonry and shatter panes
 function bulletWall(p, d, k) {
-  const X = p.x + d.x * .12, Y = p.y + d.y * .12, Z = p.z + d.z * .12, b = bldAt(X, Z); if (!b || b.dead || b.col || Y > b.h) return false;
-  const v = getVox(b, Math.floor((X - b.x0) / VX), Math.floor(Y / VX), Math.floor((Z - b.z0) / VX));
+  const X = p.x + d.x * .12, Y = p.y + d.y * .12, Z = p.z + d.z * .12, b = bldAt(X, Z, Y) || (inGrid(X, Z) ? keepAt(X, Z, Y) : null); if (!b || b.dead || b.col || Y > b.by + b.h) return false;
+  const v = getVox(b, Math.floor((X - b.x0) / VX), Math.floor((Y - b.by) / VX), Math.floor((Z - b.z0) / VX));
   if (v == V_GLASS) { carve(b, X, Y, Z, .22, { small: true, glass: 3.2, dx: d.x, dz: d.z, noCollapse: true }); netCarve(X, Y, Z, .22); return true; }
   smoke(p.x - d.x * .1, p.y, p.z - d.z * .1, -d.x * 1.2, .4, -d.z * 1.2, 0xb0a698, .22, .8, 1, .4); for (let i = 0; i < 3; i++) addDebris(p.x - d.x * .1, p.y, p.z - d.z * .1, -d.x * R3(1, 4) + R3(-1, 1), R3(0, 2.5), -d.z * R3(1, 4) + R3(-1, 1), R3(.03, .08), 0xa8a095);
   if ((k == 'rifle' && ++shotNo % 2 == 0) || k == 'shotgun') { carve(b, X, Y, Z, .24, { small: true, glass: 1, noCollapse: true, dx: d.x, dz: d.z }); netCarve(X, Y, Z, .24); } return true;

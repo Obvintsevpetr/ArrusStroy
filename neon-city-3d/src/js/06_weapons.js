@@ -96,9 +96,9 @@ function rayWall(o, d, maxD) {
     const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t; st = y > 95 ? 2 : .12;
     if (!inGrid(x, z) || x > 288) { // outer world: land, water, bridges, towers
       st = y > 60 ? 1.2 : .4; const b = bridgeAt(x, z); if (b) { const h = deckH(b, x); if (y < h && y > h - 1.6) return t; }
-      const g = inGrid(x, z) ? groundH(x, z) : terrH(x, z); if (y < SEA_Y || (y < g && !b)) return t; if (!inGrid(x, z)) { if (obsAt(x, z, y)) return t; continue; }
+      const g = inGrid(x, z) ? groundH(x, z) : terrH(x, z); if (y < SEA_Y || (y < g && !b)) return t; if (!inGrid(x, z)) { if (obsAt(x, z, y) || voxSolid(x, y, z)) return t; if (outDead.length && y < 14) { const h = pileAt(x, z); if (h !== null && y < h) return t; } continue; }
     } else if (y < -.12 || (y < 0 && groundH(x, z) == 0)) return t;
-    const c = cg(x, z); if ((c == 1 || c == 5) && y < hg(x, z)) return t; if (c == 4 && voxSolid(x, y, z)) return t;
+    const c = cg(x, z); if ((c == 1 || c == 5) && y < hg(x, z)) return t; if (c == 4 && voxSolid(x, y, z) || y < 10 && keepSolid(x, y, z)) return t;
     const cell = Math.floor(x) * 4000 + Math.floor(z);
     if (cell != lastCell) { lastCell = cell; for (const p of polesNear(x, z)) if (y < p.h && d2(x, z, p.x, p.z) < p.r * 0.8) return t; }
   }

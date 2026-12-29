@@ -256,11 +256,6 @@ for (let ix = 0; ix < 5; ix++) for (let iy = 0; iy < 6; iy++) {
 function CLUB_POLES() { return [{ x: 92.8, z: 90.5 }, { x: 96, z: 87.5 }, { x: 99.2, z: 90.5 }]; }
 {
   const { x0, z0, x1, z1 } = CLUB, hh = 9, t = 0.6, dw0 = 93.5, dw1 = 98.5;
-  const walls = new Batch(); const wc = 0x2a0a38;
-  walls.box((x0 + x1) / 2, hh / 2, z0 + t / 2, x1 - x0, hh, t, wc); walls.box(x0 + t / 2, hh / 2, (z0 + z1) / 2, t, hh, z1 - z0, wc); walls.box(x1 - t / 2, hh / 2, (z0 + z1) / 2, t, hh, z1 - z0, wc);
-  walls.box((x0 + dw0) / 2, hh / 2, z1 - t / 2, dw0 - x0, hh, t, wc); walls.box((dw1 + x1) / 2, hh / 2, z1 - t / 2, x1 - dw1, hh, t, wc); walls.box((dw0 + dw1) / 2, (hh + 3.2) / 2, z1 - t / 2, dw1 - dw0, hh - 3.2, t, wc);
-  walls.box((x0 + x1) / 2, hh + 0.25, (z0 + z1) / 2, x1 - x0, 0.5, z1 - z0, 0x1a0624);
-  walls.mesh(vcMatH, { cast: true, receive: true });
   cgFill(x0, z0, x1, z0 + t, 1, hh); cgFill(x0, z0, x0 + t, z1, 1, hh); cgFill(x1 - t, z0, x1, z1, 1, hh);
   cgFill(x0, z1 - t, dw0, z1, 1, hh); cgFill(dw1, z1 - t, x1, z1, 1, hh); cgFill(dw0, z1 - t - 0.5, dw1, z1 + 0.5, 3, 0);
   footprints.push({ x0, z0, x1, z1, h: 9, kind: 'club' });
@@ -319,17 +314,11 @@ const farHide = []; // small stuff that is only drawn near the camera
 const shopGlass = {};
 function makeShop(key, x0, z0, x1, z1, title, col, kind) {
   const hh = 4.6, t = 0.3, dx = (x0 + x1) / 2, dw = 1.2;
-  const B2 = new Batch(), wc = kind == 'gun' ? 0x9a8a72 : 0xb9b4aa;
-  B2.box((x0 + x1) / 2, hh / 2, z0 + t / 2, x1 - x0, hh, t, wc); B2.box(x0 + t / 2, hh / 2, (z0 + z1) / 2, t, hh, z1 - z0, wc); B2.box(x1 - t / 2, hh / 2, (z0 + z1) / 2, t, hh, z1 - z0, wc);
-  // front: low wall + top band + pillars, glass in between, door gap
-  B2.box((x0 + x1) / 2, 0.35, z1 - t / 2, x1 - x0, 0.7, t, 0x2a2a2a); B2.box((x0 + x1) / 2, 3.9, z1 - t / 2, x1 - x0, 1.4, t, 0x2a2a2a);
-  for (const px of [x0 + 0.2, dx - dw - 0.1, dx + dw + 0.1, x1 - 0.2]) B2.box(px, 1.6, z1 - t / 2, 0.3, 3.2, t + 0.04, 0x2a2a2a);
-  B2.box((x0 + x1) / 2, hh + 0.2, (z0 + z1) / 2, x1 - x0 + 0.4, 0.4, z1 - z0 + 0.4, 0x3a3a3a);
+  const B2 = new Batch();
   // floor & ceiling
   const ft = canvasTex(128, 128, g => { g.fillStyle = kind == 'gun' ? '#8a7258' : '#e8e8e4'; g.fillRect(0, 0, 128, 128); g.strokeStyle = 'rgba(0,0,0,.2)'; g.lineWidth = 2; g.strokeRect(0, 0, 64, 64); g.strokeRect(64, 64, 64, 64); g.strokeRect(64, 0, 64, 64); g.strokeRect(0, 64, 64, 64); }, true);
   ft.repeat.set((x1 - x0) / 1.2, (z1 - z0) / 1.2);
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 - 0.6, z1 - z0 - 0.6), stdMat({ map: ft, roughness: .22 }, { detail: false })); fl.rotation.x = -Math.PI / 2; fl.position.set((x0 + x1) / 2, 0.025, (z0 + z1) / 2); fl.receiveShadow = true; scene.add(fl);
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 - 0.6, z1 - z0 - 0.6), mat(0xf4f4f0)); ceil.rotation.x = Math.PI / 2; ceil.position.set((x0 + x1) / 2, hh - 0.02, (z0 + z1) / 2); scene.add(ceil);
   for (let x = x0 + 2.5; x < x1 - 1.5; x += 4) for (let z = z0 + 2.5; z < z1 - 1.5; z += 4) glowB.box(x, hh - 0.06, z, 1.6, 0.04, 0.5, 0xffffff);
   // glass
   const gw = (x1 - x0) / 2 - dw - .2, glass = new THREE.Mesh(mergeGeos([-1, 1].map(e => new THREE.PlaneGeometry(gw, 2.5).translate(e * (dw + gw / 2), 0, 0))), stdMat({ color: 0x9fc8e0, transparent: true, opacity: 0.22, roughness: 0.06, side: THREE.DoubleSide, depthWrite: false })); glass.position.set((x0 + x1) / 2, 1.95, z1 - t / 2); scene.add(glass); shopGlass[key] = glass;
@@ -372,7 +361,7 @@ function makeShop(key, x0, z0, x1, z1, title, col, kind) {
   } else {
     counter.x = x0 + 5.4; counter.z = z0 + 3.9; counter.clerk = { x: x0 + 5.4, z: z0 + 1.5, a: Math.PI / 2 };
   }
-  B2.mesh(vcMatH, { receive: true, cast: true });
+  B2.mesh(vcMat, { receive: true, cast: true });
   SHOPS[key] = { x0, z0, x1, z1, door: { x: dx, z: z1 }, counter, title, kind };
   POIS.push({ x: dx, z: z1 + 2, icon: kind == 'gun' ? '🔫' : '🛒', name: title, col });
 }
@@ -400,6 +389,8 @@ const inShop = (x, z) => { for (const k in SHOPS) { const s = SHOPS[k]; if (x > 
   POIS.push({ x: 300, z: 150, icon: '🎣', name: 'Пирс', col: '#c9a060' });
 }
 // ---------------- finalize batches ----------------
+{ const C = CLUB; hallBld(C.x0, C.z0, C.x1, C.z1, { t: 2, hv: 36, tint: 0x4a1a62, wall: V_TCON, roof: V_DARK, front: (x, y) => x >= 62 && x < 82 && y < 13 ? 0 : -1 });
+  for (const k in SHOPS) { const s = SHOPS[k], n = Math.round((s.x1 - s.x0) / VX), c = n / 2; hallBld(s.x0, s.z0, s.x1, s.z1, { t: 1, hv: 18, shop: k, tint: s.kind == 'gun' ? 0x9a8a72 : 0xb9b4aa, wall: V_TCON, roof: V_DARK, front: (x, y) => { const q = Math.abs(x + .5 - c); return q < 5 && y < 13 ? 0 : y < 3 || y >= 13 || q < 6 ? V_DARK : 0; } }); } }
 finishShells();
 pB.mesh(vcMat, { cast: true, receive: true });
 metalB.mesh(vcPhong, { cast: true });
