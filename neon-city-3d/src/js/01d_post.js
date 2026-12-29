@@ -33,7 +33,7 @@ void main(){ vec4 c4=texture2D(tC,vUv); vec3 c=min(c4.rgb,vec3(60.)); float isW=
  if(d<1.){ float ao=texture2D(tAO,vUv).r; ao=mix(ao,1.,smoothstep(90.,200.,dist)); float lum=dot(c,vec3(.3,.6,.1)); c*=mix(ao,1.,clamp(lum*.35-.1,0.,.75)); }
 #endif
 #ifdef SSR
- if(d<1.&&dist>.6&&(isW>.5?dist<2600.:(w.y<.06&&w.y>-.9&&dist<95.))){ vec3 n=normalize(cross(dFdx(w),dFdy(w))); if(abs(n.y)>.93||isW>.5){ float pu=max(puddle(w.xz),uWet*.42*(.6+.4*vnoise(w.xz*3.)))*smoothstep(.25,.75,skyVis(w,vec3(0.,1.,0.))); pu=max(pu,isW*.8);
+ if(d<1.&&dist>.6&&(isW>.5?dist<2600.:(w.y<.06&&w.y>-.9&&dist<95.&&w.z>0.&&w.x<336.&&(w.z<312.||(w.z>420.&&w.z<460.&&w.x<235.)||(w.z>340.&&w.z<412.&&w.x>40.&&w.x<235.))))){ vec3 n=normalize(cross(dFdx(w),dFdy(w))); if(abs(n.y)>.93||isW>.5){ float pu=max(puddle(w.xz),uWet*.42*(.6+.4*vnoise(w.xz*3.)))*smoothstep(.25,.75,skyVis(w,vec3(0.,1.,0.))); pu=max(pu,isW*.8);
    if(pu>.02){ vec3 nn=vec3(0.,1.,0.); float full=puddle(w.xz); vec2 rp=vec2(0.); if(uRain>.05){ vec2 cell=floor(w.xz*3.),f=fract(w.xz*3.)-.5; float ph=fract(uTime*1.4+h21(cell)); float rr=length(f-(h22(cell)-.5)*.5); rp=normalize(f+1e-4)*sin((rr-ph*.5)*60.)*exp(-abs(rr-ph*.5)*22.)*(1.-ph)*.12*uRain; }
     if(isW>.5) nn=normalize(vec3(n.x*sign(n.y),abs(n.y)*1.6,n.z*sign(n.y))); float wob=mix(.05,.006,full)*(1.-isW); nn.xz+=(vec2(vnoise(w.xz*7.+uTime*.3),vnoise(w.xz*7.+31.-uTime*.25))-.5)*mix(wob,.10/(1.+dist*.02),isW)+rp; nn=normalize(nn); vec3 rd=reflect(vd,nn); float fr=.03+.97*pow(1.-max(0.,dot(-vd,nn)),5.); 
     vec3 ro=p,rv=(V*vec4(rd,0.)).xyz; float st=.25+dist*.02; float jit=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00583)))); vec3 q=ro+rv*st*(.3+.5*jit); vec3 hit=vec3(0.); float ha=0.;

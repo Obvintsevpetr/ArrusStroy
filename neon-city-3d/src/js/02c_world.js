@@ -63,7 +63,7 @@ for (const b of BRIDGES) {
 // ---------------- harbour district «Сити-Бэй»: round glass towers joined by sky bridges ----------------
 const towerB = [];
 const towerMat = (() => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .1, metalness: .6 }); return patchStd(m, { id: 'tower', detail: false, vpars: 'varying vec2 vT;', vmain: 'vT=uv;', fpars: 'varying vec2 vT;', body: `{ vec2 q=vT/vec2(1.55,3.6); vec2 id=floor(q),f=fract(q); vec2 w=fwidth(q); float D=distance(vWP,cameraPosition); float fr=max(smoothstep(.055+w.x,.055-w.x,min(f.x,1.-f.x)),smoothstep(.0,w.y+.01,.26-f.y)); fr=mix(fr,.38,smoothstep(.35,1.2,max(w.x,w.y))); vec3 V=normalize(vWP-cameraPosition);
- float fl=h21(vec2(id.y,17.)),r=h21(id+3.7),room=h21(vec2(floor(id.x/3.),id.y)+9.); vec3 gl=vColor*vColor*(.55+.5*r); vec3 pan=vec3(.62,.63,.64)*(.8+.3*vnoise(vT*.4)); diffuseColor.rgb=mix(gl,pan,fr); g_metal=mix(.82,.1,fr); g_rough=mix(.13+.06*r,.5,fr);
+ float fl=h21(vec2(id.y,17.)),r=h21(id+3.7),room=h21(vec2(floor(id.x/3.),id.y)+9.); vec3 gl=vColor*vColor*(.55+.5*r); vec3 pan=vec3(.27,.285,.31)*(.8+.3*vnoise(vT*.4)); diffuseColor.rgb=mix(gl,pan,fr); g_metal=mix(.78,.1,fr); g_rough=mix(.085+.05*r,.55,fr);
  // warm rooms behind the glass, every one a little different; whole office floors stay lit late
  float on=step(1.-.5*uNight-.02,room*.8+fl*.3); vec3 warm=mix(vec3(1.,.62,.30),vec3(1.,.86,.66),h21(vec2(floor(id.x/3.),id.y)+31.)); warm=mix(warm,vec3(.66,.82,1.),step(.86,fl)); float cv=.55+.45*vnoise(vec2(vT.x*2.+r*9.,vT.y*1.7)); float ceil_=smoothstep(.2,.95,f.y); totalEmissiveRadiance+=warm*on*(1.-fr)*(.10+.75*uNight)*cv*(.5+.6*ceil_)*smoothstep(-.1,.35,uNight);
  g_n=vec3((h21(id+1.)-.5)*.012,(h21(id+2.)-.5)*.012,(h21(id+5.)-.5)*.012); g_sky=1.; }` }); })();

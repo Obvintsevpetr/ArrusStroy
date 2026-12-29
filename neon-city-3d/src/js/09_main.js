@@ -256,7 +256,7 @@ function exitCar(dead) {
   const c = player.car; if (!c) return; c.driver = null; player.car = null; c.m.inter.visible = false; sfx.door();
   headSpot.intensity = 0; scene.add(headSpot); scene.add(headSpot.target);
   scene.add(camera);
-  for (const s of [-1, 1, 0]) { const a = c.a + s * Math.PI / 2, px = c.x + Math.cos(a) * (s ? c.Wd / 2 + 0.6 : c.L / 2 + 0.8), pz = c.z + Math.sin(a) * (s ? c.Wd / 2 + 0.6 : c.L / 2 + 0.8); if (!circleBlocked(px, pz, 0.3) || s == 0) { player.x = px; player.z = pz; break; } }
+  for (const s of [-1, 1, 0]) { const a = c.a + s * Math.PI / 2, px = c.x + Math.cos(a) * (s ? c.Wd / 2 + 0.6 : c.L / 2 + 0.8), pz = c.z + Math.sin(a) * (s ? c.Wd / 2 + 0.6 : c.L / 2 + 0.8); if (!circleBlocked(px, pz, 0.3, false, (c.y || 0) + .3) || s == 0) { player.x = px; player.z = pz; player.y = floorAt(px, pz, (c.y || 0) + 1.2); break; } }
   player.a = c.a + player.look; player.look = 0;
 }
 function exitClub() { player.x = CLUB.door.x; player.z = CLUB.z1 + 2.5; player.a = Math.PI / 2; player.pitch = 0; toast('Ты вышел из клуба'); }
@@ -320,7 +320,7 @@ function onPress(code) {
   if (code == 'Digit0' || code == 'Backquote') { player.holstered = true; sfx.holster(); }
 }
 if (isTouch) {
-  $('touch').style.display = 'block';
+  $('touch').style.display = 'block'; document.body.classList.add('tch');
   const jEl = $('joy'), knob = $('knob'); let jid = null, lid = null, lx = 0, ly = 0;
   const jm = t => { const r = jEl.getBoundingClientRect(), c = toApp(r.left + r.width / 2, r.top + r.height / 2), q = toApp(t.clientX, t.clientY); let dx = q.x - c.x, dy = q.y - c.y; const m = Math.hypot(dx, dy), R0 = jEl.offsetWidth * 0.38; if (m > R0) { dx *= R0 / m; dy *= R0 / m; } joy.x = dx / R0; joy.y = dy / R0; const k0 = (jEl.offsetWidth - knob.offsetWidth) / 2; knob.style.left = (k0 + dx) + 'px'; knob.style.top = (k0 + dy) + 'px'; };
   jEl.addEventListener('touchstart', e => { e.preventDefault(); const t = e.changedTouches[0]; jid = t.identifier; joy.on = true; jm(t); }, { passive: false });
@@ -345,7 +345,7 @@ function pedAI(p, dt, pd) {
   if (!p.gang && !p.cop && w && !player.car && pd < 22 && p.state != 'flee' && p.state != 'cower' && !p.club) {
     const dx = p.x - camPos.x, dz = p.z - camPos.z, dy = 1.2 - camPos.y, t = dx * camDir.x + dy * camDir.y + dz * camDir.z;
     if (t > 0) { const px = camPos.x + camDir.x * t - p.x, pz = camPos.z + camDir.z * t - p.z, perp = Math.hypot(px, pz); if (perp < 0.9) p.aimedT += dt; else p.aimedT = Math.max(0, p.aimedT - dt); }
-    if (p.aimedT > 0.3 && p.state != 'handsup') { p.state = 'handsup'; p.t = R(2.5, 4); say(p, pick(LINES.gun)); if (p.clerk) robbery(p); }
+    if (p.aimedT > 0.3 && p.state != 'handsup') { p.state = 'handsup'; p.t = R(2.5, 4); say(p, pick(LINES.gun)); if (p.clerk && !inRange()) robbery(p); }
   } else p.aimedT = Math.max(0, p.aimedT - dt);
   if (player.car && Math.abs(player.car.v) > 7 && pd < 16 && (p.state == 'walk' || p.state == 'idle') && !p.keep) {
     const c = player.car, ca = Math.cos(c.a), sa = Math.sin(c.a), dx = p.x - c.x, dz = p.z - c.z, lx = dx * ca + dz * sa, lz = -dx * sa + dz * ca;
@@ -613,6 +613,7 @@ function setupStatic() {
 let envNight = 0, weather = 0.15;
 function updateInteriorLight() {
   const sh = inShop(player.x, player.z), bd = bldAt(player.x, player.z);
+  if (sh && sh.kind == 'gun') { reqLight(sh.x1 - 2.4, 3.9, sh.z0 + 6, 0xe8f2ff, 3.4, 16, 30); reqLight(sh.x0 + 5.5, 3.7, sh.z0 + 3, 0xffe2b8, 3.2, 12, 30); }
   if (sh && !player.car) { interiorLight.position.set((sh.x0 + sh.x1) / 2, 3.9, (sh.z0 + sh.z1) / 2); interiorLight.distance = 26; interiorLight.intensity = 1.7; }
   else if (player.car && camMode == 0 && !player.car.m.turret) { const p = player.car.m.body.localToWorld(new THREE.Vector3(player.car.m.eye.x + 0.3, player.car.m.eye.y + 0.1, 0)); interiorLight.position.copy(p); interiorLight.distance = 2.2; interiorLight.intensity = envNight * 0.35; }
   else if (bd && bd.dirty && !bd.dead && player.y < bd.roofY * VX) { interiorLight.position.set(camPos.x, camPos.y + .4, camPos.z); interiorLight.distance = 16; interiorLight.intensity = .35 + envNight * .5; }
@@ -627,7 +628,7 @@ function grade(sy, day, night, gold, cover, rain, club) {
   const k = 1 / 40, mx = (v, a, b, c, w) => { v.x += (a - v.x) * w; v.y += (b - v.y) * w; v.z += (c - v.z) * w; }; const u = PU;
   const g = gold, n = night, d = 1 - Math.max(g, n * .999); const sum = g + n + Math.max(0, d), q = (a, b, c) => (a * g + b * n + c * Math.max(0, d)) / sum;
   if (club) { mx(u.grS.value, 1.02, .86, 1.16, k); mx(u.grM.value, 1, .98, 1.03, k); mx(u.grH.value, 1.06, .96, 1.04, k); }
-  else { mx(u.grS.value, q(.98, .80, .93), q(.88, .95, .99), q(1.16, 1.26, 1.08), k); mx(u.grM.value, q(1.05, .97, 1.0), q(.99, 1, 1.01), q(.99, 1.05, .985), k); mx(u.grH.value, q(1.10, 1.04, 1.03), q(1.0, 1, 1.005), q(.86, .97, .95), k); }
+  else { mx(u.grS.value, q(.98, .80, .93), q(.88, .95, .99), q(1.24, 1.26, 1.08), k); mx(u.grM.value, q(1.02, .97, 1.0), q(.96, 1, 1.01), q(1.06, 1.05, .985), k); mx(u.grH.value, q(1.08, 1.04, 1.03), q(.97, 1, 1.005), q(.94, .97, .95), k); }
   u.grP.value.set(lerp(q(1.16, 1.08, 1.10), .88, rain * .5), q(.22, .20, .16), 0, q(.62, .8, .5));
 }
 function envUpdate() {
@@ -643,13 +644,13 @@ function envUpdate() {
   sU.top.value.setRGB(...ATM.top); sU.hor.value.setRGB(...ATM.hor); if (night > .4) sU.hor.value.add(EC.b.setRGB(.022, .013, .016).multiplyScalar(night));
   sU.sunCol.value.copy(sun.color).multiplyScalar(sy > -.03 ? 1.15 * clamp((sy + .05) * 6, 0, 1) * dim : .02); sU.cloudCol.value.setRGB(lerp(.03, .92, day), lerp(.032, .94, day), lerp(.045, .98, day)).lerp(EC.b.setRGB(1.05, .55, .34), gold * .65); sU.night.value = night; sU.cover.value = cover; sU.time.value = t; sU.moonDir.value.copy(L); if (sy > -.03) sU.moonDir.value.set(0, -1, 0); sU.ground.value.setRGB(.10, .10, .095).multiplyScalar(.25 + day);
   updateEnv(); G.uTime.value = t; G.uNight.value = night; G.uAmb.value.copy(sU.hor.value).lerp(sU.top.value, .35).multiplyScalar(1.25).add(EC.b.copy(sun.color).multiplyScalar(sun.intensity * .06));
-  PU.fogC.value.copy(sU.hor.value).multiplyScalar(.82); PU.fogS.value.copy(sun.color).multiplyScalar(sy > -.03 ? sun.intensity * .10 : 0); PU.fogD.value = .00021 + rain * .0030 + gold * .00010 + cover * .00010 + night * .00005; grade(sy, day, night, gold, cover, rain, club0()); VOL.u.sunL.value.copy(sun.color).multiplyScalar(sun.intensity * .40); VOL.u.ambC.value.copy(sU.hor.value).lerp(sU.top.value, .5).multiplyScalar(.9); VOL.u.dens.value = .0045 + gold * .009 + rain * .010 + night * .010; PU.sunC.value.copy(sun.color).multiplyScalar(sy > 0 ? .5 * dim : 0);
+  PU.fogC.value.copy(sU.hor.value).multiplyScalar(.82).lerp(EC.b.copy(sU.top.value).lerp(sU.hor.value, .35).multiply(EC.a.setRGB(1.25, .86, 1.12)), gold * .6); PU.fogS.value.copy(sun.color).multiplyScalar(sy > -.03 ? sun.intensity * (.10 - gold * .075) : 0); PU.fogD.value = .00021 + rain * .0030 + gold * .00010 + cover * .00010 + night * .00005; grade(sy, day, night, gold, cover, rain, club0()); VOL.u.sunL.value.copy(sun.color).multiplyScalar(sun.intensity * (.40 - gold * .27)); VOL.u.ambC.value.copy(sU.hor.value).lerp(sU.top.value, .5).multiplyScalar(.9); VOL.u.dens.value = .0045 + gold * .0045 + rain * .010 + night * .010; PU.sunC.value.copy(sun.color).multiplyScalar(sy > 0 ? (.5 - gold * .38) * dim : 0);
   ptMat.uniforms.sunC.value.copy(sun.color).multiplyScalar(sun.intensity);
   for (const h of farHide) h.m.visible = d2(h.x, h.z, camPos.x, camPos.z) < h.r;
   // eye adaptation
   const club = inClub(camPos.x, camPos.z), shp = inShop(camPos.x, camPos.z), bd = bldAt(camPos.x, camPos.z), ins = club || shp || (bd && !bd.dead && camPos.y < bd.roofY * VX);
-  PU.exp.value = smooth(PU.exp.value, club ? 1.25 : shp ? .95 : ins ? lerp(1.55, 1.9, night) : lerp(.98, 1.9, night * night) + gold * .1 + cover * .12 * day, 1.6, 1 / 60); PU.inside.value = smooth(PU.inside.value, club || shp ? 1 : 0, 4, 1 / 60);
-  PU.hurt.value = smooth(PU.hurt.value, player.dead ? .8 : 0, 2, 1 / 60); PU.dust.value = dustVeil; PU.mb.value = isJet(player.car) && state == 'play' ? .85 : player.car && state == 'play' ? .5 : .22; PU.mbn.value = isJet(player.car) && camMode == 1 ? 27 : player.car && camMode == 1 ? 15 : 2.2; { const nr = isJet(player.car) && camMode ? .6 : .07; if (camera.near != nr) { camera.near = nr; camera.updateProjectionMatrix(); } }
+  PU.exp.value = smooth(PU.exp.value, club ? 1.25 : shp ? .95 : ins ? lerp(1.55, 1.9, night) : lerp(inGrid(camPos.x, camPos.z) ? .98 : .80, 1.9, night * night) + gold * .1 + cover * .12 * day, 1.6, 1 / 60); PU.inside.value = smooth(PU.inside.value, club || shp ? 1 : 0, 4, 1 / 60);
+  PU.hurt.value = smooth(PU.hurt.value, player.dead ? .8 : 0, 2, 1 / 60); PU.dust.value = dustVeil; PU.mb.value = isJet(player.car) && state == 'play' ? .5 : player.car && state == 'play' ? .5 : .22; PU.mbn.value = isJet(player.car) && camMode == 1 ? 27 : player.car && camMode == 1 ? 15 : 2.2; { const nr = isJet(player.car) && camMode ? .6 : .07; if (camera.near != nr) { camera.near = nr; camera.updateProjectionMatrix(); } }
   bulbMat.color.setScalar(.3 + night * 4.5); poolMat.opacity = night * .16; glowMat.color.setScalar(1.6); headMat.color.setScalar(.8 + night * 5);
   // lights
   if (club) clubLights.forEach((l, i) => { reqLight(96 + Math.cos(t * .8 + i * 2.1) * 8, 6, 96 + Math.sin(t * .8 + i * 2.1) * 8, l.color, 3.4 + Math.sin(t * 6 + i) * 1.4, 26, 30); });
@@ -754,7 +755,7 @@ function render(dt) {
     if (story.obj) { ui.obj.classList.remove('hide'); const md = navTarget() && route ? ` · ${Math.round(routeLen())} м` : ''; ui.obj.innerHTML = `<small>${story.m < MISSIONS.length ? 'Миссия ' + (story.m + 1) + ': ' + MISSIONS[story.m].title : 'Открытый мир'}</small>${story.obj}${md}`; } else ui.obj.classList.add('hide');
   }
   ui.street.textContent = streetName(player.x, player.z);
-  const nav = navTarget() && route ? navInstruction() : ''; ui.navtip.textContent = nav; ui.navtip.classList.toggle('hide', !nav);
+  const nav = navTarget() && route && !jt ? navInstruction() : ''; ui.navtip.textContent = nav; ui.navtip.classList.toggle('hide', !nav);
   if (player.car && !jt) { ui.speed.classList.remove('hide'); ui.speed.innerHTML = Math.round(Math.abs(player.car.v) * 3.6) + '<small> км/ч</small><br><span>корпус ' + Math.max(0, Math.round(player.car.hp / CAR_TYPES[player.car.type].hp * 100)) + '%</span>'; } else ui.speed.classList.add('hide');
   ui.dmg.style.opacity = hurtFlash > 0 ? Math.min(1, hurtFlash * 2) : (player.hp < 30 ? 0.35 + Math.sin(time * 5) * 0.15 : 0);
   const spread = kk ? (WEAPONS[kk].spread + clamp(player.speed / 6, 0, 1) * 0.02) * (aimHeld ? 0.35 : 1) : 0;
@@ -785,7 +786,7 @@ function populate() {
   for (let i = 0; i < (LOWQ ? 14 : 18); i++) spawnAICar(false);
   for (let i = 0; i < (LOWQ ? 28 : 40); i++) spawnRandomPed(false);
   [[104, 126, 0, 0xff2fb8, 'sport'], [88, 126.5, 0, 0x111111, 'sedan'], [244, 133, Math.PI / 2, 0xf9a825, 'sedan'], [281, 160, Math.PI / 2, 0x2e7d32, 'van'], [183, 50, Math.PI / 2, 0xc62828, 'sedan'], [40, 183, 0, 0x00838f, 'sport'], [222, 241, 0, 0xffffff, 'van']].forEach(([x, z, a, c, t]) => newCar(x, z, a, null, c, t));
-  newCar(204, 262, Math.PI / 2, null, 0x5a6048, 'tank'); spawnParked(); spawnJets(); setupStatic(); setupDancers();
+  newCar(204, 262, Math.PI / 2, null, 0x5a6048, 'tank').keepJet = true; spawnParked(); spawnJets(); setupStatic(); setupDancers();
 }
 function goLandscape() {
   if (!isTouch) return;
@@ -816,4 +817,4 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__game = { inShopItems: SHI, get lookIt() { return lookIt; }, basket, checkout, eat, startInspect, buyInspected, targets, get inspect() { return inspect; }, G, PU, spawnJets, RACE, terrH, castRay, jetCrash, shops: SHOPS, clock: v => { time = v; }, perf, scene, camera, blds, explodeAt, carve, startCollapse, dmgStats, pieces, falling, chunkQ, renderFrame, setWeather: () => 0, get dyn() { return dynScale; }, tankFire, placeCharge, detonate, voxFloor, floorAt, circleBlocked, mapImg, renderer, look, remotesInfo: () => [...remotes.values()].map(r => ({ id: r.id, n: r.name, x: r.x, z: r.z, car: r.carKey, dead: r.dead })), step: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); }, ctx: () => { const c = context(); return Object.assign({}, c, { act: c.act && c.act.label }); }, buy: (kind, id) => { openShop(kind); const it = SHOP_ITEMS[kind].find(q => q.id == id); const w = it.weapon ? WEAPONS[it.weapon] : null; buy(it, w ? (player.weapons[it.weapon] ? w.ammo[1] : w.price) : it.price); closeShop(); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, peds: peds.length, cars: cars.length }), setTod: v => tod = v, player, story, cars: () => cars, peds: () => peds, get heat() { return heat; }, set heat(v) { heat = v; }, startMission, enterCar, exitCar, interact, fishPress, npc, fire, completeNow: () => complete(), keys, get fishing() { return fishing; }, nextLine, inDialog, dancers, openMap, closeMap, openShop, closeShop, get route() { return route; }, selectWeapon, toggleHolster, context, get state() { return state; } };
+window.__game = { save, jetSolid, jetFloor, obsAt, inShopItems: SHI, get lookIt() { return lookIt; }, basket, checkout, eat, startInspect, buyInspected, targets, get inspect() { return inspect; }, G, PU, spawnJets, RACE, terrH, castRay, jetCrash, shops: SHOPS, clock: v => { time = v; }, perf, scene, camera, blds, explodeAt, carve, startCollapse, dmgStats, pieces, falling, chunkQ, renderFrame, setWeather: () => 0, get dyn() { return dynScale; }, tankFire, placeCharge, detonate, voxFloor, floorAt, circleBlocked, mapImg, renderer, look, remotesInfo: () => [...remotes.values()].map(r => ({ id: r.id, n: r.name, x: r.x, z: r.z, car: r.carKey, dead: r.dead })), step: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); }, ctx: () => { const c = context(); return Object.assign({}, c, { act: c.act && c.act.label }); }, buy: (kind, id) => { openShop(kind); const it = SHOP_ITEMS[kind].find(q => q.id == id); const w = it.weapon ? WEAPONS[it.weapon] : null; buy(it, w ? (player.weapons[it.weapon] ? w.ammo[1] : w.price) : it.price); closeShop(); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, peds: peds.length, cars: cars.length }), setTod: v => tod = v, player, story, cars: () => cars, peds: () => peds, get heat() { return heat; }, set heat(v) { heat = v; }, startMission, enterCar, exitCar, interact, fishPress, npc, fire, completeNow: () => complete(), keys, get fishing() { return fishing; }, nextLine, inDialog, dancers, openMap, closeMap, openShop, closeShop, get route() { return route; }, selectWeapon, toggleHolster, context, get state() { return state; } };

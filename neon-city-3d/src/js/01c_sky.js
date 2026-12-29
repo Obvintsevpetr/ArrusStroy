@@ -47,7 +47,7 @@ vec3 skyColor(vec3 d,bool full){ float mu=max(dot(d,sunDir),0.);
   vec2 p=d.xz/(d.y+.12)*1.15; vec2 w=vec2(time*.004,time*.0016); float n=fbm2(p*vec2(1.,1.9)+w); n+=.45*fbm2(p*3.1+w*2.3)-.22; float cv=mix(.12+.3*cover,cover,flatC); cl=smoothstep(.62-.42*cv,1.02-.38*cv,n)*smoothstep(.012,.16,d.y)*mix(.55,.95,flatC);
   float n2=fbm2(p*vec2(1.,1.9)+w+sunDir.xz*.16)+.45*fbm2(p*3.1+w*2.3+sunDir.xz*.3)-.22; float lit=clamp(.62+(n-n2)*2.6,0.,1.5); float edge=pow(mu,10.)*(1.-cl)*1.5; vec3 cc=cloudCol*mix(.38,1.15,lit)*(1.-.35*cover*cl)+sunCol*edge*.4; c=mix(c,cc,cl); }
  if(full){ float disc=smoothstep(.99985,.99994,dot(d,sunDir)); c+=sunCol*disc*90.*(1.-cl); 
-  if(night>.35&&d.y>0.){ vec3 q=floor(d*260.); float s=step(.9972,h31(q)); c+=vec3(.9,.95,1.1)*s*h31(q+7.)*(night-.35)*2.2*(1.-cl)*smoothstep(0.,.2,d.y)*(.7+.3*sin(time*3.+h31(q)*60.)); } }
+  if(night>.62&&d.y>0.){ vec3 q=floor(d*260.); float s=step(.9972,h31(q)); c+=vec3(.9,.95,1.1)*s*h31(q+7.)*(night-.62)*3.6*(1.-cl)*smoothstep(0.,.2,d.y)*(.7+.3*sin(time*3.+h31(q)*60.)); } }
  return c; }`;
 const skyU = Object.assign({ top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: G.uSun.value }, sunCol: { value: new THREE.Color() }, cloudCol: { value: new THREE.Color() }, night: { value: 0 }, cover: { value: 0.3 }, time: { value: 0 }, moonDir: { value: new THREE.Vector3(0, 1, 0) }, ground: { value: new THREE.Color(0x202020) }, full: { value: 1 }, flatC: { value: 0 } }, SKYT_U);
 const skyMat = new THREE.ShaderMaterial({
