@@ -92,9 +92,12 @@ const vmState = { draw: 0, recoil: 0, kick: 0, reloadT: 0, pumpT: 0, ads: 0, swa
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3(), _t = new THREE.Vector3();
 function rayWall(o, d, maxD) {
   let lastCell = -1;
-  for (let t = 0.12; t < maxD; t += 0.12) {
-    const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
-    if (y < -.12 || (y < 0 && groundH(x, z) == 0 && x < 288)) return t;
+  for (let t = 0.12, st = .12; t < maxD; t += st) {
+    const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t; st = y > 95 ? 2 : .12;
+    if (!inGrid(x, z) || x > 288) { // outer world: land, water, bridges, towers
+      st = y > 60 ? 1.2 : .4; const b = bridgeAt(x, z); if (b) { const h = deckH(b, x); if (y < h && y > h - 1.6) return t; }
+      const g = inGrid(x, z) ? groundH(x, z) : terrH(x, z); if (y < SEA_Y || (y < g && !b)) return t; if (!inGrid(x, z)) { if (obsAt(x, z, y)) return t; continue; }
+    } else if (y < -.12 || (y < 0 && groundH(x, z) == 0)) return t;
     const c = cg(x, z); if ((c == 1 || c == 5) && y < hg(x, z)) return t; if (c == 4 && voxSolid(x, y, z)) return t;
     const cell = Math.floor(x) * 4000 + Math.floor(z);
     if (cell != lastCell) { lastCell = cell; for (const p of polesNear(x, z)) if (y < p.h && d2(x, z, p.x, p.z) < p.r * 0.8) return t; }

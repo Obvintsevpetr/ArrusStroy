@@ -52,6 +52,17 @@ const mapImg = (() => {
   return c;
 })();
 
+// ---------------- the whole world, 4 m per pixel ----------------
+const worldImg = (() => {
+  const n = TN, c0 = document.createElement('canvas'); c0.width = c0.height = n; const g0 = c0.getContext('2d'), id = g0.createImageData(n, n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const h = terrA[j * n + i], hx = terrA[j * n + Math.min(n - 1, i + 1)] - terrA[j * n + Math.max(0, i - 1)], hz = terrA[Math.min(n - 1, j + 1) * n + i] - terrA[Math.max(0, j - 1) * n + i], l = clamp(.95 - (hx + hz) * .012, .45, 1.45), sl = Math.hypot(hx, hz) / 24; let r, gg, b; if (h < SEA_Y) { const d = clamp((SEA_Y - h) / 26, 0, 1); r = lerp(66, 28, d); gg = lerp(138, 84, d); b = lerp(178, 140, d); } else { const s = clamp((h - 330) / 90, 0, 1) * clamp(1.5 - sl, .2, 1), k = clamp((sl - .4) * 2.4, 0, 1); r = lerp(lerp(84, 128, k), 236, s) * l; gg = lerp(lerp(112, 120, k), 240, s) * l; b = lerp(lerp(66, 108, k), 246, s) * l; } const o = (j * n + i) * 4; id.data[o] = r; id.data[o + 1] = gg; id.data[o + 2] = b; id.data[o + 3] = 255; }
+  g0.putImageData(id, 0, 0); const K = 3, c = document.createElement('canvas'); c.width = c.height = n * K; const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.drawImage(c0, 0, 0, n * K, n * K); g.scale(K / TC, K / TC); g.translate(-TX0 + TC / 2, -TZ0 + TC / 2);
+  const R0 = (x0, z0, x1, z1, col) => { g.fillStyle = col; g.fillRect(x0, z0, x1 - x0, z1 - z0); }; R0(120, 306, 132, 345, '#4a4b52'); R0(-640, 420, 235, 460, '#4a4b52'); R0(40, 340, 235, 412, '#8a8a86'); R0(-630, 439, 225, 441, '#e8e8e0'); for (const x of [86, 142]) R0(x, 341, x + 44, 373, '#5a666c');
+  for (const s of [[772, 60, 985, 620], [1075, 60, 1288, 620]]) R0(...s, '#a2a19c'); for (const s of [[772, 240, 978, 252], [1082, 240, 1288, 252], [874, 72, 886, 612], [1174, 72, 1186, 612], [800, 400, 966, 412], [1094, 400, 1270, 412], [800, 100, 966, 112], [1094, 100, 1270, 112]]) R0(...s, '#4a4b52'); for (const s of [[900, 120, 960, 232], [1100, 262, 1166, 392], [1100, 424, 1166, 600]]) R0(...s, '#5a8f4a');
+  for (const [x, z, r] of TOWERS) { g.fillStyle = '#6a8fa8'; g.beginPath(); g.arc(x, z, r, 0, 7); g.fill(); g.strokeStyle = '#dfe8ee'; g.lineWidth = 2; g.stroke(); } for (const b of BRIDGES) R0(b.x0, b.z - 6, b.x1, b.z + 6, '#c8a888'); for (const o of OBS_LIST) if (o.z < -400) { g.fillStyle = '#a03426'; g.fillRect(o.x0, o.z0, o.x1 - o.x0, o.z1 - o.z0); }
+  return c;
+})();
+const drawWorld = c => { c.drawImage(worldImg, TX0 - TC / 2, TZ0 - TC / 2, TN * TC, TN * TC); c.drawImage(mapImg, 0, 0, WX, WZ); c.fillStyle = '#b89878'; c.fillRect(276, 240.4, 60, 11.2); };
 // ---------------- GPS (A* on tile grid) ----------------
 let userWP = null, route = null, routeT = 0, routeTarget = null;
 function passCost(t) { return t == ROAD ? 1 : (t == WALK || t == SAND || t == PIER || t == PARK || t == YARD) ? 3 : 0; }
@@ -74,13 +85,20 @@ function astar(sx, sz, gx, gz) {
   const out = [pts[0]]; for (let i = 1; i < pts.length - 1; i++) { const a = out[out.length - 1], b = pts[i], c = pts[i + 1]; const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); if (Math.abs(cr) > 0.01) out.push(b); } out.push(pts[pts.length - 1]);
   return out;
 }
+// targets outside the city: the city part is searched on the grid, then the south road or the bridge
+const zoneOf = (x, z) => inGrid(x, z) ? 'c' : z >= WZ && x < 330 ? 'a' : x >= 330 ? 'b' : 'w';
+function findRoute(sx, sz, gx, gz) {
+  const A = zoneOf(sx, sz), B = zoneOf(gx, gz); if (A == 'c' && B == 'c') return astar(sx, sz, gx, gz); if (A == B) return [[sx, sz], [gx, gz]];
+  const EX = { a: [[126, 309], [126, 346]], b: [[282, 246], [780, 246]] }; let P = [[sx, sz]], cx = sx, cz = sz; if (isJet(player.car) || A == 'w' || B == 'w') return [[sx, sz], [gx, gz]];
+  if (A != 'c') { const e = EX[A]; P.push(e[1], e[0]); [cx, cz] = e[0]; } if (B == 'c') return P.concat((astar(cx, cz, gx, gz) || [[cx, cz], [gx, gz]]).slice(1)); const e = EX[B]; return P.concat((astar(cx, cz, e[0][0], e[0][1]) || [[cx, cz], e[0]]).slice(1), [e[1], [gx, gz]]);
+}
 function onBldDead(b) { const g = mapImg.getContext('2d'), k = MPX; g.fillStyle = '#7d7468'; g.fillRect(b.x0 * k, b.z0 * k, (b.x1 - b.x0) * k, (b.z1 - b.z0) * k); for (let i = 0; i < 220; i++) { g.fillStyle = ['#5e574e', '#9a9084', '#6e3a2a', '#b0a89c'][i & 3]; g.fillRect((b.x0 - 3 + Math.random() * (b.x1 - b.x0 + 6)) * k, (b.z0 - 3 + Math.random() * (b.z1 - b.z0 + 6)) * k, 3 + Math.random() * 5, 3 + Math.random() * 5); } }
 function navTarget() { return story.marker || userWP; }
 function updateRoute(dt) {
   const t = navTarget(); routeT -= dt;
   if (!t) { route = null; return; }
   if (userWP && !story.marker && d2(player.x, player.z, userWP.x, userWP.z) < 8) { userWP = null; route = null; toast('Вы прибыли к метке'); return; }
-  if (routeT <= 0 || routeTarget !== t) { routeT = 0.6; routeTarget = t; route = astar(player.x, player.z, t.x, t.z); }
+  if (routeT <= 0 || routeTarget !== t) { routeT = 0.6; routeTarget = t; route = findRoute(player.x, player.z, t.x, t.z); }
 }
 function routeLen() { if (!route) return 0; let l = 0; for (let i = 1; i < route.length; i++) l += d2(route[i - 1][0], route[i - 1][1], route[i][0], route[i][1]); return l; }
 function navInstruction() {
@@ -101,14 +119,13 @@ function drawRoute(c, k, lw) {
   c.strokeStyle = '#d070ff'; c.lineWidth = lw; c.stroke();
 }
 function drawMini() {
-  const c = ui.mini, Wm = 200, sc = 1.55; // px per metre
+  const c = ui.mini, Wm = 200, sc = isJet(player.car) && player.car.air ? .2 : inGrid(player.x, player.z) ? 1.55 : .8; // px per metre
   const head = player.car ? player.car.a + player.look : player.a;
   c.save(); c.clearRect(0, 0, Wm, Wm);
   c.beginPath(); c.arc(100, 100, 98, 0, 7); c.clip();
   c.fillStyle = '#2a6da6'; c.fillRect(0, 0, Wm, Wm);
   c.translate(100, 100); c.rotate(-Math.PI / 2 - head); c.scale(sc, sc); c.translate(-player.x, -player.z);
-  c.drawImage(mapImg, 0, 0, WX, WZ);
-  drawRoute(c, 1, 3.2 / sc * 1.2);
+  drawWorld(c); drawRoute(c, 1, 3.2 / sc * 1.2); if (RACE.on) { c.fillStyle = '#ffb030'; RACE.rings.slice(RACE.i, RACE.i + 3).forEach((r, i) => { c.beginPath(); c.arc(r[0], r[2], (i ? 4 : 7) / sc, 0, 7); c.fill(); }); }
   const blip = (x, z, col, r = 3) => { c.fillStyle = col; c.strokeStyle = '#000'; c.lineWidth = 1 / sc; c.beginPath(); c.arc(x, z, r / sc * 1.4, 0, 7); c.fill(); c.stroke(); };
   for (const car of cars) if (car.driver == 'cop') blip(car.x, car.z, Math.floor(time * 6) % 2 ? '#f22' : '#26f', 3);
   for (const p of peds) if ((p.gang || p.boss) && !p.dead) blip(p.x, p.z, '#e33', 2.6);
@@ -140,7 +157,7 @@ function drawBigMap() {
   if (!bm.open) return; const c = bctx, z = bm.zoom;
   c.fillStyle = '#2a6da6'; c.fillRect(0, 0, AW, AH);
   c.save(); c.translate(AW / 2, AH / 2); c.scale(z, z); c.translate(-bm.cx, -bm.cz);
-  c.imageSmoothingEnabled = true; c.drawImage(mapImg, 0, 0, WX, WZ);
+  c.imageSmoothingEnabled = true; drawWorld(c);
   if (route) drawRoute(c, 1, 4 / z + 1.5);
   c.restore();
   const scr = (x, zz) => [(x - bm.cx) * z + AW / 2, (zz - bm.cz) * z + AH / 2];
@@ -150,6 +167,7 @@ function drawBigMap() {
   for (const r of remotes.values()) { const [x, y] = scr(r.x, r.z); c.fillStyle = r.color; c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); c.strokeStyle = '#000'; c.lineWidth = 2; c.stroke(); c.font = 'bold 12px system-ui'; c.fillStyle = '#000'; c.fillText(r.name, x + 1, y - 13); c.fillStyle = r.color; c.fillText(r.name, x, y - 14); }
   if (story.marker) { const [x, y] = scr(story.marker.x, story.marker.z); c.font = '26px system-ui'; c.fillStyle = '#ffd84f'; c.fillText('★', x, y); }
   if (userWP) { const [x, y] = scr(userWP.x, userWP.z); c.font = '26px system-ui'; c.fillText('📍', x, y - 10); }
+  for (const j of cars) if (j.type == 'jet' && !j.wreck && j !== player.car) { const [x, y] = scr(j.x, j.z); c.font = '16px system-ui'; c.fillText('✈', x, y); }
   const [px, py] = scr(player.x, player.z), ha = player.car ? player.car.a : player.a;
   c.save(); c.translate(px, py); c.rotate(ha + Math.PI / 2); c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, -11); c.lineTo(8, 9); c.lineTo(0, 4); c.lineTo(-8, 9); c.closePath(); c.fill(); c.stroke(); c.restore();
   $('bmhead').innerHTML = `КАРТА НЕОН-СИТИ <span>${streetName(player.x, player.z)}${navTarget() ? ' · до цели ' + Math.round(routeLen()) + ' м' : ''}</span>`;
@@ -158,20 +176,20 @@ function bmPointer(e) { const q = toApp(e.clientX, e.clientY); return { x: q.x +
 bmc.addEventListener('pointerdown', e => { e.preventDefault(); bmc.setPointerCapture(e.pointerId); bm.pts.set(e.pointerId, bmPointer(e)); bm.moved = 0; if (bm.pts.size == 2) { const [a, b] = [...bm.pts.values()]; bm.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: bm.zoom }; } });
 bmc.addEventListener('pointermove', e => {
   if (!bm.pts.has(e.pointerId)) return; const p = bmPointer(e), prev = bm.pts.get(e.pointerId); bm.pts.set(e.pointerId, p);
-  if (bm.pts.size == 2 && bm.pinch) { const [a, b] = [...bm.pts.values()]; bm.zoom = clamp(bm.pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / bm.pinch.d, 0.6, 6); bm.moved = 99; }
+  if (bm.pts.size == 2 && bm.pinch) { const [a, b] = [...bm.pts.values()]; bm.zoom = clamp(bm.pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / bm.pinch.d, 0.12, 6); bm.moved = 99; }
   else { bm.cx -= (p.x - prev.x) / bm.zoom; bm.cz -= (p.y - prev.y) / bm.zoom; bm.moved += Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y); }
   drawBigMap();
 });
 bmc.addEventListener('pointerup', e => {
   const p = bm.pts.get(e.pointerId); bm.pts.delete(e.pointerId); if (bm.pts.size < 2) bm.pinch = null;
-  if (p && bm.moved < 8) { const w = bmWorld(p.x, p.y); if (userWP && d2(w.x, w.z, userWP.x, userWP.z) < 12 / bm.zoom * 3) { userWP = null; route = null; toast('Метка удалена'); } else if (w.x > 0 && w.z > 0 && w.x < WX && w.z < WZ) { userWP = { x: w.x, z: w.z }; routeT = 0; updateRoute(0); sfx.ui(); } drawBigMap(); }
+  if (p && bm.moved < 8) { const w = bmWorld(p.x, p.y); if (userWP && d2(w.x, w.z, userWP.x, userWP.z) < 12 / bm.zoom * 3) { userWP = null; route = null; toast('Метка удалена'); } else if (Math.abs(w.x - TX0 - TSIZE / 2) < TSIZE / 2 - 60 && Math.abs(w.z - TZ0 - TSIZE / 2) < TSIZE / 2 - 60) { userWP = { x: w.x, z: w.z }; routeT = 0; updateRoute(0); sfx.ui(); } drawBigMap(); }
 });
-bmc.addEventListener('wheel', e => { e.preventDefault(); bm.zoom = clamp(bm.zoom * (e.deltaY < 0 ? 1.15 : 0.87), 0.6, 6); drawBigMap(); }, { passive: false });
-$('bmIn').onclick = () => { bm.zoom = clamp(bm.zoom * 1.3, 0.6, 6); drawBigMap(); };
-$('bmOut').onclick = () => { bm.zoom = clamp(bm.zoom / 1.3, 0.6, 6); drawBigMap(); };
+bmc.addEventListener('wheel', e => { e.preventDefault(); bm.zoom = clamp(bm.zoom * (e.deltaY < 0 ? 1.15 : 0.87), 0.12, 6); drawBigMap(); }, { passive: false });
+$('bmIn').onclick = () => { bm.zoom = clamp(bm.zoom * 1.3, 0.12, 6); drawBigMap(); };
+$('bmOut').onclick = () => { bm.zoom = clamp(bm.zoom / 1.3, 0.12, 6); drawBigMap(); };
 $('bmMe').onclick = () => { bm.cx = player.x; bm.cz = player.z; drawBigMap(); };
 $('bmClose').onclick = () => closeMap();
-$('bmlegend').innerHTML = '★ задание · 📍 твоя метка · 💃 клуб · 🛒 продукты · 🔫 оружие · 🎣 пирс · ✚ больница<br>Нажми на карту — поставить метку и проложить маршрут';
+$('bmlegend').innerHTML = '✈️ самолёт · 🏙 башни · ★ задание · 📍 твоя метка · 💃 клуб · 🛒 продукты · 🔫 оружие · 🎣 пирс · ✚ больница<br>Нажми на карту — поставить метку и проложить маршрут';
 
 // ---------------- dialogs ----------------
 let dlgQ = [], dlgCb = null;
@@ -224,13 +242,13 @@ function buy(it, price) {
   if (it.id == 'beer') drunk = Math.min(60, drunk + 15);
   if (it.id == 'rod') player.rod = true;
   if (it.id == 'armor') player.armor = 100;
-  if (it.weapon) { const w = WEAPONS[it.weapon], own = player.weapons[it.weapon]; if (own) own.res += w.ammo[0]; else { player.weapons[it.weapon] = { mag: w.mag, res: w.mag * 2 }; selectWeapon(it.weapon); toast(w.name + ' куплен! Клавиша ' + (WORDER.indexOf(it.weapon) + 1)); } }
+  if (it.weapon) { const w = WEAPONS[it.weapon], own = player.weapons[it.weapon]; if (own) own.res += w.ammo[0]; else { player.weapons[it.weapon] = { mag: magOf(it.weapon), res: w.mag * 2 }; selectWeapon(it.weapon); toast(w.name + ' куплен! Клавиша ' + (WORDER.indexOf(it.weapon) + 1)); } }
   save(); renderShop();
 }
 $('shopClose').onclick = () => closeShop();
 
 // ---------------- context buttons ----------------
-const TB = {}; for (const id of ['tBoom', 'tAct', 'tFish', 'tJump', 'tReload', 'tWeap', 'tCam', 'tBrake', 'tFire', 'tMap', 'tPause', 'tHorn', 'tChat']) TB[id] = $(id);
+const TB = {}; for (const id of ['tBoom', 'tAct', 'tFish', 'tJump', 'tReload', 'tWeap', 'tCam', 'tBrake', 'tFire', 'tMap', 'tPause', 'tHorn', 'tChat', 'tBoost', 'tRocket', 'tEat']) TB[id] = $(id);
 let lastCtx = '';
 function applyContext(ctx) {
   const key = JSON.stringify(ctx); if (key == lastCtx) return; lastCtx = key;

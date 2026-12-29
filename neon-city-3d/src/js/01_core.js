@@ -40,6 +40,7 @@ const tileAt = (x, z) => tile(Math.floor(x / S), Math.floor(z / S));
 const STREETS_H = ['ул. Портовая', 'Неоновый бульвар', 'ул. Ленина', 'Центральный пр.', 'ул. Рыбацкая', 'Южное шоссе'];
 const STREETS_V = ['Западная ул.', 'ул. Гагарина', 'пр. Мира', 'ул. Пушкина', 'ул. Набережная'];
 function streetName(x, z) {
+  if (!inGrid(x, z) || x > 288 && Math.abs(z - 246) < 5.6) return regionName(x, z);
   const tx = Math.floor(x / S), ty = Math.floor(z / S);
   const v = tx % 10 < 2 && tx < 46, h = ty % 10 < 2;
   if (h && !v) return STREETS_H[Math.min(5, Math.floor(ty / 10))];
@@ -59,25 +60,30 @@ function cgFill(x0, z0, x1, z1, v, h = 60) {
   const c = Math.max(0, Math.floor(z0 * CR)), d = Math.min(CWZ, Math.ceil(z1 * CR - 1e-6));
   for (let z = c; z < d; z++) for (let x = a; x < b; x++) { CG[z * CWX + x] = v; HG[z * CWX + x] = Math.min(255, h * 4); }
 }
-const cg = (x, z) => { x = Math.floor(x * CR); z = Math.floor(z * CR); return (x < 0 || z < 0 || x >= CWX || z >= CWZ) ? 1 : CG[z * CWX + x]; };
-const hg = (x, z) => { x = Math.floor(x * CR); z = Math.floor(z * CR); return (x < 0 || z < 0 || x >= CWX || z >= CWZ) ? 99 : HG[z * CWX + x] / 4; };
+const cg = (x, z) => { const i = Math.floor(x * CR), j = Math.floor(z * CR); return (i < 0 || j < 0 || i >= CWX || j >= CWZ) ? outCode(x, z) : CG[j * CWX + i]; };
+const hg = (x, z) => { const i = Math.floor(x * CR), j = Math.floor(z * CR); return (i < 0 || j < 0 || i >= CWX || j >= CWZ) ? outTop(x, z) : HG[j * CWX + i] / 4; };
 const poleHash = new Map(), PH = 8;
 function addPole(x, z, r, h = 6) { const k = Math.floor(x / PH) * 1000 + Math.floor(z / PH); if (!poleHash.has(k)) poleHash.set(k, []); poleHash.get(k).push({ x, z, r, h }); }
 function polesNear(x, z) { const out = []; const cx = Math.floor(x / PH), cz = Math.floor(z / PH); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = poleHash.get((cx + i) * 1000 + cz + j); if (l) for (const p of l) out.push(p); } return out; }
 // road surface lies 12 cm below the sidewalks
 const ROAD_Y = -0.12;
-const groundH = (x, z) => tileAt(x, z) == ROAD ? ROAD_Y : 0;
+const groundH = (x, z) => { if (!inGrid(x, z) || x > 276 && Math.abs(z - 246) < 5.6) return outGround(x, z); return tileAt(x, z) == ROAD ? ROAD_Y : x > 288 ? Math.max(-2.2, (288 - x) * .157) : 0; };
 // height of the walkable surface under a person standing at height y
 function floorAt(x, z, y) {
   const c = cg(x, z);
   if (c == 5) return hg(x, z);
   if (c == 4) { const f = voxFloor(x, z, y + 0.55); if (f !== null) return f; }
-  return groundH(x, z);
+  if (x > 276) { // bridge deck above, water below
+    const b = bridgeAt(x, z); if (b) { const d = deckH(b, x); return y > d - 1.6 ? d : c == 2 || !inGrid(x, z) ? Math.max(SWIM_Y, Math.min(terrH(x, z), d)) : 0; }
+    if (x > 288 && x < 326 && z > 146 && z < 154) return 0;
+  }
+  const g = groundH(x, z); return g < SWIM_Y ? SWIM_Y : g;
 }
+const SWIM_Y = -1.95; // a swimmer floats with the eyes just above the water
 function pointBlocked(x, z, y, door) {
   const c = cg(x, z); if (!c) return false;
   if (c == 1) return hg(x, z) > y + 0.35;
-  if (c == 2) return y < 0.6;
+  if (c == 2) return !swimOK && y < 0.6;
   if (c == 3) return !!door;
   if (c == 5) return hg(x, z) > y + 0.6;
   return voxSolid(x, y + 0.62, z) || voxSolid(x, y + 1.1, z) || voxSolid(x, y + 1.6, z);
@@ -89,7 +95,7 @@ function circleBlocked(x, z, r, door, y = 0) {
   return false;
 }
 cgFill(288, 0, WX, WZ, 2, 0);
-cgFill(288, 146, 326, 154, 0, 0);
+cgFill(288, 146, 326, 154, 0, 0); cgFill(288, 240.5, WX, 251.5, 0, 0); // pier and bridge
 
 // key places
 const CLUB = { x0: 78, z0: 78, x1: 114, z1: 114, door: { x: 96, z: 114 } };
@@ -117,7 +123,7 @@ renderer.info.autoReset = false;
 const appEl = $('app');
 appEl.prepend(renderer.domElement);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.06, 1100);
+const camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.07, 11000);
 camera.rotation.order = 'YXZ'; scene.add(camera);
 let portrait = false, AW = 960, AH = 540;
 let gfxReady = false, dynScale = 1; // dynamic resolution

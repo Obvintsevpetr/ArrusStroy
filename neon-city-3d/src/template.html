@@ -82,6 +82,29 @@ canvas{display:block}
 #tJump{right:132px;bottom:26px}
 #tReload{right:132px;bottom:100px;font-size:20px}
 #tWeap{right:40px;bottom:142px}
+#tEat{right:206px;bottom:26px}
+#app.small #tEat{right:150px;bottom:10px;transform-origin:100% 100%}
+#basket,#insp{position:absolute;right:16px;top:130px;width:230px;background:rgba(10,12,18,.78);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:10px 12px;color:#fff;font-size:13px;pointer-events:none}
+#insp{left:16px;right:auto;border-color:#ff5a3f}
+#basket.hide,#insp.hide,#scope.hide{display:none}
+#basket b,#insp b{font-size:15px}#basket div,#insp div{display:flex;justify-content:space-between;gap:8px;margin-top:5px;align-items:center}#basket i,#insp i{font-style:normal;color:#7dff8a;font-weight:800}#basket .s,#insp .s{border-top:1px solid rgba(255,255,255,.2);padding-top:6px;font-weight:800}
+#insp span{width:100px;height:6px;background:rgba(255,255,255,.18);border-radius:3px;overflow:hidden}#insp u{display:block;height:100%;background:#ff8a5a}#insp p{margin:6px 0}
+#app.small #basket,#app.small #insp{top:64px;width:180px;font-size:11px;padding:7px 9px}
+#scope{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 0,transparent 37vmin,rgba(0,0,0,.6) 38vmin,#000 39.5vmin)}
+#scope:before,#scope:after{content:"";position:absolute;background:rgba(0,0,0,.85)}#scope:before{left:50%;top:0;bottom:0;width:1px}#scope:after{top:50%;left:0;right:0;height:1px}
+#tBoost{right:206px;bottom:26px;width:88px;height:64px;border-radius:32px;font-size:13px;background:rgba(255,90,140,.5);border-color:#ff9ac0}
+#tRocket{right:40px;bottom:142px;background:rgba(200,90,20,.55)}
+#jethud{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:26px;align-items:flex-end;color:#fff;text-shadow:0 1px 6px #000;font-weight:800;pointer-events:none}
+#jethud.hide{display:none}
+#jethud b{font-size:38px;line-height:1;font-variant-numeric:tabular-nums}
+#jethud small{display:block;font-size:13px;opacity:.85}
+#jethud .bar{width:130px;height:6px;background:rgba(255,255,255,.25);border-radius:3px;margin:5px 0;overflow:hidden}
+#jThr{height:100%;background:#8fe0ff}
+#jaim,#jnose{position:absolute;display:none;transform:translate(-50%,-50%);pointer-events:none;border:2px solid rgba(255,255,255,.85);border-radius:50%;width:26px;height:26px;box-sizing:border-box}
+#jnose{width:8px;height:8px;border:0;background:#7dff8a}
+#app.small #jethud{transform:translateX(-50%) scale(.72);transform-origin:50% 100%;bottom:6px}
+#app.small #tBoost{right:150px;bottom:10px;transform-origin:100% 100%}
+#app.small #tRocket{right:22px;bottom:102px;transform-origin:100% 100%}
 #tBoom{right:206px;bottom:100px;background:rgba(200,90,20,.6)}
 #tCam{right:132px;bottom:100px}
 #tBrake{right:132px;bottom:26px;font-size:20px}
@@ -163,6 +186,9 @@ canvas{display:block}
 </div>
 <div id="chatin" class="hide"><input id="chatText" maxlength="140" placeholder="Сообщение… (Enter — отправить)"><button id="chatSend">➤</button></div>
 <div id="score" class="hide"><h3>ИГРОКИ</h3><div id="scoreList"></div></div>
+<div id="basket" class="hide"></div><div id="insp" class="hide"></div><div id="scope" class="hide"></div>
+<div id="jaim"></div><div id="jnose"></div>
+<div id="jethud" class="hide"><div><b id="jSpd">0</b><small>км/ч</small></div><div><small id="jHp"></small><div class="bar"><div id="jThr"></div></div><small id="jMsl"></small></div><div><b id="jAlt">0</b><small>м высота</small></div></div>
 <div id="dlg" class="hide"><div class="who"></div><div class="txt"></div><div class="nx">E / клик / тап — дальше ▶</div></div>
 
 <div id="bigmap" class="hide"><canvas id="bmc"></canvas><div id="bmhead"></div><div id="bmlegend"></div><div id="bmzoom"><button id="bmIn">+</button><button id="bmOut">−</button><button id="bmMe">◎</button></div><button id="bmClose">✕</button></div>
@@ -170,16 +196,17 @@ canvas{display:block}
 
 <div id="start" class="screen">
   <h1>НЕОН-СИТИ<span>3D</span></h1>
-  <p>Макс Северов приезжает в Неон-Сити искать пропавшего брата. Угоняй машины, сноси здания из гранатомёта и танка, отстреливайся от банд и копов, заходи в магазины, рыбачь на пирсе, отдыхай в клубе «Неон» — и выясни, что случилось с Лёхой.</p>
+  <p>Один большой открытый мир: сюжет, магазины, рыбалка, гонки, разрушаемые здания, самолёт и игра с друзьями — всё сразу. Макс Северов приезжает в Неон-Сити искать пропавшего брата. Угоняй машины, сноси здания из гранатомёта и танка, отстреливайся от банд и копов, заходи в магазины, рыбачь на пирсе, отдыхай в клубе «Неон» — и выясни, что случилось с Лёхой.</p>
   <div class="keys">
     <b>WASD</b><span>ходьба / езда</span><b>Мышь</b><span>обзор, ЛКМ — огонь, ПКМ — прицел</span>
     <b>Shift</b><span>бег</span><b>Пробел</b><span>прыжок / ручник</span>
     <b>E</b><span>действие (сесть, говорить, купить)</span><b>F</b><span>рыбалка</span>
-    <b>1–7 / колесо</b><span>выбор оружия</span><b>Q</b><span>убрать / достать оружие</span>
+    <b>1–9 / колесо</b><span>выбор оружия</span><b>Q</b><span>убрать / достать оружие</span>
     <b>R</b><span>перезарядка</span><b>M</b><span>карта (тап — метка)</span>
-    <b>V</b><span>вид в машине</span><b>G</b><span>подрыв зарядов</span><b>Esc</b><span>пауза</span>
+    <b>V</b><span>вид в машине</span><b>G</b><span>подрыв зарядов</span><b>X</b><span>поесть из рюкзака</span><b>Самолёт</b><span>мышь — курс, W/S — тяга, Shift — форсаж, ПКМ — ракета</span><b>Esc</b><span>пауза</span>
   </div>
-  <div><button class="btn" id="bNew">НОВАЯ ИГРА</button><button class="btn alt hide" id="bCont">ПРОДОЛЖИТЬ</button><button class="btn boom" id="bSand">💥 РАЗРУШЕНИЕ</button><button class="btn mpb" id="bMP">🌐 МУЛЬТИПЛЕЕР</button></div>
+  <div><button class="btn" id="bNew">▶ ИГРАТЬ</button><button class="btn mpb" id="bMP">🌐 С ДРУЗЬЯМИ</button></div>
+  <div><button id="bFresh" class="hide" style="background:none;border:0;color:#cbd;text-decoration:underline;font-size:13px;padding:6px;cursor:pointer">Начать заново</button></div>
   <label style="font-size:13px;color:#cfe">Графика <select id="qSel" style="background:#140a1c;color:#fff;border:1px solid #d070ff;border-radius:6px;padding:5px 8px;font-size:14px"><option value="auto">Авто</option><option value="low">Низкая</option><option value="medium">Средняя</option><option value="high">Высокая</option><option value="ultra">Ультра</option></select></label>
   <p style="font-size:12px;opacity:.6;margin-top:10px">На телефоне: джойстик слева, обзор — свайп справа. Кнопки появляются, когда нужны.</p>
 </div>
@@ -197,12 +224,13 @@ canvas{display:block}
   </div>
   <button class="btn alt" id="mpBack" style="font-size:14px;padding:8px 18px">Назад</button>
   <p id="mpNote" style="font-size:12px;opacity:.75"></p>
-  <p style="font-size:12px;opacity:.6">Свободная игра без сюжета: видите друг друга, можно ездить вместе и сражаться.</p>
+  <p style="font-size:12px;opacity:.6">Тот же открытый мир и твой прогресс: видите друг друга, можно вместе ездить, летать, ломать дома и сражаться.</p>
 </div>
 <div id="pause" class="screen hide">
   <h1>ПАУЗА</h1>
   <p id="pstat"></p>
   <button class="btn" id="bResume">ПРОДОЛЖИТЬ</button>
+  <button class="btn mpb" id="bPMP">🌐 ПОЗВАТЬ ДРУЗЕЙ</button>
 </div>
 
 <div id="touch">
@@ -212,6 +240,9 @@ canvas{display:block}
   <div id="tFish" class="tb hide">🎣</div>
   <div id="tFire" class="tb hide">🔫</div>
   <div id="tBoom" class="tb hide">💥</div>
+  <div id="tEat" class="tb hide">🎒</div>
+  <div id="tBoost" class="tb hide">ФОРСАЖ</div>
+  <div id="tRocket" class="tb hide">🚀</div>
   <div id="tJump" class="tb hide">⤒</div>
   <div id="tReload" class="tb hide">⟳</div>
   <div id="tWeap" class="tb hide">✋</div>

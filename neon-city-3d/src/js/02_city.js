@@ -37,10 +37,6 @@ const groundMat = (() => { const m = new THREE.MeshStandardMaterial({ roughness:
   for (let y = 0; y < H; y++) { const c = y * S, d = c + S; q([[288, 0, d], [302, -2.2, d], [302, -2.2, c], [288, 0, c]], [.15, .98, 0]); }
   const ground = new THREE.Mesh(mergeGeos(L), groundMat); ground.receiveShadow = true; ground.matrixAutoUpdate = false; scene.add(ground);
 }
-const outer = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), stdMat({ roughness: 1 }, { layer: M_GRASS, gain: 1.3 })); outer.rotation.x = -Math.PI / 2; outer.position.set(WX / 2 - 1330, -0.4, WZ / 2); outer.receiveShadow = false; scene.add(outer);
-const water = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600, 1, 1), patchStd(new THREE.MeshStandardMaterial({ color: 0x0a2c38, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.94 }), { id: 'water', detail: false, fpars: '', body: `{ vec2 p=vWP.xz; float t=uTime; vec2 g=vec2(0.); float am=1.; for(int i=0;i<5;i++){ float f=float(i); float an=.6+f*1.9; vec2 d=vec2(cos(an),sin(an)); float k=.32*pow(1.75,f); g+=d*cos(dot(p,d)*k+t*sqrt(k)*1.9+f)*.055*am; am*=.86; } g+=(vec2(vnoise(p*2.3+t*.9),vnoise(p*2.3+40.-t*.8))-.5)*.16; float far=smoothstep(30.,220.,distance(vWP,cameraPosition)); g*=1.-.6*far; g_n=vec3(g.x,0.,g.y); float sh=smoothstep(300.,287.,p.x+vnoise(p*.4+t*.2)*3.); float foam=sh*smoothstep(.45,.8,fbm2(p*1.2+vec2(sin(t*.6)*1.2,t*.1))); diffuseColor.rgb=mix(mix(vec3(.012,.055,.075),vec3(.05,.16,.16),sh),vec3(.7),foam*.8); g_rough=mix(.05,.8,foam); g_sky=1.; }` }));
-water.rotation.x = -Math.PI / 2; water.position.set(288 + 800, -0.6, WZ / 2); water.receiveShadow = true; scene.add(water);
-
 function signTex(text, col, bg, w = 512, h = 128) {
   return canvasTex(w, h, (g) => {
     g.fillStyle = bg || '#120818'; g.fillRect(0, 0, w, h); g.strokeStyle = col; g.lineWidth = 6; g.shadowColor = col; g.shadowBlur = 18; g.strokeRect(8, 8, w - 16, h - 16);
@@ -336,7 +332,7 @@ function makeShop(key, x0, z0, x1, z1, title, col, kind) {
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 - 0.6, z1 - z0 - 0.6), mat(0xf4f4f0)); ceil.rotation.x = Math.PI / 2; ceil.position.set((x0 + x1) / 2, hh - 0.02, (z0 + z1) / 2); scene.add(ceil);
   for (let x = x0 + 2.5; x < x1 - 1.5; x += 4) for (let z = z0 + 2.5; z < z1 - 1.5; z += 4) glowB.box(x, hh - 0.06, z, 1.6, 0.04, 0.5, 0xffffff);
   // glass
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 - 0.4, 2.5), stdMat({ color: 0x9fc8e0, transparent: true, opacity: 0.22, roughness: 0.06, side: THREE.DoubleSide, depthWrite: false })); glass.position.set((x0 + x1) / 2, 1.95, z1 - t / 2); scene.add(glass);
+  const gw = (x1 - x0) / 2 - dw - .2, glass = new THREE.Mesh(mergeGeos([-1, 1].map(e => new THREE.PlaneGeometry(gw, 2.5).translate(e * (dw + gw / 2), 0, 0))), stdMat({ color: 0x9fc8e0, transparent: true, opacity: 0.22, roughness: 0.06, side: THREE.DoubleSide, depthWrite: false })); glass.position.set((x0 + x1) / 2, 1.95, z1 - t / 2); scene.add(glass);
   // door frame
   metalB.box(dx, 3.25, z1 + 0.02, dw * 2 + 0.2, 0.1, 0.2, 0x999999);
   addSign(title, col, (x0 + x1) / 2, 5.4, z1 + 0.08, 0, Math.min(10, x1 - x0 - 1), 1.3);
@@ -363,8 +359,8 @@ function makeShop(key, x0, z0, x1, z1, title, col, kind) {
     }
     // fridges on back wall
     for (let x = x0 + 1.2; x < x1 - 1.5; x += 1.4) {
-      B2.box(x, 1.1, z0 + 0.75, 1.3, 2.2, 0.9, 0xeeeeee);
-      for (let lv = 0; lv < 4; lv++) for (let k = 0; k < 6; k++) B2.cyl(x - 0.5 + k * 0.2, 0.45 + lv * 0.45, z0 + 1.23, 0.042, 0.042, 0.26, 8, pick([0x9c2a22, 0x2f7a40, 0xc49a30, 0x2c5f8c, 0xb8602c, 0xd8d8d0]));
+      B2.box(x, 1.1, z0 + 0.4, 1.38, 2.2, 0.14, 0xeeeeee); B2.box(x, 2.24, z0 + .8, 1.4, .1, .95, 0xe4e6e8); B2.box(x, .1, z0 + .8, 1.4, .2, .95, 0xd0d4d8); for (const e of [-.69, .69]) B2.box(x + e, 1.15, z0 + .8, .04, 2.1, .95, 0xdfe2e4); for (let lv = 0; lv < 4; lv++) B2.box(x, .46 + lv * .45, z0 + .85, 1.34, .02, .72, 0xc8ccd0);
+      for (let lv = 0; lv < 4; lv++) for (let k = 0; k < 6; k++) B2.cyl(x - 0.5 + k * 0.2, 0.47 + lv * 0.45 + .13, z0 + (lv == 1 || lv == 2 ? .78 : 1.1), 0.042, 0.042, 0.26, 8, pick([0x9c2a22, 0x2f7a40, 0xc49a30, 0x2c5f8c, 0xb8602c, 0xd8d8d0]));
     }
     cgFill(x0, z0, x1, z0 + 1.3, 1, 2.2);
     // counter by the door
@@ -374,21 +370,7 @@ function makeShop(key, x0, z0, x1, z1, title, col, kind) {
     cgFill(x1 - 4.1, z1 - 3.75, x1 - 0.7, z1 - 2.65, 1, 1.1);
     counter.x = x1 - 2.4; counter.z = z1 - 2.1; counter.clerk = { x: x1 - 2.4, z: z1 - 4.3, a: Math.PI / 2 };
   } else {
-    // gun racks on walls
-    for (let x = x0 + 1.2; x < x1 - 1.2; x += 0.9) for (let lv = 0; lv < 2; lv++) {
-      const y = 1.6 + lv * 1.1, z = z0 + 0.4;
-      B2.box(x, y, z, 0.12, 0.06, 1.1, 0x1a1a1a, Math.PI / 2 * 0); B2.box(x, y - 0.06, z + 0.25, 0.05, 0.05, 0.5, 0x6a4020); B2.box(x, y - 0.03, z - 0.5, 0.06, 0.14, 0.3, 0x111111);
-    }
-    B2.box((x0 + x1) / 2, 2.5, z0 + 0.2, x1 - x0 - 1, 2.2, 0.05, 0x7a5a3a);
-    // display counter
-    B2.box((x0 + x1) / 2, 0.5, z0 + 4.5, x1 - x0 - 4, 1.0, 1.0, 0x3a2a1a);
-    for (let x = x0 + 3; x < x1 - 3; x += 0.8) B2.box(x, 1.02, z0 + 4.5, 0.25, 0.04, 0.12, 0x111111);
-    const gl2 = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 4, 0.3, 1.0), stdMat({ color: 0xaaccdd, transparent: true, opacity: 0.25, roughness: 0.06 })); gl2.position.set((x0 + x1) / 2, 1.15, z0 + 4.5); scene.add(gl2);
-    cgFill(x0 + 2, z0 + 4, x1 - 2, z0 + 5, 1, 1.3); cgFill(x0, z0, x1, z0 + 0.9, 1, 3);
-    // target posters
-    const tg = canvasTex(128, 180, g => { g.fillStyle = '#f4f0e0'; g.fillRect(0, 0, 128, 180); g.fillStyle = '#111'; g.beginPath(); g.arc(64, 50, 26, 0, 7); g.fill(); g.fillRect(28, 76, 72, 96); g.strokeStyle = '#e22'; g.lineWidth = 3; for (const r of [10, 22, 34]) { g.beginPath(); g.arc(64, 110, r, 0, 7); g.stroke(); } });
-    for (const z of [z0 + 6, z0 + 9]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.12), stdMat({ map: tg })); p.position.set(x0 + t + 0.02, 2, z); p.rotation.y = Math.PI / 2; scene.add(p); }
-    counter.x = (x0 + x1) / 2; counter.z = z0 + 5.6; counter.clerk = { x: (x0 + x1) / 2, z: z0 + 3, a: Math.PI / 2 };
+    counter.x = x0 + 5.4; counter.z = z0 + 3.9; counter.clerk = { x: x0 + 5.4, z: z0 + 1.5, a: Math.PI / 2 };
   }
   B2.mesh(vcMat, { receive: true, cast: true });
   if (goodsB.list.length) farHide.push({ m: goodsB.mesh(vcMat, { receive: true, cast: false }), x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: 42 });
@@ -415,11 +397,6 @@ const inShop = (x, z) => { for (const k in SHOPS) { const s = SHOPS[k]; if (x > 
   addSign('🎣 РЫБАЛКА', '#ffd84f', 290, 3, 145.6, Math.PI, 5, 1.25); pB.cyl(290, 1.5, 145.8, 0.08, 0.08, 3, 6, 0x5a3a1a);
   for (let i = 0; i < 10; i++) { const z = 15 + i * 30 + R(-4, 4); if (Math.abs(z - 150) < 10) continue; tree(281 + R(-2, 3), z, R(0.9, 1.2), true); }
   for (let i = 0; i < 7; i++) { const x = R(279, 286), z = R(165, 300); pB.cyl(x, 1.3, z, 0.04, 0.04, 2.6, 4, 0xdddddd); const g = new THREE.ConeGeometry(1.6, 0.6, 10); g.translate(x, 2.7, z); pB.add(g, pick([0xff4040, 0x40a0ff, 0xffd040])); pB.box(x + 1.2, 0.05, z, 1.8, 0.05, 0.9, pick([0xff8080, 0x80c0ff])); addPole(x, z, 0.1); }
-  for (const [rad, hgt, sd, tint] of [[430, 46, 3, 0x9aa88a], [620, 105, 9, 0x8a9a90], [860, 190, 17, 0x8494a0]]) {
-    const n = 150, m = 7, P = [], C0 = new THREE.Color(tint), nz = (x, o) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return lerp(ih(i, sd, o), ih(i + 1, sd, o), u); }; const g = new THREE.PlaneGeometry(1, 1, n, m), q = g.attributes.position;
-    for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const an = lerp(Math.PI * .46, Math.PI * 1.54, i / n), k = 1 - j / m, h = hgt * (.25 + .5 * nz(i * .09, 1) + .33 * nz(i * .27, 2) + .16 * nz(i * .8, 3)) * Math.pow(k, .8 + .5 * nz(i * .3 + j, 5)), rr = rad + (k - 1) * hgt * 1.9 + (nz(i * .5 + j * 7.3, 6) - .5) * hgt * .35; q.setXYZ(j * (n + 1) + i, WX / 2 - 60 + Math.cos(an) * rr, h * Math.min(1, (i / n) * 14, (1 - i / n) * 14) - 2, WZ / 2 + Math.sin(an) * rr); }
-    g.index.array.reverse(); g.computeVertexNormals(); const hm = new THREE.Mesh(g, stdMat({ color: C0, roughness: 1, side: THREE.DoubleSide }, { layer: M_GRASS, gain: 1.1 })); hm.matrixAutoUpdate = false; scene.add(hm);
-  }
   busStop(118, 117.6, 0);
   POIS.push({ x: 300, z: 150, icon: '🎣', name: 'Пирс', col: '#c9a060' });
 }

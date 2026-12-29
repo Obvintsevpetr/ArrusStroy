@@ -2,10 +2,10 @@
 // MAIN: state, input, AI, update & render loop
 // ============================================================
 let time = 0, tod = 0.66, state = 'menu', frameN = 0;
-const player = { x: 112, z: 118.5, y: 0, vy: 0, a: Math.PI, pitch: 0, hp: 100, armor: 0, money: 150, car: null, dead: false, deadT: 0, rod: false, bob: 0, look: 0, lookT: 0, grounded: true, weapons: { pistol: { mag: 12, res: 36 } }, cur: 'pistol', holstered: true, reload: 0, boost: 0, speed: 0, enterT: 0 };
+const player = { x: 112, z: 118.5, y: 0, vy: 0, a: Math.PI, pitch: 0, hp: 100, armor: 0, money: 2000, bag: {}, mods: { sil: {}, ext: {} }, swim: false, chute: 0, car: null, dead: false, deadT: 0, rod: false, bob: 0, look: 0, lookT: 0, grounded: true, weapons: { pistol: { mag: 12, res: 36 } }, cur: 'pistol', holstered: true, reload: 0, boost: 0, speed: 0, enterT: 0 };
 let peds = [], heat = 0, lastCrime = -99, drunk = 0, camMode = 0, kills = 0, fishCaught = 0, fishing = null, shotCd = 0, hurtFlash = 0, shake = 0, aimHeld = false, kick = 0;
 const wanted = () => Math.ceil(heat - 0.001);
-function crime(a) { if (SANDBOX) return; heat = Math.min(5, heat + a); lastCrime = time; }
+function crime(a) { heat = Math.min(5, heat + a); lastCrime = time; }
 function onLayout() { try { if (bm.open) { sizeBigMap(); drawBigMap(); } } catch (e) { } }
 
 // ---------------- peds ----------------
@@ -70,7 +70,7 @@ function destroyCar(c, byPlayer) {
   c.driver = null; c.fire = 6; explode(c.x, c.z, byPlayer);
 }
 function hurt(d) {
-  if (player.dead) return; if (SANDBOX) d *= .35;
+  if (player.dead) return; if (player.car && player.car.type == 'tank') d *= .3;
   if (player.armor > 0) { const a = Math.min(player.armor, d * 0.7); player.armor -= a; d -= a; }
   player.hp -= d; hurtFlash = 0.5; sfx.hit(); kick += 0.02;
   if (player.hp <= 0) { player.hp = 0; player.dead = true; player.deadT = 0; if (player.car) exitCar(true); fishing = null; big('ВЫ ПОГИБЛИ', '', '#e22', 3.5); if (NET.active) netDied(); if (story.m < MISSIONS.length && story.m >= 1 && !story.next) { story.marker = null; cleanupMission(); story.failT = 0; story.restart = true; } }
@@ -91,15 +91,15 @@ function cycleWeapon(dir = 1) {
   let i = list.indexOf(curW()); i = (i + dir + list.length) % list.length;
   if (list[i] == null) { if (!player.holstered) { player.holstered = true; sfx.holster(); } } else selectWeapon(list[i]);
 }
-function reload() { const k = curW(); if (!k) return; const w = WEAPONS[k], inv = player.weapons[k]; if (player.reload > 0 || inv.mag >= w.mag || inv.res <= 0) return; player.reload = w.reload; vmState.reloadT = 0; sfx.reload(); }
+function reload() { const k = curW(); if (!k) return; const w = WEAPONS[k], inv = player.weapons[k]; if (player.reload > 0 || inv.mag >= magOf(k) || inv.res <= 0) return; player.reload = w.reload; vmState.reloadT = 0; sfx.reload(); }
 function fire() {
   const k = curW(); if (!k || player.reload > 0 || vmState.draw < 0.8) return;
   const w = WEAPONS[k], inv = player.weapons[k];
   if (player.car && !w.oneHand) return;
   if (w.heavy == 'hammer') { shotCd = w.rate; swingHammer(); return; }
-  if (w.heavy == 'c4') { if (inv.mag <= 0) { reload(); shotCd = .3; return; } shotCd = w.rate; if (placeCharge() && !SANDBOX) { inv.mag--; if (!inv.mag) reload(); } vmState.recoil = 1; return; }
+  if (w.heavy == 'c4') { if (inv.mag <= 0) { reload(); shotCd = .3; return; } shotCd = w.rate; if (placeCharge()) { inv.mag--; if (!inv.mag) reload(); } vmState.recoil = 1; return; }
   if (inv.mag <= 0) { sfx.click(); shotCd = 0.3; reload(); return; }
-  if (!(SANDBOX && !w.heavy)) inv.mag--; if (SANDBOX) inv.res = Math.max(inv.res, w.mag * 3); shotCd = w.rate;
+  inv.mag--; shotCd = w.rate;
   if (w.heavy == 'rocket') { camera.getWorldPosition(_o); camera.getWorldDirection(_d); const mz = new THREE.Vector3(...VM[k].muzzle); VM[k].g.localToWorld(mz); const tg = aimPoint(280), dir = tg.sub(mz); if (dir.lengthSq() < 4) dir.copy(_d); dir.normalize(); launch(mz, dir, 62, w.r, true); sfx.launch(); vmState.recoil = 1; kick += .05; shake = .2; for (let i = 0; i < 14; i++) smoke(mz.x - dir.x * 1.6, mz.y, mz.z - dir.z * 1.6, -dir.x * R3(1, 7) + R3(-1, 1), R3(-.4, 1), -dir.z * R3(1, 7) + R3(-1, 1), 0xb0aca4, R3(.3, .7), R3(.6, 1.8), 1.3, .4); flashLight.position.copy(mz); flashLight.intensity = 4; panic(player.x, player.z, 40); crime(.2); setTimeout(reload, 200); return; }
   camera.getWorldPosition(_o); camera.getWorldDirection(_d);
   const moveSpread = player.car ? 0.03 : clamp(player.speed / 6, 0, 1) * 0.02;
@@ -110,7 +110,7 @@ function fire() {
     const d = _d.clone(); d.x += R(-spr, spr); d.y += R(-spr, spr); d.z += R(-spr, spr); d.normalize();
     const r = castRay(_o, d, w.range, player.car);
     _e.copy(_o).addScaledVector(d, r.t);
-    if (pi < 3) tracer(mz, _e.clone());
+    if (pi < 3) tracer(mz, _e.clone()); if (rangeHit(_o, d, r.t)) continue;
     if (pi == 0) netShot(mz, _e, k);
     if (r.hit && r.hit.rp) { netHit(r.hit.rp.id, w.dmg * (r.hit.head ? w.head : 1), r.hit.head); hitAny = true; }
     else if (r.hit && r.hit.c && r.hit.c.remoteId) { netHit(r.hit.c.remoteId, w.dmg * 0.35, false); spark(_e.x, _e.y, _e.z, 5); }
@@ -119,11 +119,11 @@ function fire() {
     else if (r.t < w.range - 0.5) { if (_e.y < 0.15) dust(_e.x, 0.05, _e.z, 3); else if (!bulletWall(_e, d, k)) spark(_e.x, _e.y, _e.z, 3); }
   }
   if (hitAny) { ui.cross.classList.add('hit'); setTimeout(() => ui.cross.classList.remove('hit'), 120); }
-  sfx[w.snd](); vmState.recoil = 1; kick += w.recoil * 0.012 * (aimHeld ? 0.6 : 1); player.a += R(-1, 1) * w.recoil * 0.004;
-  muzzle.position.set(...v.muzzle).applyMatrix4(v.g.matrix); muzzle.visible = true; muzzle.material.rotation = R(0, 7); muzzle.scale.setScalar(w.pellets > 1 ? 0.4 : 0.26); for (let i = 0; i < 2; i++) smoke(mz.x, mz.y, mz.z, _d.x * 2 + R3(-.3, .3), .3, _d.z * 2 + R3(-.3, .3), 0xc0bcb4, .07, R3(.3, .7), .5, .25); flashLight.position.copy(mz); flashLight.intensity = Math.max(flashLight.intensity, 2.5);
+  const quiet = silenced(k), tir = inRange(); if (quiet) { noise(.09, 1400, .22); tone(90, .05, 'square', .05); } else { sfx[w.snd](k == 'sniper' || k == 'revolver' ? 1.3 : 1); if (k == 'sniper') noise(1.3, 500, .3, .05); } vmState.recoil = 1; kick += w.recoil * 0.012 * (aimHeld ? 0.6 : 1); player.a += R(-1, 1) * w.recoil * 0.004;
+  muzzle.position.set(...v.muzzle).applyMatrix4(v.g.matrix); muzzle.visible = !quiet; muzzle.material.rotation = R(0, 7); muzzle.scale.setScalar(w.pellets > 1 ? 0.4 : 0.26); for (let i = 0; i < 2; i++) smoke(mz.x, mz.y, mz.z, _d.x * 2 + R3(-.3, .3), .3, _d.z * 2 + R3(-.3, .3), 0xc0bcb4, .07, R3(.3, .7), .5, .25); flashLight.position.copy(mz); if (!quiet) flashLight.intensity = Math.max(flashLight.intensity, 2.5);
   if (k == 'shotgun') { vmState.pumpT = 0.01; setTimeout(() => sfx.pump(), 250); }
   else { const ep = new THREE.Vector3(...v.eject); v.g.localToWorld(ep); const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())); ejectCasing(ep, right); }
-  panic(player.x, player.z, 32); if (!(peds.some(p => p.gang && !p.dead && d2(p.x, p.z, player.x, player.z) < 50))) crime(0.04);
+  if (!tir) panic(player.x, player.z, quiet ? 7 : 32); if (!tir && !quiet && !(peds.some(p => p.gang && !p.dead && d2(p.x, p.z, player.x, player.z) < 50))) crime(0.04);
   if (inv.mag == 0 && inv.res > 0) setTimeout(reload, 250);
 }
 function npcShoot(sx, sy, sz, acc, dmg, snd = 'pistol') {
@@ -144,6 +144,8 @@ const FISH_SPOT = { x: 0, z: 0 };
 function waterAhead() { const dx = Math.cos(player.a), dz = Math.sin(player.a); for (let r = 2; r <= 9; r += 0.5) { const x = player.x + dx * r, z = player.z + dz * r; if (cg(x, z) == 2 && hg(x, z) == 0) { const rr = Math.min(r + 5, 14); return { x: player.x + dx * rr, z: player.z + dz * rr }; } } return null; }
 const canFishHere = () => !player.car && (tileAt(player.x, player.z) == SAND || (player.x > 287 && player.x < 326 && player.z > 145 && player.z < 155)) && waterAhead();
 function fishPress() {
+  if (inspect) { endInspect(); return; }
+  if (isJet(player.car)) { if (player.car.air && !RACE.on) raceStart(); return; }
   if (player.car) return;
   if (!fishing) {
     if (!player.rod) { toast('Нужна удочка: поговори с Михалычем на пирсе или купи в «Продуктах»'); return; }
@@ -197,6 +199,7 @@ function context() {
   ctx.tMap = 1; ctx.tPause = 1; if (NET.active) ctx.tChat = 1;
   const k = curW();
   if (player.car) {
+    if (isJet(player.car)) { const c = player.car; ctx.tCam = ctx.tBrake = ctx.tFire = ctx.tBoost = ctx.tRocket = 1; if (c.air && c.y - jetFloor(c.x, c.z) > 25) ctx.act = { label: '🪂 Катапульта', fn: () => exitCar() }; else if (c.v < 6) ctx.act = { label: '🚪 Выйти', fn: () => exitCar() }; if (c.air && !RACE.on) ctx.tFish = '🏁 Гонка'; if (ctx.act) ctx.tAct = ctx.act.label; return ctx; }
     if (Math.abs(player.car.v) < 6) ctx.act = { label: '🚪 Выйти', fn: () => exitCar() };
     ctx.tCam = 1; ctx.tBrake = 1; ctx.tHorn = 1; if (player.car.type == 'tank') { ctx.tFire = 1; ctx.tHorn = 0; }
     if (k && WEAPONS[k].oneHand) ctx.tFire = 1;
@@ -204,17 +207,18 @@ function context() {
   } else {
     ctx.tJump = 1; if (charges.length) ctx.tBoom = 1;
     if (Object.keys(player.weapons).length && !fishing) ctx.tWeap = k ? WEAPONS[k].icon : '✋';
-    if (k) { ctx.tFire = 1; const inv = player.weapons[k]; if (inv.mag < WEAPONS[k].mag && inv.res > 0 && player.reload <= 0) ctx.tReload = 1; }
+    if (k) { ctx.tFire = 1; const inv = player.weapons[k]; if (inv.mag < magOf(k) && inv.res > 0 && player.reload <= 0) ctx.tReload = 1; }
     const sh = inShop(player.x, player.z);
     if (inClub(player.x, player.z) && d2(player.x, player.z, CLUB.door.x, CLUB.door.z) < 6) ctx.act = { label: '🚪 Выйти из клуба', fn: exitClub };
     else if (inClub(player.x, player.z) && d2(player.x, player.z, 96, 90) < 9.5) ctx.act = { label: '💸 Чаевые $50', fn: tipDancer };
     else if (inClub(player.x, player.z) && Math.abs(player.x - 83.5) < 2.2 && Math.abs(player.z - 96) < 11) ctx.act = { label: '🍸 Коктейль $20', fn: buyDrink };
-    else if (sh && d2(player.x, player.z, sh.counter.x, sh.counter.z) < 2.6) ctx.act = { label: sh.kind == 'gun' ? '🔫 Оружие' : '🛒 Купить', fn: () => openShop(sh.kind) };
+    else if (sh && shopCtx(sh, ctx)) { }
     else {
       for (const key of ['mihalych', 'viktor', 'bartender', 'bouncer']) { const p = npc[key]; if (p && !p.dead && !p.hidden && d2(player.x, player.z, p.x, p.z) < 2.6) { ctx.act = { label: '💬 Говорить', fn: () => talk(key) }; break; } }
-      if (!ctx.act) { const c = nearCar(); if (c) ctx.act = { label: c.type == 'tank' ? '🪖 В танк' : c.driver == 'ai' || c.driver == 'cop' ? '🚗 Угнать' : '🚗 Сесть', fn: () => carjack(c) }; }
+      if (!ctx.act) { const c = nearCar(); if (c) ctx.act = { label: c.type == 'tank' ? '🪖 В танк' : isJet(c) ? '✈️ В самолёт' : c.driver == 'ai' || c.driver == 'cop' ? '🚗 Угнать' : '🚗 Сесть', fn: () => carjack(c) }; }
     }
-    if (fishing) ctx.tFish = { idle: '🎣 Закинуть', cast: '…', wait: '🎣 Смотать', bite: '❗ ПОДСЕЧЬ', reel: '🌀', show: '🐟', slack: '…' }[fishing.st];
+    if (player.hp < 100 && Object.values(player.bag).some(n => n > 0)) ctx.tEat = 1; if (player.chute > 0) ctx.tJump = 0;
+    if (inspect) ctx.tFire = 0; else if (fishing) ctx.tFish = { idle: '🎣 Закинуть', cast: '…', wait: '🎣 Смотать', bite: '❗ ПОДСЕЧЬ', reel: '🌀', show: '🐟', slack: '…' }[fishing.st];
     else if (player.rod && canFishHere()) ctx.tFish = '🎣 Рыбачить';
   }
   if (ctx.act) ctx.tAct = ctx.act.label;
@@ -244,10 +248,11 @@ const headSpot = new THREE.SpotLight(0xfff0d8, 0, 75, 0.52, 0.6, 1.3); scene.add
 function enterCar(c) {
   fishing = null; player.car = c; c.driver = 'player'; setDriverVisible(c, false); c.m.inter.visible = true; player.look = 0; player.pitch = 0; player.enterT = 0.45; player.enterFrom = camera.getWorldPosition(new THREE.Vector3()); sfx.door();
   if (player.cur && !WEAPONS[player.cur].oneHand && !player.holstered) player.holstered = true;
-  if (c.type == 'tank') { camMode = 1; player.pitch = -.12; }
+  if (isJet(c)) enterJet(c); if (c.type == 'tank') { camMode = 1; player.pitch = -.12; }
   c.m.body.add(headSpot); c.m.body.add(headSpot.target); headSpot.position.set(c.L / 2, 0.8, 0); headSpot.target.position.set(c.L / 2 + 10, -1, 0);
 }
-function exitCar() {
+function exitCar(dead) {
+  if (isJet(player.car)) { exitJet(dead); return; }
   const c = player.car; if (!c) return; c.driver = null; player.car = null; c.m.inter.visible = false; sfx.door();
   headSpot.intensity = 0; scene.add(headSpot); scene.add(headSpot.target);
   scene.add(camera);
@@ -267,7 +272,7 @@ function buyDrink() {
 
 // ---------------- input ----------------
 const keys = {};
-let mouseDown = false, locked = false, joy = { x: 0, y: 0, on: false }, tFire = false, tJump = false, tBrake = false;
+let mouseDown = false, locked = false, joy = { x: 0, y: 0, on: false }, tFire = false, tJump = false, tBrake = false, tBoost = false, tRocket = false;
 function tryLock() { if (!isTouch && renderer.domElement.requestPointerLock && state == 'play') { try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (e) { } } }
 addEventListener('keydown', e => {
   if (state == 'map') { if (e.code == 'KeyM' || e.code == 'Escape') closeMap(); return; }
@@ -291,6 +296,7 @@ cvs.addEventListener('wheel', e => { if (state == 'play') cycleWeapon(e.deltaY >
 cvs.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === cvs; if (was && !locked && state == 'play') pauseGame(); });
 function look(dx, dy, s) {
+  if (isJet(player.car) && !(camMode == 0 && !player.car.air)) { const c = player.car; if (c.air) { c.aimY = c.a + clamp(angDiff(c.aimY + dx * s * .8, c.a), -1.1, 1.1); c.aimP = clamp(c.aimP - dy * s * .8, Math.max(-1.25, c.jp - .9), Math.min(1.25, c.jp + .9)); } else c.jAim = -dy; return; }
   if (player.car && player.car.type == 'tank') player.look = angDiff(player.look + dx * s, 0);
   else if (player.car && camMode == 0) { player.look = clamp(player.look + dx * s, -2.2, 2.2); player.lookT = 1.5; }
   else if (player.car) { player.look = clamp(player.look + dx * s, -3, 3); player.lookT = 1.5; }
@@ -308,8 +314,9 @@ function onPress(code) {
   if (code == 'KeyM') openMap();
   if (code == 'KeyV' && player.car) { camMode = 1 - camMode; player.look = 0; }
   if (code == 'KeyH' && player.car) { sfx.horn(); panic(player.x, player.z, 20); netSend({ t: 'horn' }); }
-  if (code == 'KeyG') detonate();
-  const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'].indexOf(code); if (n >= 0 && player.weapons[WORDER[n]]) selectWeapon(WORDER[n]); else if (n >= 0) toast('Это оружие продаётся в «Калибре»');
+  if (code == 'KeyX') eat();
+  if (code == 'KeyG' && !isJet(player.car)) detonate();
+  const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Minus'].indexOf(code); if (n >= 0 && player.weapons[WORDER[n]]) selectWeapon(WORDER[n]); else if (n >= 0) toast('Это оружие продаётся в «Калибре»');
   if (code == 'Digit0' || code == 'Backquote') { player.holstered = true; sfx.holster(); }
 }
 if (isTouch) {
@@ -322,10 +329,10 @@ if (isTouch) {
   addEventListener('touchend', e => { for (const t of e.changedTouches) { if (t.identifier === jid) { jid = null; joy.on = false; joy.x = joy.y = 0; knob.style.left = ''; knob.style.top = ''; } if (t.identifier === lid) lid = null; } });
   const bind = (id, fn, up) => { const el = $(id); el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); el.classList.add('on'); fn(); }, { passive: false }); el.addEventListener('touchend', e => { e.preventDefault(); el.classList.remove('on'); if (up) up(); }, { passive: false }); };
   bind('tAct', () => { if (inDialog()) nextLine(); else interact(); }); bind('tFish', () => fishPress()); bind('tReload', () => reload()); bind('tCam', () => { camMode = 1 - camMode; player.look = 0; });
-  bind('tBoom', () => detonate()); bind('tWeap', () => cycleWeapon(1)); bind('tMap', () => openMap()); bind('tPause', () => pauseGame()); bind('tHorn', () => { sfx.horn(); panic(player.x, player.z, 20); });
-  bind('tJump', () => { tJump = true; }, () => { tJump = false; }); bind('tFire', () => { if (inDialog()) nextLine(); tFire = true; }, () => tFire = false); bind('tBrake', () => tBrake = true, () => tBrake = false);
+  bind('tBoom', () => detonate()); bind('tEat', () => eat()); bind('tWeap', () => cycleWeapon(1)); bind('tMap', () => openMap()); bind('tPause', () => pauseGame()); bind('tHorn', () => { sfx.horn(); panic(player.x, player.z, 20); });
+  bind('tJump', () => { tJump = true; }, () => { tJump = false; }); bind('tFire', () => { if (inDialog()) nextLine(); tFire = true; }, () => tFire = false); bind('tBrake', () => tBrake = true, () => tBrake = false); bind('tBoost', () => tBoost = true, () => tBoost = false); bind('tRocket', () => tRocket = true, () => tRocket = false);
 }
-function pauseGame() { if (state != 'play') return; state = 'pause'; $('pause').classList.remove('hide'); $('pstat').innerHTML = `Миссия: ${story.m < MISSIONS.length ? MISSIONS[story.m].title : 'сюжет пройден'}<br>Деньги: $${player.money} · Убийств: ${kills} · Рыб поймано: ${fishCaught}`; if (document.exitPointerLock) document.exitPointerLock(); setClubMusic(false, 0); if (engine) engine.g.gain.value = 0; }
+function pauseGame() { if (state != 'play') return; state = 'pause'; $('pause').classList.remove('hide'); $('pstat').innerHTML = `Миссия: ${story.m < MISSIONS.length ? MISSIONS[story.m].title : 'сюжет пройден'}<br>Деньги: $${player.money} · Убийств: ${kills} · Рыб поймано: ${fishCaught}<br>Снесено зданий: ${dmgStats.collapsed} из ${blds.length} · в рюкзаке: ${Object.values(player.bag).reduce((a, b) => a + b, 0)}`; $('bPMP').classList.toggle('hide', NET.active); if (document.exitPointerLock) document.exitPointerLock(); setClubMusic(false, 0); if (engine) engine.g.gain.value = 0; }
 $('bResume').addEventListener('click', () => { $('pause').classList.add('hide'); state = 'play'; tryLock(); });
 
 // ---------------- ped AI ----------------
@@ -445,32 +452,33 @@ function update(dt) {
   if (joy.on) { mx = joy.x; mz = -joy.y; }
   const k = curW(), firing = (mouseDown || tFire || keys.ControlLeft) && !player.dead;
   shotCd -= dt;
-  if (player.reload > 0 && k) { player.reload -= dt; vmState.reloadT += dt; if (player.reload <= 0) { const w = WEAPONS[k], inv = player.weapons[k], take = Math.min(w.mag - inv.mag, inv.res); inv.mag += take; inv.res -= take; } }
+  if (player.reload > 0 && k) { player.reload -= dt; vmState.reloadT += dt; if (player.reload <= 0) { const w = WEAPONS[k], inv = player.weapons[k], take = Math.min(magOf(k) - inv.mag, inv.res); inv.mag += take; inv.res -= take; } }
   const px0 = player.x, pz0 = player.z;
   if (!player.dead) {
     if (player.car) {
       const c = player.car; let thr = mz, st = mx;
       if (joy.on && isTouch) { thr = clamp(-joy.y * 1.3, -1, 1); st = clamp(joy.x * 1.2, -1, 1); }
-      driveCar(c, thr, st, dt, keys.Space || tBrake);
+      if (isJet(c)) driveJet(c, thr, st, dt); else driveCar(c, thr, st, dt, keys.Space || tBrake);
+      if (!player.car) { /* crashed or left */ } else {
       player.x = c.x; player.z = c.z;
       if (player.lookT > 0) player.lookT -= dt; else if (c.type != 'tank') player.look *= Math.pow(0.05, dt);
       player.a = c.a;
       if (c.type == 'tank') { if (firing) tankFire(c); } else if (k && firing) { if (!(player.carAimT > 0)) vmState.draw = 0; player.carAimT = 2.5; }
       if (c.type != 'tank' && k && firing && shotCd <= 0 && (WEAPONS[k].auto || !player.firedHeld)) fire();
-      if (c.hp <= 0) destroyCar(c, true);
+      if (c.hp <= 0) { if (isJet(c)) jetCrash(c, false); else destroyCar(c, true); } }
       if (headSpot) headSpot.intensity = envNight > 0.3 ? 5 * envNight : 0;
     } else {
       const m = Math.hypot(mx, mz);
       const sprint = (keys.ShiftLeft || keys.ShiftRight || (isTouch && m > 0.92)) && !aimHeld;
       if (m > 0.1) {
-        const sp = (sprint ? (player.boost > 0 ? 9 : 7.2) : 4.2) * Math.min(1, m) * (drunk > 0 ? 0.85 : 1) * (aimHeld ? 0.6 : 1);
+        const sp = (player.swim ? .5 : player.chute > 0 ? 1.6 : 1) * (sprint ? (player.boost > 0 ? 9 : 7.2) : 4.2) * Math.min(1, m) * (drunk > 0 ? 0.85 : 1) * (aimHeld ? 0.6 : 1);
         const fx = Math.cos(player.a), fz = Math.sin(player.a), rx = -fz, rz = fx;
         let vx = (fx * mz + rx * mx) / Math.max(1, m) * sp, vz = (fz * mz + rz * mx) / Math.max(1, m) * sp;
         if (drunk > 0) { vx += Math.sin(time * 1.7) * 1.2; vz += Math.cos(time * 1.3) * 1.2; }
         const outside = player.z > CLUB.z1 - 0.2, door = wanted() > 0 && outside;
-        const nx = player.x + vx * dt, nz = player.z + vz * dt;
+        const nx = player.x + vx * dt, nz = player.z + vz * dt; swimOK = true;
         if (!circleBlocked(nx, player.z, 0.3, door, player.y)) player.x = nx;
-        if (!circleBlocked(player.x, nz, 0.3, door, player.y)) player.z = nz;
+        if (!circleBlocked(player.x, nz, 0.3, door, player.y)) player.z = nz; swimOK = false;
         if (door && cg(player.x, player.z - 0.6) == 3 && Math.random() < 0.02) toast('Охранник: «С копами на хвосте не пущу!»');
         player.bob += sp * dt * 1.7; stepT -= dt * sp; if (stepT <= 0 && player.grounded) { stepT = 2.4; sfx.step(sprint ? 1.4 : 1); }
       }
@@ -478,13 +486,14 @@ function update(dt) {
       if ((keys.Space || tJump) && player.grounded) { player.vy = 5; player.grounded = false; }
       const fl = Math.max(floorAt(player.x, player.z, player.y), floorAt(player.x + .16, player.z, player.y), floorAt(player.x - .16, player.z, player.y), floorAt(player.x, player.z + .16, player.y), floorAt(player.x, player.z - .16, player.y));
       if (player.grounded && player.y > fl + .02 && player.y - fl < .45 && player.vy <= 0) { player.y = fl; player.vy = 0; } else { player.vy -= 15 * dt; player.y += player.vy * dt; }
-      if (player.y <= fl) { if (player.vy < -11 && !SANDBOX) hurt((-player.vy - 10) * 7); player.y = player.y < fl - .02 ? Math.min(fl, player.y + Math.max(.03, dt * 4.5)) : fl; if (player.vy < 0) player.vy = 0; player.grounded = true; } else if (player.y > fl + .5) player.grounded = false;
-      if (k && firing && shotCd <= 0 && (WEAPONS[k].auto || !player.firedHeld)) fire();
+      if (player.y <= fl) { if (player.vy < -11 && !player.swim && cg(player.x, player.z) != 2) hurt((-player.vy - 10) * 7); player.y = player.y < fl - .02 ? Math.min(fl, player.y + Math.max(.03, dt * 4.5)) : fl; if (player.vy < 0) player.vy = 0; player.grounded = true; } else if (player.y > fl + .5) player.grounded = false;
+      { const sw = player.y < -1.15 && cg(player.x, player.z) == 2; if (sw != player.swim) { player.swim = sw; if (sw) { splashFx(player.x, player.z, 24, 1.2); sfx.splash(.8); if (!player.holstered) player.holstered = true; } } if (sw && Math.random() < dt * 5 && player.speed > .5) { ripple(player.x, player.z, 1.4); if (Math.random() < .4) noise(.3, 900, .06); } }
+      if (k && !inspect && firing && shotCd <= 0 && (WEAPONS[k].auto || !player.firedHeld)) fire();
     }
   }
   player.firedHeld = firing;
   player.speed = Math.hypot(player.x - px0, player.z - pz0) / dt;
-  updateFishing(dt); stepShells(dt); stepDestruction(dt);
+  updateFishing(dt); updateShops(dt); stepShells(dt); stepChute(dt); stepDestruction(dt);
   { const bd = bldAt(player.x, player.z); if (bd && bd.dirty && !bd.dead && !bd.col && frameN % 20 == 0) queueAround(bd, player.x, player.y + 1.5, player.z, 14); }
   for (let i = cash.length - 1; i >= 0; i--) { const m = cash[i]; m.m.rotation.y += dt * 3; m.m.position.y = floorAt(m.x, m.z, 1) + 0.3 + Math.sin(time * 4 + i) * 0.08; if (!player.dead && d2(m.x, m.z, player.x, player.z) < (player.car ? 3 : 1.4)) { player.money += m.amt; sfx.coin(); toast(`+$${m.amt}`, 1); scene.remove(m.m); cash.splice(i, 1); } }
 
@@ -509,16 +518,17 @@ function update(dt) {
       c.shootCd -= dt;
       if (want > 0 && !player.dead && pd < 45 && c.shootCd <= 0) { c.shootCd = R(0.8, 1.5) / (0.6 + want * 0.25); npcShoot(c.x, 1.5, c.z, 0.45 + want * 0.05, 8); }
       if (c.hp <= 0) destroyCar(c, true);
-    } else if (c !== player.car) { driveCar(c, 0, 0, dt, true); if (c.hp <= 0) destroyCar(c, false); }
+    } else if (isJet(c)) { if (c !== player.car) { stepLooseJet(c, dt); if (c.removed) continue; if (c.hp <= 0) { jetCrash(c, false); continue; } } }
+    else if (c !== player.car) { driveCar(c, 0, 0, dt, true); if (c.hp <= 0) destroyCar(c, false); }
     if (c.wreck) { c.fire -= dt; c.smoke -= dt; if (c.smoke <= 0 && pd < 120) { c.smoke = 0.12; part(c.x + R(-1, 1), 1.5, c.z + R(-1, 1), R(-.3, .3), R(1.5, 3), R(-.3, .3), c.fire > 0 ? 0xff7722 : 0x333333, c.fire > 0 ? 1 : 1.6, 1.4, 1.5, 0, c.fire > 0); } }
     else if (c.hp < 35) { c.smoke -= dt; if (c.smoke <= 0 && pd < 120) { c.smoke = 0.15; part(c.x + Math.cos(c.a) * 2, 1, c.z + Math.sin(c.a) * 2, 0, 1.5, 0, c.hp < 15 ? 0xff8833 : 0x555555, 0.8, 1, 1.2, 0, c.hp < 15); } if (c.hp < 15) c.hp -= dt * 1.5; }
     if (c === player.car && c.v > 3 && Math.random() < dt * 8 * (keys.KeyW || keys.ArrowUp || joy.y < -0.3 ? 1 : 0.2)) part(c.x - Math.cos(c.a) * c.L / 2, 0.3, c.z - Math.sin(c.a) * c.L / 2, -Math.cos(c.a) * 0.5, 0.5, -Math.sin(c.a) * 0.5, 0x777777, 0.25, 0.8, 0.6, 0);
-    c.m.g.visible = pd < 330;
+    c.m.g.visible = pd < (c.m.jet ? 2500 : 330);
     if (c.m.g.visible) syncCar(c, dt);
   }
   cars = cars.filter(c => !c.removed);
   for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
-    const a = cars[i], b = cars[j]; if (Math.abs(a.x - b.x) > 5 || Math.abs(a.z - b.z) > 5) continue;
+    const a = cars[i], b = cars[j]; if (Math.abs((a.y || 0) - (b.y || 0)) > 3 || Math.abs(a.x - b.x) > 5 || Math.abs(a.z - b.z) > 5) continue;
     const dd = d2(a.x, a.z, b.x, b.z), md = (a.Wd + b.Wd) / 2 + 0.35 + Math.abs(Math.sin(angDiff(Math.atan2(b.z - a.z, b.x - a.x), a.a))) * 0 + Math.abs(Math.cos(angDiff(Math.atan2(b.z - a.z, b.x - a.x), a.a))) * (a.L - a.Wd) / 2 + Math.abs(Math.cos(angDiff(Math.atan2(a.z - b.z, a.x - b.x), b.a))) * (b.L - b.Wd) / 2;
     if (dd < md && dd > 0) {
       const nx = (b.x - a.x) / dd, nz = (b.z - a.z) / dd, push = (md - dd) / 2;
@@ -529,7 +539,7 @@ function update(dt) {
   }
   for (const c of cars) {
     const sp = Math.abs(c.v), ca = Math.cos(c.a), sa = Math.sin(c.a);
-    if (sp < 3.5) continue;
+    if (sp < 3.5 || c.air) continue;
     for (const p of peds) {
       if (p.dead || Math.abs(p.x - c.x) > 3.5 || Math.abs(p.z - c.z) > 3.5) continue;
       const dx = p.x - c.x, dz = p.z - c.z, lx = dx * ca + dz * sa, lz = -dx * sa + dz * ca;
@@ -557,7 +567,7 @@ function update(dt) {
   peds = peds.filter(p => !p.removed);
   if (alive < (LOWQ ? 30 : 42) && Math.random() < 0.3) spawnRandomPed(true);
   if (cars.filter(c => c.driver == 'ai').length < (LOWQ ? 14 : 18) && Math.random() < 0.05) spawnAICar(true);
-  if (cars.length > 40) { const j = cars.find(c => !c.driver && !c.mission && !c.locked && d2(c.x, c.z, player.x, player.z) > 140); if (j) removeCar(j); }
+  if (cars.length > 40) { const j = cars.find(c => !c.driver && !c.mission && !c.locked && !c.keepJet && d2(c.x, c.z, player.x, player.z) > 140); if (j) removeCar(j); }
   // ---------- fx
   for (const d of decals) if (d.visible && d.userData.grow) { const t = d.userData.target; d.scale.x = Math.min(t, d.scale.x + dt * 0.35); d.scale.z = Math.min(t * 0.85, d.scale.z + dt * 0.3); if (d.scale.x >= t) d.userData.grow = false; }
   for (const c of casings) if (c.life > 0) { c.life -= dt; c.v.y -= 9.8 * dt; c.m.position.addScaledVector(c.v, dt); c.m.rotation.x += dt * 15; c.m.rotation.y += dt * 9; if (c.m.position.y < 0.02) { c.m.position.y = 0.02; c.v.y *= -0.35; c.v.x *= 0.6; c.v.z *= 0.6; } if (c.life <= 0) c.m.visible = false; }
@@ -565,7 +575,7 @@ function update(dt) {
   for (const t of tracers) if (t.life > 0) { t.life -= dt; t.l.material.opacity = t.life / 0.06; if (t.life <= 0) t.l.visible = false; }
   flashLight.intensity = Math.max(0, flashLight.intensity - dt * (flashLight.intensity > 4 ? 14 : 22));
   if (muzzle.visible && vmState.recoil < 0.7) muzzle.visible = false;
-  animDancers(dt);
+  animDancers(dt); updateWorld(dt);
 }
 function setupDancers() {
   const cols = [0xff3fd0, 0x3fdcff, 0xffd84f];
@@ -611,30 +621,39 @@ function updateInteriorLight() {
 const EC = { a: new THREE.Color(), b: new THREE.Color() };
 // rain: line streaks around the camera, wrapped in the shader
 const rainMesh = (() => { const n = [500, 1200, 2600, 4200][QUAL], p = new Float32Array(n * 6); for (let i = 0; i < n; i++) { const x = Math.random() * 36, y = Math.random() * 18, z = Math.random() * 36; p.set([x, y, z, x, y + 1000, z], i * 6); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, uniforms: Object.assign({ cam: { value: camPos }, }, G), vertexShader: `uniform vec3 cam; uniform float uTime,uRain; uniform sampler2D uRoof; varying float vA; void main(){ vec3 p=position; float tip=step(500.,p.y); p.y-=tip*1000.; p.y-=uTime*17.; p.x+=uTime*1.3; p=mod(p-cam,vec3(36.,18.,36.))+cam-vec3(18.,7.,18.); vec2 u=p.xz/vec2(${WX}.,${WZ}.); float h=(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.)?texture2D(uRoof,u).r:0.; vA=uRain*step(h,p.y)*(1.-.6*tip)*smoothstep(18.,9.,distance(p.xz,cam.xz)); p.y+=tip*.55; p.x-=tip*.04; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`, fragmentShader: 'varying float vA; uniform vec3 uAmb; void main(){ gl_FragColor=vec4(uAmb*.8+.06,vA*.34); }' })); m.frustumCulled = false; m.visible = false; m.renderOrder = 9; scene.add(m); return m; })();
+const club0 = () => inClub(camPos.x, camPos.z);
+// time-of-day grade: cool shadows and warm lights at sunset, teal nights, soft greens at noon
+function grade(sy, day, night, gold, cover, rain, club) {
+  const k = 1 / 40, mx = (v, a, b, c, w) => { v.x += (a - v.x) * w; v.y += (b - v.y) * w; v.z += (c - v.z) * w; }; const u = PU;
+  const g = gold, n = night, d = 1 - Math.max(g, n * .999); const sum = g + n + Math.max(0, d), q = (a, b, c) => (a * g + b * n + c * Math.max(0, d)) / sum;
+  if (club) { mx(u.grS.value, 1.02, .86, 1.16, k); mx(u.grM.value, 1, .98, 1.03, k); mx(u.grH.value, 1.06, .96, 1.04, k); }
+  else { mx(u.grS.value, q(.98, .80, .93), q(.88, .95, .99), q(1.16, 1.26, 1.08), k); mx(u.grM.value, q(1.05, .97, 1.0), q(.99, 1, 1.01), q(.99, 1.05, .985), k); mx(u.grH.value, q(1.10, 1.04, 1.03), q(1.0, 1, 1.005), q(.86, .97, .95), k); }
+  u.grP.value.set(lerp(q(1.16, 1.08, 1.10), .88, rain * .5), q(.22, .20, .16), 0, q(.62, .8, .5));
+}
 function envUpdate() {
   const ang = (tod - 0.25) * Math.PI * 2, sy = Math.sin(ang), day = clamp(sy * 3 + 0.18, 0, 1), night = envNight = 1 - day, gold = clamp(1 - Math.abs(sy - .12) * 3.2, 0, 1), t = time;
   // slow weather cycle
-  const wv = .5 + .5 * Math.sin(t * .0105 - 1.25) * Math.cos(t * .0047); weather = wv; const rain = clamp((wv - .80) * 7, 0, 1), cover = clamp(.18 + wv * .85, 0, 1);
+  const wv = window.__game && __game.wv !== undefined ? __game.wv : .5 + .5 * Math.sin(t * .0105 - 1.25) * Math.cos(t * .0047); weather = wv; const rain = clamp((wv - .80) * 7, 0, 1), cover = clamp(.18 + wv * .85, 0, 1);
   G.uRain.value = rain; G.uWet.value = smooth(G.uWet.value, clamp(.16 + rain * .84 + night * .16, 0, 1), .06, 1 / 60); rainMesh.visible = rain > .02 && !inClub(camPos.x, camPos.z);
   const L = G.uSun.value; if (sy > -.03) L.set(Math.cos(ang), Math.max(sy, .035), .42).normalize(); else L.set(-Math.cos(ang) * .8, Math.max(.25, -sy), -.4).normalize(); sunLight.copy(L);
   const low = clamp(1 - sy * 2.2, 0, 1), dim = 1 - .8 * clamp(cover * 1.4 - .55, 0, 1);
-  if (sy > -.03) { sun.color.setRGB(1, lerp(.95, .50, low * low), lerp(.86, .20, low)); sun.intensity = 4.6 * clamp((sy + .03) * 7, 0, 1) * dim; } else { sun.color.setRGB(.55, .68, 1); sun.intensity = .26 * clamp(-sy * 5, 0, 1) * dim; }
+  if (sy > -.03) { const T = ATM.sunC, m = Math.max(.02, T[0], T[1], T[2]); sun.color.setRGB(T[0] / m, Math.max(.26, T[1] / m), Math.max(.07, T[2] / m)); sun.intensity = 4.6 * clamp((sy + .03) * 7, 0, 1) * dim; } else { sun.color.setRGB(.55, .68, 1); sun.intensity = .26 * clamp(-sy * 5, 0, 1) * dim; }
   const sU = skyU, gr = EC.a.setRGB(.42, .46, .52);
-  sU.top.value.setRGB(lerp(.004, .085, day), lerp(.007, .21, day), lerp(.02, .56, day)).lerp(gr, cover * .55 * day);
-  sU.hor.value.setRGB(lerp(.018, .42, day) + gold * .46, lerp(.022, .58, day) + gold * .10, lerp(.045, .80, day) - gold * .34).lerp(EC.b.setRGB(.38, .41, .45), cover * .6 * day); if (night > .4) sU.hor.value.add(EC.b.setRGB(.030, .018, .022).multiplyScalar(night));
+  ATM.update(sy, cover * .5 * day, [night * .0065 + night * .010 * (1 - cover * .4), night * .0085 + night * .007, night * .020]); SKYT_U.uSunAz.value.set(L.x, L.z).normalize(); if (sy <= -.03) SKYT_U.uSunAz.value.negate();
+  sU.top.value.setRGB(...ATM.top); sU.hor.value.setRGB(...ATM.hor); if (night > .4) sU.hor.value.add(EC.b.setRGB(.022, .013, .016).multiplyScalar(night));
   sU.sunCol.value.copy(sun.color).multiplyScalar(sy > -.03 ? 1.15 * clamp((sy + .05) * 6, 0, 1) * dim : .02); sU.cloudCol.value.setRGB(lerp(.03, .92, day), lerp(.032, .94, day), lerp(.045, .98, day)).lerp(EC.b.setRGB(1.05, .55, .34), gold * .65); sU.night.value = night; sU.cover.value = cover; sU.time.value = t; sU.moonDir.value.copy(L); if (sy > -.03) sU.moonDir.value.set(0, -1, 0); sU.ground.value.setRGB(.10, .10, .095).multiplyScalar(.25 + day);
   updateEnv(); G.uTime.value = t; G.uNight.value = night; G.uAmb.value.copy(sU.hor.value).lerp(sU.top.value, .35).multiplyScalar(1.25).add(EC.b.copy(sun.color).multiplyScalar(sun.intensity * .06));
-  PU.fogC.value.copy(sU.hor.value).multiplyScalar(.82); PU.fogS.value.copy(sun.color).multiplyScalar(sy > -.03 ? sun.intensity * .10 : 0); PU.fogD.value = .0017 + rain * .0045 + gold * .0012 + cover * .0006; PU.sunC.value.copy(sun.color).multiplyScalar(sy > 0 ? .5 * dim : 0);
+  PU.fogC.value.copy(sU.hor.value).multiplyScalar(.82); PU.fogS.value.copy(sun.color).multiplyScalar(sy > -.03 ? sun.intensity * .10 : 0); PU.fogD.value = .00021 + rain * .0030 + gold * .00010 + cover * .00010 + night * .00005; grade(sy, day, night, gold, cover, rain, club0()); VOL.u.sunL.value.copy(sun.color).multiplyScalar(sun.intensity * .40); VOL.u.ambC.value.copy(sU.hor.value).lerp(sU.top.value, .5).multiplyScalar(.9); VOL.u.dens.value = .0045 + gold * .009 + rain * .010 + night * .010; PU.sunC.value.copy(sun.color).multiplyScalar(sy > 0 ? .5 * dim : 0);
   ptMat.uniforms.sunC.value.copy(sun.color).multiplyScalar(sun.intensity);
   for (const h of farHide) h.m.visible = d2(h.x, h.z, camPos.x, camPos.z) < h.r;
   // eye adaptation
   const club = inClub(camPos.x, camPos.z), shp = inShop(camPos.x, camPos.z), bd = bldAt(camPos.x, camPos.z), ins = club || shp || (bd && !bd.dead && camPos.y < bd.roofY * VX);
   PU.exp.value = smooth(PU.exp.value, club ? 1.25 : shp ? .95 : ins ? lerp(1.55, 1.9, night) : lerp(.98, 1.9, night * night) + gold * .1 + cover * .12 * day, 1.6, 1 / 60); PU.inside.value = smooth(PU.inside.value, club || shp ? 1 : 0, 4, 1 / 60);
-  PU.hurt.value = smooth(PU.hurt.value, player.dead ? .8 : 0, 2, 1 / 60); PU.dust.value = dustVeil; PU.mb.value = player.car && state == 'play' ? .5 : .22; PU.mbn.value = player.car && camMode == 1 ? 15 : 2.2;
+  PU.hurt.value = smooth(PU.hurt.value, player.dead ? .8 : 0, 2, 1 / 60); PU.dust.value = dustVeil; PU.mb.value = isJet(player.car) && state == 'play' ? .85 : player.car && state == 'play' ? .5 : .22; PU.mbn.value = isJet(player.car) && camMode == 1 ? 27 : player.car && camMode == 1 ? 15 : 2.2; { const nr = isJet(player.car) && camMode ? .6 : .07; if (camera.near != nr) { camera.near = nr; camera.updateProjectionMatrix(); } }
   bulbMat.color.setScalar(.3 + night * 4.5); poolMat.opacity = night * .16; glowMat.color.setScalar(1.6); headMat.color.setScalar(.8 + night * 5);
   // lights
   if (club) clubLights.forEach((l, i) => { reqLight(96 + Math.cos(t * .8 + i * 2.1) * 8, 6, 96 + Math.sin(t * .8 + i * 2.1) * 8, l.color, 3.4 + Math.sin(t * 6 + i) * 1.4, 26, 30); });
-  else if (night > .08) { const R2 = 46 * 46; for (const p of lampPos) { const dx = p[0] - camPos.x, dz = p[1] - camPos.z, q = dx * dx + dz * dz; if (q < R2) reqLight(p[0], 6.05, p[1], 0xffd0a0, 3.0 * night * Math.min(1, (46 - Math.sqrt(q)) / 12), 19, 1); } if (d2(camPos.x, camPos.z, 96, 118) < 40) reqLight(96, 5.5, 118, 0xff4fd0, 3.2 * night, 22, 3); }
+  else if (night > .08) { const R2 = 46 * 46; for (const p of lampPos) { const dx = p[0] - camPos.x, dz = p[1] - camPos.z, q = dx * dx + dz * dz; if (q < R2) reqLight(p[0], 6.05 + (p[2] || 0), p[1], 0xffd0a0, 3.0 * night * Math.min(1, (46 - Math.sqrt(q)) / 12), 19, 1); } if (d2(camPos.x, camPos.z, 96, 118) < 40) reqLight(96, 5.5, 118, 0xff4fd0, 3.2 * night, 22, 3); }
   for (const c of cars) if (c.driver == 'cop' && d2(c.x, c.z, camPos.x, camPos.z) < 60) reqLight(c.x, 2.2, c.z, Math.floor(time * 8) % 2 ? 0xff2020 : 0x2050ff, 2.6, 20, 4); else if (c.wreck && c.fire > 0) reqLight(c.x, 1.8, c.z, 0xff7a28, 3 + Math.sin(t * 23) * .8, 16, 3);
   beams.forEach((b, i) => { b.rotation.x = Math.sin(t * 0.9 + i) * 0.6; b.rotation.z = Math.cos(t * 0.7 + i * 1.3) * 0.6; });
   discoBall.rotation.y = t * 0.8; updateInteriorLight(); commitLights();
@@ -664,8 +683,9 @@ function updateViewmodels(dt) {
     if (v.slide) v.slide.position.z = vmState.recoil > 0.6 ? 0.04 : 0;
     if (v.mag && k != 'rocket' && k != 'c4') { v.mag.position.y = (k == 'rifle' ? -0.02 : -0.08) - (rl > 0.3 ? rl * 0.25 : 0); v.mag.visible = rl < 0.7 || k == 'pistol'; }
     if (v.pump) { if (vmState.pumpT > 0) { vmState.pumpT += dt; const u = vmState.pumpT; v.pump.position.z = u > 0.25 && u < 0.6 ? Math.sin((u - 0.25) / 0.35 * Math.PI) * 0.09 : 0; if (u > 0.6) vmState.pumpT = 0; } }
-    camera.fov = lerp(72, k == 'rocket' ? 58 : 50, ads);
-  } else camera.fov = 72;
+    camera.fov = lerp(72, k == 'rocket' ? 58 : w.scope || 50, ads); if (SILM[k]) SILM[k].visible = silenced(k); if (w.scope) v.g.visible = ads < .85;
+  } else if (!isJet(player.car)) camera.fov = 72;
+  $('scope').classList.toggle('hide', !(k && WEAPONS[k].scope && vmState.ads > .85 && !player.car));
   // fishing rod
   rod.g.visible = !!fishing && !player.car;
   if (fishing) {
@@ -690,7 +710,8 @@ function updateViewmodels(dt) {
 }
 function render(dt) {
   const clk = envUpdate();
-  if (player.car) {
+  if (isJet(player.car)) { jetCamera(player.car, Math.max(dt, .001)); }
+  else if (player.car) {
     const c = player.car;
     if (camMode == 0) {
       if (camera.parent !== c.m.body) c.m.body.add(camera);
@@ -709,7 +730,7 @@ function render(dt) {
   } else {
     if (camera.parent !== scene) scene.add(camera);
     const bob = player.grounded ? Math.sin(player.bob) * 0.045 * (1 - vmState.ads * 0.7) : 0;
-    player.eyeY = player.eyeY === undefined || Math.abs(player.eyeY - player.y) > 1.2 ? player.y : player.y > player.eyeY ? smooth(player.eyeY, player.y, 14, dt) : player.y; camera.position.set(player.x, player.eyeY + (player.dead ? 0.35 : 1.64) + bob, player.z);
+    player.eyeY = player.eyeY === undefined || Math.abs(player.eyeY - player.y) > 1.2 ? player.y : player.y > player.eyeY ? smooth(player.eyeY, player.y, 14, dt) : player.y; camera.position.set(player.x, player.eyeY + (player.dead ? 0.35 : 1.64) + bob + (player.swim ? Math.max(.12, .22 + (seaH(player.x, player.z) - SEA_Y) * .9 + Math.sin(time * 2.2) * .04) : 0), player.z);
     camera.rotation.set(player.pitch + kick, -player.a - Math.PI / 2, player.dead ? 0.7 : Math.sin(player.bob * 0.5) * 0.006);
   }
   if (drunk > 0) { const k = Math.min(1, drunk / 15); camera.rotation.z += Math.sin(time * 1.3) * 0.07 * k; }
@@ -718,7 +739,8 @@ function render(dt) {
   if (story.marker) { marker.visible = true; marker.position.set(story.marker.x, 0, story.marker.z); marker.userData.ar.position.y = 3 + Math.sin(time * 3) * 0.3; marker.userData.ar.rotation.y = time * 2; } else marker.visible = false;
   const dd = d2(player.x, player.z, 96, 96);
   if (state == 'play') setClubMusic(dd < 45, inClub(player.x, player.z) ? 1 : clamp(1 - (dd - 18) / 27, 0, 0.35));
-  if (engine) { const on = player.car && !player.car.wreck && state == 'play'; const v = on ? Math.abs(player.car.v) : 0, gear = v % 12 / 12; engine.g.gain.value = on ? 0.05 + Math.min(0.06, v * 0.002) : 0; engine.o.frequency.value = 40 + gear * 60 + v * 1.2; engine.o2.frequency.value = (40 + gear * 60 + v * 1.2) * 0.5; engine.f.frequency.value = 300 + v * 25; }
+  const jt = isJet(player.car) ? player.car : null; jetAudio(jt); jetHud(jt); jetReticle(jt); GPUP.flush();
+  if (engine) { const on = player.car && !jt && !player.car.wreck && state == 'play'; const v = on ? Math.abs(player.car.v) : 0, gear = v % 12 / 12; engine.g.gain.value = on ? 0.05 + Math.min(0.06, v * 0.002) : 0; engine.o.frequency.value = 40 + gear * 60 + v * 1.2; engine.o2.frequency.value = (40 + gear * 60 + v * 1.2) * 0.5; engine.f.frequency.value = 300 + v * 25; }
   // HUD
   const w = wanted(), kk = curW(), inv = kk ? player.weapons[kk] : null;
   const hud = `${dmgStats.collapsed}|${player.car ? player.car.type : ''}|${dmgStats.voxels >> 6}|${player.money}|${Math.round(player.hp)}|${Math.round(player.armor)}|${w}|${kk}|${inv ? inv.mag + '/' + inv.res : ''}|${player.reload > 0}|${story.obj}|${clk}|${Math.floor(time * 2) % 2}|${Math.round(routeLen() / 5)}`;
@@ -726,14 +748,14 @@ function render(dt) {
     lastHud = hud;
     ui.money.textContent = '$' + player.money.toLocaleString('ru'); ui.hp.style.width = clamp(player.hp, 0, 100) + '%'; ui.hp.style.background = player.hp > 30 ? '#e33' : '#f80'; ui.arm.style.width = clamp(player.armor, 0, 100) + '%'; ui.arm.parentNode.style.display = player.armor > 0 ? '' : 'none';
     let s = ''; for (let i = 0; i < 5; i++) s += i < w ? (Math.floor(time * 2) % 2 ? '<b>★</b>' : '<b style="color:#fff">★</b>') : '★'; ui.stars.innerHTML = s;
-    if (kk) { ui.weap.classList.remove('hide'); ui.wname.textContent = WEAPONS[kk].icon + ' ' + WEAPONS[kk].name; ui.wammo.textContent = kk == 'hammer' ? '∞' : player.reload > 0 ? 'перезарядка…' : `${inv.mag} / ${SANDBOX ? '∞' : inv.res}`; } else if (fishing) { ui.weap.classList.remove('hide'); ui.wname.textContent = '🎣 Удочка'; ui.wammo.textContent = `поймано: ${fishCaught}`; } else { ui.weap.classList.remove('hide'); const tk = player.car && player.car.type == 'tank'; ui.wname.textContent = tk ? '🪖 Танк · 100 мм' : '✋ Без оружия'; ui.wammo.textContent = tk ? '∞' : isTouch ? '' : 'Q / 1–7'; }
+    if (kk) { ui.weap.classList.remove('hide'); ui.wname.textContent = WEAPONS[kk].icon + ' ' + WEAPONS[kk].name; ui.wammo.textContent = kk == 'hammer' ? '∞' : player.reload > 0 ? 'перезарядка…' : `${inv.mag} / ${inv.res}`; } else if (fishing) { ui.weap.classList.remove('hide'); ui.wname.textContent = '🎣 Удочка'; ui.wammo.textContent = `поймано: ${fishCaught}`; } else { ui.weap.classList.remove('hide'); const tk = player.car && player.car.type == 'tank'; ui.wname.textContent = tk ? '🪖 Танк · 100 мм' : '✋ Без оружия'; ui.wammo.textContent = tk ? '∞' : isTouch ? '' : 'Q / 1–9'; }
     ui.clock.textContent = '🕒 ' + clk;
-    if (SANDBOX) story.obj = `Снесено зданий: ${dmgStats.collapsed} из ${blds.length} · выбито ${(dmgStats.voxels / 64).toFixed(0)} м³`;
-    if (story.obj) { ui.obj.classList.remove('hide'); const md = navTarget() && route ? ` · ${Math.round(routeLen())} м` : ''; ui.obj.innerHTML = `<small>${story.m < MISSIONS.length ? 'Миссия ' + (story.m + 1) + ': ' + MISSIONS[story.m].title : SANDBOX ? 'Режим разрушения' : 'Свободная игра'}</small>${story.obj}${md}`; } else ui.obj.classList.add('hide');
+    if (story.m >= MISSIONS.length && !RACE.on) story.obj = `Снесено зданий: ${dmgStats.collapsed} из ${blds.length} · выбито ${(dmgStats.voxels / 64).toFixed(0)} м³`;
+    if (story.obj) { ui.obj.classList.remove('hide'); const md = navTarget() && route ? ` · ${Math.round(routeLen())} м` : ''; ui.obj.innerHTML = `<small>${story.m < MISSIONS.length ? 'Миссия ' + (story.m + 1) + ': ' + MISSIONS[story.m].title : 'Открытый мир'}</small>${story.obj}${md}`; } else ui.obj.classList.add('hide');
   }
   ui.street.textContent = streetName(player.x, player.z);
   const nav = navTarget() && route ? navInstruction() : ''; ui.navtip.textContent = nav; ui.navtip.classList.toggle('hide', !nav);
-  if (player.car) { ui.speed.classList.remove('hide'); ui.speed.innerHTML = Math.round(Math.abs(player.car.v) * 3.6) + '<small> км/ч</small><br><span>корпус ' + Math.max(0, Math.round(player.car.hp / CAR_TYPES[player.car.type].hp * 100)) + '%</span>'; } else ui.speed.classList.add('hide');
+  if (player.car && !jt) { ui.speed.classList.remove('hide'); ui.speed.innerHTML = Math.round(Math.abs(player.car.v) * 3.6) + '<small> км/ч</small><br><span>корпус ' + Math.max(0, Math.round(player.car.hp / CAR_TYPES[player.car.type].hp * 100)) + '%</span>'; } else ui.speed.classList.add('hide');
   ui.dmg.style.opacity = hurtFlash > 0 ? Math.min(1, hurtFlash * 2) : (player.hp < 30 ? 0.35 + Math.sin(time * 5) * 0.15 : 0);
   const spread = kk ? (WEAPONS[kk].spread + clamp(player.speed / 6, 0, 1) * 0.02) * (aimHeld ? 0.35 : 1) : 0;
   ui.cross.style.display = (player.car && player.car.type == 'tank') || kk && !(player.car && camMode == 1) && vmState.ads < 0.9 ? 'block' : 'none'; ui.cross.style.setProperty('--g', (6 + spread * 500 + vmState.recoil * 8) + 'px');
@@ -745,6 +767,7 @@ function render(dt) {
   if (hint) { ui.hint.textContent = hint; ui.hint.classList.remove('hide'); } else ui.hint.classList.add('hide');
   if (!LOWQ || frameN % 2 == 0) drawMini();
   if (bm.open) drawBigMap();
+  if (window.__game.freeCam) { const f = window.__game.freeCam; scene.add(camera); camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[3], f[4], f[5]); }
   camera.getWorldPosition(camPos); renderFrame(dt);
 }
 // mission marker
@@ -762,28 +785,26 @@ function populate() {
   for (let i = 0; i < (LOWQ ? 14 : 18); i++) spawnAICar(false);
   for (let i = 0; i < (LOWQ ? 28 : 40); i++) spawnRandomPed(false);
   [[104, 126, 0, 0xff2fb8, 'sport'], [88, 126.5, 0, 0x111111, 'sedan'], [244, 133, Math.PI / 2, 0xf9a825, 'sedan'], [281, 160, Math.PI / 2, 0x2e7d32, 'van'], [183, 50, Math.PI / 2, 0xc62828, 'sedan'], [40, 183, 0, 0x00838f, 'sport'], [222, 241, 0, 0xffffff, 'van']].forEach(([x, z, a, c, t]) => newCar(x, z, a, null, c, t));
-  newCar(204, 262, Math.PI / 2, null, 0x5a6048, 'tank'); spawnParked(); setupStatic(); setupDancers();
+  newCar(204, 262, Math.PI / 2, null, 0x5a6048, 'tank'); spawnParked(); spawnJets(); setupStatic(); setupDancers();
 }
 function goLandscape() {
   if (!isTouch) return;
   try { const el = document.documentElement, rf = el.requestFullscreen || el.webkitRequestFullscreen; const p = rf ? rf.call(el) : null; const lock = () => { try { const r = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (r && r.catch) r.catch(() => { }); } catch (e) { } setTimeout(layout, 300); }; if (p && p.then) p.then(lock).catch(lock); else lock(); } catch (e) { }
 }
-function startGame(cont, mp, sand) {
-  if (sand) SANDBOX = true;
+function startGame(cont, mp) {
   goLandscape(); initAudio(); if (AC && AC.state == 'suspended') AC.resume();
   $('start').classList.add('hide'); $('hud').classList.remove('hide'); state = 'play';
   const sv = cont ? load() : null;
-  if (sv) { player.money = sv.money; player.rod = sv.rod; fishCaught = sv.fish || 0; kills = sv.kills || 0; story.m = sv.m; if (sv.weapons) player.weapons = sv.weapons; player.armor = sv.armor || 0; }
-  if (sand) { story.m = MISSIONS.length; player.money = 99999; for (const w of WORDER) player.weapons[w] = { mag: WEAPONS[w].mag, res: 999 }; player.cur = 'rocket'; player.holstered = false; player.x = 126.5; player.z = 128; player.a = .2; newCar(133, 129, 0, null, 0x5a6048, 'tank'); }
-  if (mp) { story.m = MISSIONS.length; player.money = 500; player.holstered = false; player.x = 110 + R(-6, 6); player.z = 125; }
+  if (sv) { player.money = sv.money; player.rod = sv.rod; fishCaught = sv.fish || 0; kills = sv.kills || 0; story.m = sv.m; if (sv.weapons) { player.weapons = {}; for (const w in sv.weapons) if (WEAPONS[w]) player.weapons[w] = sv.weapons[w]; } player.armor = sv.armor || 0; player.bag = sv.bag || {}; if (sv.mods) player.mods = sv.mods; if (!player.weapons[player.cur]) player.cur = Object.keys(player.weapons)[0] || 'pistol'; }
+  if (mp) { player.x = 110 + R(-6, 6); player.z = 125; }
   tryLock();
   startMission(story.m);
 }
 populate(); envUpdate(); updateEnv(true); updateRoofTex(); onResizeTargets();
-if (load()) $('bCont').classList.remove('hide');
-$('bNew').addEventListener('click', () => startGame(false));
-$('bCont').addEventListener('click', () => startGame(true));
-$('bSand').addEventListener('click', () => { startGame(false, false, true); dialog([['Режим разрушения', isTouch ? 'Всё оружие твоё, патроны бесконечны. Меняй его кнопкой справа внизу, рядом стоит танк.' : 'Всё оружие твоё, патроны бесконечны. 5 — гранатомёт, 6 — взрывчатка (G — подрыв), 7 — кувалда. Рядом стоит танк: E — сесть, мышь — башня.'], ['Режим разрушения', 'Бей по стенам и колоннам нижних этажей: когда опоры не выдержат, здание рухнет. Через пробоину можно зайти внутрь и подняться по лестнице.']]); });
+if (load()) $('bFresh').classList.remove('hide');
+$('bNew').addEventListener('click', () => startGame(true));
+$('bFresh').addEventListener('click', () => { if ($('bFresh').dataset.ok) { try { localStorage.removeItem('nc3d2'); } catch (e) { } startGame(false); } else { $('bFresh').dataset.ok = 1; $('bFresh').textContent = 'Точно? Прогресс сотрётся'; } });
+$('bPMP').addEventListener('click', () => { $('pause').classList.add('hide'); $('bMP').onclick(); });
 const qSel = $('qSel'); if (qSel) { qSel.value = QAUTO ? 'auto' : QNAMES[QUAL]; qSel.addEventListener('change', () => { try { localStorage.setItem('nc3d_q', qSel.value); } catch (e) { } save(); location.reload(); }); }
 let last = performance.now();
 function frame(now) {
@@ -795,4 +816,4 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__game = { G, PU, shops: SHOPS, clock: v => { time = v; }, perf, scene, camera, blds, explodeAt, carve, startCollapse, dmgStats, pieces, falling, chunkQ, renderFrame, setWeather: () => 0, get dyn() { return dynScale; }, tankFire, placeCharge, detonate, voxFloor, floorAt, circleBlocked, mapImg, renderer, look, remotesInfo: () => [...remotes.values()].map(r => ({ id: r.id, n: r.name, x: r.x, z: r.z, car: r.carKey, dead: r.dead })), step: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); }, ctx: () => { const c = context(); return Object.assign({}, c, { act: c.act && c.act.label }); }, buy: (kind, id) => { openShop(kind); const it = SHOP_ITEMS[kind].find(q => q.id == id); const w = it.weapon ? WEAPONS[it.weapon] : null; buy(it, w ? (player.weapons[it.weapon] ? w.ammo[1] : w.price) : it.price); closeShop(); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, peds: peds.length, cars: cars.length }), setTod: v => tod = v, player, story, cars: () => cars, peds: () => peds, get heat() { return heat; }, set heat(v) { heat = v; }, startMission, enterCar, exitCar, interact, fishPress, npc, fire, completeNow: () => complete(), keys, get fishing() { return fishing; }, nextLine, inDialog, dancers, openMap, closeMap, openShop, closeShop, get route() { return route; }, selectWeapon, toggleHolster, context, get state() { return state; } };
+window.__game = { inShopItems: SHI, get lookIt() { return lookIt; }, basket, checkout, eat, startInspect, buyInspected, targets, get inspect() { return inspect; }, G, PU, spawnJets, RACE, terrH, castRay, jetCrash, shops: SHOPS, clock: v => { time = v; }, perf, scene, camera, blds, explodeAt, carve, startCollapse, dmgStats, pieces, falling, chunkQ, renderFrame, setWeather: () => 0, get dyn() { return dynScale; }, tankFire, placeCharge, detonate, voxFloor, floorAt, circleBlocked, mapImg, renderer, look, remotesInfo: () => [...remotes.values()].map(r => ({ id: r.id, n: r.name, x: r.x, z: r.z, car: r.carKey, dead: r.dead })), step: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); }, ctx: () => { const c = context(); return Object.assign({}, c, { act: c.act && c.act.label }); }, buy: (kind, id) => { openShop(kind); const it = SHOP_ITEMS[kind].find(q => q.id == id); const w = it.weapon ? WEAPONS[it.weapon] : null; buy(it, w ? (player.weapons[it.weapon] ? w.ammo[1] : w.price) : it.price); closeShop(); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, peds: peds.length, cars: cars.length }), setTod: v => tod = v, player, story, cars: () => cars, peds: () => peds, get heat() { return heat; }, set heat(v) { heat = v; }, startMission, enterCar, exitCar, interact, fishPress, npc, fire, completeNow: () => complete(), keys, get fishing() { return fishing; }, nextLine, inDialog, dancers, openMap, closeMap, openShop, closeShop, get route() { return route; }, selectWeapon, toggleHolster, context, get state() { return state; } };

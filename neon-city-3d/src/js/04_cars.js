@@ -60,6 +60,7 @@ const textTexCache = {};
 function textTex(t, fg, bg) { const k = t + fg + bg; if (!textTexCache[k]) textTexCache[k] = canvasTex(256, 64, c => { c.fillStyle = bg; c.fillRect(0, 0, 256, 64); c.fillStyle = fg; c.font = 'bold 40px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, 128, 34); }); return textTexCache[k]; }
 
 function makeCarMesh(col, type) {
+  if (type == 'jet') return makeJetMesh();
   if (type == 'tank') return makeTankMesh();
   const T = CAR_TYPES[type], L = T.L, Wd = T.Wd, g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const key = type == 'taxi' || type == 'cop' ? 'sedan' : type, paintM = carPaint(col, key), gh = T.gh, zi = Wd / 2 - 0.13, fy = T.lower()[0][1], floorY = fy + 0.08;
@@ -151,7 +152,7 @@ function newCar(x, z, a, driver, col, type) {
   cars.push(c); syncCar(c, 0); return c;
 }
 function setDriverVisible(c, on) {
-  if (c.type == 'tank') return;
+  if (c.type == 'tank' || c.type == 'jet') return;
   if (on && !c.m.driver) {
     const p = makePerson(c.driver == 'cop' ? { female: false, shirt: 0x1a2a5a, longSleeve: true, hairStyle: 'cap', capCol: 0x10183a } : {});
     scene.remove(p.g); c.m.body.add(p.g); poseClear(); const base = poseSit(); snapPose(p, base);
@@ -182,11 +183,13 @@ function spawnCop() {
 const wheelGeoL = (() => { const b = new Batch(), c = new THREE.CylinderGeometry(.35, .35, .24, 14).rotateX(Math.PI / 2), h = new THREE.CylinderGeometry(.21, .21, .25, 10).rotateX(Math.PI / 2); b.add(c, 0x0c0c0d); b.add(h, 0x85888c); return mergeGeos(b.list); })();
 function removeCar(c) { if (c.m.driver) disposePerson(c.m.driver); scene.remove(c.m.g); c.m.g.traverse(o => { if (o.isMesh && o.geometry !== wheelGeo && o.geometry !== wheelGeoL && o.geometry !== plateGeo && o.geometry !== CSHADOW && !o.geometry.shared) o.geometry.dispose(); }); c.removed = true; }
 function syncCar(c, dt) {
+  if (c.m.jet) { syncJet(c, dt); return; }
   if (!c.m.turret && c.m.lodK) { const near = d2(c.x, c.z, camPos.x, camPos.z) < (QUAL >= 2 ? 34 : QUAL ? 18 : 9); if (near != c.m.near) { c.m.near = near; const g = carGeo(c.m.lodK + (near ? '' : '_l')); c.m.paint.geometry = g; c.m.glass.geometry = carGlassGeo(c.m.lodK + (near ? '' : '_l')); for (const w of c.m.wheels) w.geometry = near ? wheelGeo : wheelGeoL; c.m.hl.geometry = carGeo(c.m.lodK + '_h' + (near ? '' : '_l')); c.m.tl.geometry = carGeo(c.m.lodK + '_t' + (near ? '' : '_l')); } }
-  const gy = cg(c.x, c.z) == 5 ? hg(c.x, c.z) * .8 : groundH(c.x, c.z); c.y = c.y === undefined ? gy : dt > 0 ? smooth(c.y, gy, 9, dt) : c.y; if (c.vyk) { c.hop = (c.hop || 0) + c.vyk * dt; c.vyk -= 12 * dt; if (c.hop <= 0) { c.hop = 0; c.vyk = 0; } }
+  const gy = cg(c.x, c.z) == 5 ? hg(c.x, c.z) * .8 : inGrid(c.x, c.z) && c.x < 276 ? groundH(c.x, c.z) : floorAt(c.x, c.z, (c.y || 0) + 1); c.y = c.y === undefined ? gy : dt > 0 ? smooth(c.y, gy, 9, dt) : c.y; if (c.vyk) { c.hop = (c.hop || 0) + c.vyk * dt; c.vyk -= 12 * dt; if (c.hop <= 0) { c.hop = 0; c.vyk = 0; } }
   c.m.g.position.set(c.x, c.y + (c.hop || 0), c.z); if (c.m.turret) stepTank(c, dt); c.m.g.rotation.y = -c.a;
   for (const w of c.m.wheels) { w.rotation.z = -c.wheelRot; w.rotation.y = w.position.x > 0 ? -c.steer * 0.55 : 0; }
-  c.m.body.rotation.z = c.pitch; c.m.body.rotation.x = c.roll; c.m.body.position.y = -Math.abs(c.pitch) * 0.3;
+  let sp0 = 0; if (!inGrid(c.x, c.z) || c.x > 276) { const X = Math.cos(c.a) * 1.8, Z = Math.sin(c.a) * 1.8; sp0 = Math.atan2(floorAt(c.x + X, c.z + Z, c.y + 1.5) - floorAt(c.x - X, c.z - Z, c.y + 1.5), 3.6); } c.slp = dt > 0 ? smooth(c.slp || 0, sp0, 8, dt) : 0;
+  c.m.body.rotation.z = c.pitch + c.slp; c.m.body.rotation.x = c.roll; c.m.body.position.y = -Math.abs(c.pitch) * 0.3;
   if (c.m.bar) { const f = Math.floor(time * 8) % 2; c.m.bar[0].material.color.setHex(f ? 0xff1010 : 0x300000); c.m.bar[1].material.color.setHex(f ? 0x000830 : 0x1050ff); }
   c.m.tailM.color.setHex(c.wreck ? 0x110000 : c.braking ? 0xff2020 : 0x6a0c0c);
 }
@@ -209,7 +212,7 @@ function ramWall(c, x, z) {
 function driveCar(c, thr, steer, dt, brake) {
   if (c.wreck) { thr = 0; steer = 0; brake = true; }
   const max = c.driver == 'cop' ? 34 : c.driver == 'player' ? c.maxV : 12;
-  const v0 = c.v;
+  const v0 = c.v; if (c.slp) c.v -= Math.sin(c.slp) * 7 * dt;
   if (thr > 0) c.v += thr * (c.v < 0 ? 24 : c.acc * (1 - Math.max(0, c.v) / (max * 1.15))) * dt; else if (thr < 0) c.v += thr * (c.v > 0.5 ? 24 : 7) * dt;
   c.v = clamp(c.v, -9, max);
   c.v *= Math.pow(thr ? 0.996 : 0.975, dt * 60);
