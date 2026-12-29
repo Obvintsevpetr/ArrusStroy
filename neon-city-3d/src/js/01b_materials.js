@@ -97,7 +97,7 @@ float skyVis(vec3 p,vec3 n){ vec2 u=(p.xz+n.xz*1.2)/WS; if(u.x<0.||u.y<0.||u.x>1
 float puddle(vec2 p){ float n=fbm2(p*.16)+.25*fbm2(p*.9); return smoothstep(.86-.30*uWet,.91-.28*uWet,n); }
 `;
 // jagged holes shot into a building that is not made of voxels; uCut: visible heights and how far this part has fallen
-const HOLE_GLSL = `{ if(vWP.y<uCut.x||vWP.y>uCut.y) discard; vec3 hp=vWP-vec3(0.,uCut.z,0.); float sc=0.; for(int i=0;i<16;i++){ if(i>=uHN) break; vec4 h=uHoles[i]; vec3 d=hp-h.xyz; float q=dot(d,d)/(h.w*h.w); if(q<2.6){ float n=(vnoise(hp.xz*.8+hp.y*.6)+vnoise(hp.zy*1.9+hp.x*1.3)*.6+vnoise(hp.xy*4.7+hp.z*3.)*.3-.95)*.36; float k=sqrt(q)+n; if(k<1.) discard; sc=max(sc,smoothstep(1.5,1.,k)); } } diffuseColor.rgb*=1.-.86*sc; g_rough=mix(g_rough,.95,sc); g_metal*=1.-sc; totalEmissiveRadiance*=1.-sc; }`;
+const HOLE_GLSL = `{ if(vWP.y<uCut.x||vWP.y>uCut.y) discard; vec3 hp=vWP-vec3(0.,uCut.z,0.); float sc=0.; for(int i=0;i<16;i++){ if(i>=uHN) break; vec4 h=uHoles[i]; vec3 d=hp-h.xyz; float q=dot(d,d)/(h.w*h.w); if(q<2.6){ float n=(vnoise(hp.xz*.8+hp.y*.6)+vnoise(hp.zy*1.9+hp.x*1.3)*.6+vnoise(hp.xy*4.7+hp.z*3.)*.3-.95)*.36; float k=sqrt(q)+n; vec3 e=(floor((hp+.013)*2.)+.5)*.5-h.xyz; float kc=length(e)/h.w+(h21(floor((hp.xz+.013)*2.)+floor((hp.y+.013)*2.)*7.)-.5)*.16; if(kc<1.) discard; sc=max(sc,smoothstep(1.5,1.,k)); } } diffuseColor.rgb*=1.-.86*sc; g_rough=mix(g_rough,.95,sc); g_metal*=1.-sc; totalEmissiveRadiance*=1.-sc; }`;
 // Chunk surgery for MeshStandardMaterial
 const patchStd = (m, o) => {
   const key = 'nc' + JSON.stringify(o) + (o.body ? o.id : '');

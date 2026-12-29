@@ -1,39 +1,71 @@
 // ============================================================
 // DEBRIS, FALLING PIECES, COLLAPSE, PARTICLES (smoke, dust, fire)
 // ============================================================
-const NDEB = [260, 520, 1000, 1600][QUAL], NGL = [80, 200, 400, 600][QUAL];
-const rockGeo = (() => { const g = new THREE.IcosahedronGeometry(0.62, 0); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = ih(Math.round(x * 50), Math.round(y * 50), Math.round(z * 50)); p.setXYZ(i, x * (0.75 + k * 0.6), y * (0.55 + k * 0.5), z * (0.8 + k * 0.4)); } g.computeVertexNormals(); return g; })();
-const debMat = stdMat({ roughness: 0.95 }, { layer: M_RUBBLE, gain: 1.9 }), glassDebMat = stdMat({ color: 0x9fc4c8, roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.55 }, { detail: false });
+const grow = (A, a, b, n) => { const U = A.updateRange; if (U.count > 0) { b = Math.max(b, (U.offset + U.count) / n - 1); a = Math.min(a, U.offset / n); } U.offset = a * n; U.count = (b - a + 1) * n; A.needsUpdate = true; }; // joins changes until the graphics card has taken them
+const LITE = MEMSAFE ? .5 : 1, NDEB = [2200, 4000, 7000, 11000][QUAL] * LITE | 0, NGL = [300, 700, 1400, 2200][QUAL] * LITE | 0;
+// a neat cube with a thin chamfer: 6 faces, 12 edges, 8 corners
+const cubeGeo = QUAL < 2 ? new THREE.BoxGeometry(1, 1, 1) : (() => {
+  const h = .5, c = .455, P = [], N = [], v = (x, y, z, n) => { P.push(x, y, z); N.push(...n); }, tri = (a, b, d, n) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], k = (u[1] * w[2] - u[2] * w[1]) * n[0] + (u[2] * w[0] - u[0] * w[2]) * n[1] + (u[0] * w[1] - u[1] * w[0]) * n[2]; for (const q of k > 0 ? [a, b, d] : [a, d, b]) v(q[0], q[1], q[2], n); };
+  const at = (ax, s, u, w) => { const r = [0, 0, 0]; r[ax] = s * h; r[(ax + 1) % 3] = u * c; r[(ax + 2) % 3] = w * c; return r; };
+  for (let ax = 0; ax < 3; ax++) for (const s of [-1, 1]) { const n = [0, 0, 0]; n[ax] = s; const q = [at(ax, s, -1, -1), at(ax, s, 1, -1), at(ax, s, 1, 1), at(ax, s, -1, 1)]; tri(q[0], q[1], q[2], n); tri(q[0], q[2], q[3], n); }
+  for (let ax = 0; ax < 3; ax++) for (const s of [-1, 1]) for (const t of [-1, 1]) { const b = (ax + 1) % 3, n = [0, 0, 0]; n[ax] = s * .7071; n[b] = t * .7071; const q = [at(ax, s, t, -1), at(ax, s, t, 1), at(b, t, 1, s), at(b, t, -1, s)]; tri(q[0], q[1], q[2], n); tri(q[0], q[2], q[3], n); }
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) tri([x * h, y * c, z * c], [x * c, y * h, z * c], [x * c, y * c, z * h], [x * .577, y * .577, z * .577]);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return g;
+})();
+const debMat = stdMat({ roughness: 0.93 }, { layer: M_CONCRETE, gain: 1.1 }), glassDebMat = stdMat({ color: 0x9fc4c8, roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.55 }, { detail: false });
+const CUBE = [.09, .125, .25, .375, .5, .75, 1], cubeSize = s => { let b = CUBE[0]; for (const q of CUBE) if (Math.abs(q - s) < Math.abs(b - s)) b = q; return b; }, HPI = Math.PI / 2;
+const PCELL = .5, piles = new Map(); // settled cubes by floor cell: they lie on each other and never disappear on their own
 class DebrisPool {
-  constructor(n, geo, material, glass) { this.n = n; this.glass = glass; this.m = new THREE.InstancedMesh(geo, material, n); this.m.frustumCulled = false; this.m.castShadow = !glass && QUAL >= 1; this.m.receiveShadow = true; this.i = 0; this.d = []; this.act = new Set(); const z = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < n; i++) { this.m.setMatrixAt(i, z); if (!glass) this.m.setColorAt(i, _col.setHex(0xffffff)); this.d.push(null); } this.m.count = 0; scene.add(this.m); }
-  add(x, y, z, vx, vy, vz, s, col) { const i = this.i++ % this.n; this.m.count = Math.max(this.m.count, i + 1); const g = this.glass; this.d[i] = { x, y, z, vx, vy, vz, rx: R3(0, 6), ry: R3(0, 6), rz: R3(0, 6), wx: R3(-9, 9), wy: R3(-9, 9), wz: R3(-9, 9), sx: s * (g ? 1 : R3(.7, 1.3)), sy: s * (g ? .03 : R3(.6, 1.1)), sz: s * (g ? R3(.4, 1) : R3(.7, 1.3)), t: 0 }; if (!g && col != null) { this.m.setColorAt(i, _col.setHex(col)); this.m.instanceColor.needsUpdate = true; } this.act.add(i); }
-  wake(x0, z0, x1, z1) { for (let i = 0; i < this.n; i++) { const p = this.d[i]; if (p && p.y > .6 && p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1) { p.t = 0; p.vy = -.1; this.act.add(i); } } }
+  constructor(n, geo, material, glass) { this.n = n; this.glass = glass; this.m = new THREE.InstancedMesh(geo, material, n); this.m.frustumCulled = false; this.m.castShadow = !glass && QUAL >= 1; this.m.receiveShadow = true; this.i = 0; this.d = new Array(n).fill(null); this.act = new Set(); const z = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < n; i++) { this.m.setMatrixAt(i, z); if (!glass) this.m.setColorAt(i, _col.setHex(0xffffff)); } this.m.count = 0; scene.add(this.m); }
+  add(x, y, z, vx, vy, vz, s, col) {
+    if (!(isFinite(x + y + z + vx + vy + vz) && s > 0)) return; const i = this.i++ % this.n, g = this.glass; if (this.d[i]) this.lift(i); this.m.count = Math.max(this.m.count, i + 1); if (!g) s = cubeSize(s);
+    this.d[i] = { x, y, z, vx, vy, vz, rx: R3(0, 6), ry: R3(0, 6), rz: R3(0, 6), wx: R3(-9, 9), wy: R3(-9, 9), wz: R3(-9, 9), sx: s, sy: g ? s * .03 : s, sz: g ? s * R3(.4, 1) : s, t: 0, k: null, hop: 0 };
+    if (!g && col != null) { this.m.setColorAt(i, _col.setHex(col)); grow(this.m.instanceColor, i, i, 3); } this.act.add(i);
+  }
+  // take a cube off its pile; whatever lay on it falls down
+  lift(i) { const p = this.d[i], key = p.k; if (!key) return; p.k = null; const L = piles.get(key), k = L ? L.indexOf(i) : -1; if (k < 0) return; const up = L.splice(k); if (!L.length) piles.delete(key); for (const j of up) if (j != i && this.d[j]) { const q = this.d[j]; q.k = null; q.t = 0; q.vy = -.1; q.hop = 9; this.act.add(j); } }
+  free(i, vx = 0, vy = -.1, vz = 0) { const p = this.d[i]; this.lift(i); p.t = 0; p.hop = 0; p.vx = vx; p.vy = vy; p.vz = vz; if (vy > 1) { p.wx = R3(-7, 7); p.wy = R3(-7, 7); p.wz = R3(-7, 7); } this.act.add(i); }
+  wake(x0, z0, x1, z1) { for (let i = 0; i < this.n; i++) { const p = this.d[i]; if (p && !this.act.has(i) && p.y > .6 && p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1) this.free(i); } }
+  blast(x, y, z, r) { let n = 0; for (let i = 0; i < this.n; i++) { const p = this.d[i]; if (!p || Math.abs(p.x - x) > r || Math.abs(p.z - z) > r || Math.abs(p.y - y) > r) continue; const dx = p.x - x, dy = p.y - y, dz = p.z - z, d = Math.hypot(dx, dy, dz) + .3; if (d > r) continue; if (n++ > 500) { if (!this.act.has(i)) this.free(i); continue; } const k = (1 - d / r) * 11 / (1 + p.sx); this.free(i, dx / d * k, Math.abs(dy) / d * k * .6 + k * .5, dz / d * k); } }
   step(dt) {
-    if (!this.act.size) return; const d = this.d;
+    if (!this.act.size) return; const d = this.d; let a = 1e9, b = -1;
     for (const i of this.act) {
-      const p = d[i]; p.t += dt; p.vy -= 13 * dt; p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt; p.rx += p.wx * dt; p.ry += p.wy * dt; p.rz += p.wz * dt;
-      if (p.vy < 0) { const h = floorAt(p.x, p.z, p.y) + p.sy * .32; if (p.y < h) { const imp = -p.vy; p.y = h; p.vy = imp > 1.6 ? imp * (this.glass ? .15 : .28) : 0; p.vx *= .55; p.vz *= .55; p.wx *= .4; p.wy *= .4; p.wz *= .4; if (this.glass) { p.rx = p.rz = 0; p.wx = p.wz = 0; } if (!p.vy && Math.abs(p.vx) + Math.abs(p.vz) < .35) { this.act.delete(i); } } }
-      if (p.t > 9) this.act.delete(i);
-      _eu.set(p.rx, p.ry, p.rz); _q.setFromEuler(_eu); _pv.set(p.x, p.y, p.z); _sv.set(p.sx, p.sy, p.sz); _mx.compose(_pv, _q, _sv); this.m.setMatrixAt(i, _mx);
+      const p = d[i]; p.t += dt; p.vy -= 13 * dt; p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt; p.rx += p.wx * dt; p.ry += p.wy * dt; p.rz += p.wz * dt; if (i < a) a = i; if (i > b) b = i;
+      if (p.vy < 0) {
+        const w = cg(p.x, p.z) == 2 && !bridgeAt(p.x, p.z); if (w) { if (p.y < SEA_Y - 2) { this.act.delete(i); d[i] = null; _mx.makeScale(0, 0, 0); this.m.setMatrixAt(i, _mx); continue; } if (p.y < SEA_Y) { p.vy = Math.max(p.vy, -1.6); p.vx *= .9; p.vz *= .9; } }
+        else {
+          const f = floorAt(p.x, p.z, p.y), hs = p.sy / 2; let top = f, L = null, key = null;
+          if (!this.glass && p.y < f + 4) { key = Math.floor(p.x / PCELL) + ',' + Math.floor(p.z / PCELL) + ',' + Math.round(f); L = piles.get(key); if (L && L.length) { const q = d[L[L.length - 1]]; if (q) top = Math.max(f, q.y + q.sy / 2); } }
+          if (p.y - hs < top) {
+            const imp = -p.vy; p.y = top + hs; p.vy = imp > 1.6 ? imp * (this.glass ? .15 : .26) : 0; p.vx *= .55; p.vz *= .55; p.wx *= .4; p.wy *= .4; p.wz *= .4;
+            if (this.glass) { p.rx = p.rz = 0; p.wx = p.wz = 0; } else if (imp < 5) { p.rx += (Math.round(p.rx / HPI) * HPI - p.rx) * .6; p.rz += (Math.round(p.rz / HPI) * HPI - p.rz) * .6; }
+            if (top - f > 1.1 && p.hop < 4 && !p.vy) { p.hop++; const A = R3(0, 6.28); p.vx = Math.cos(A) * 2; p.vz = Math.sin(A) * 2; p.vy = 1.6; }
+            if (!p.vy && Math.abs(p.vx) + Math.abs(p.vz) < .35) { this.act.delete(i); if (!this.glass) { p.rx = Math.round(p.rx / HPI) * HPI; p.rz = Math.round(p.rz / HPI) * HPI; if (L) L.push(i); else piles.set(key, [i]); p.k = key; } }
+          }
+        }
+      }
+      if (p.t > 25) { p.vx = p.vz = 0; if (p.t > 40) this.act.delete(i); }
+      _ed.set(p.rx, p.ry, p.rz); _q.setFromEuler(_ed); _pv.set(p.x, p.y, p.z); _sv.set(p.sx, p.sy, p.sz); _mx.compose(_pv, _q, _sv); this.m.setMatrixAt(i, _mx);
     }
-    this.m.instanceMatrix.needsUpdate = true;
+    if (b >= 0) grow(this.m.instanceMatrix, a, b, 16);
   }
 }
-const _col = new THREE.Color(), _eu = new THREE.Euler(), _q = new THREE.Quaternion(), _pv = new THREE.Vector3(), _sv = new THREE.Vector3(), _mx = new THREE.Matrix4();
-const rocks = new DebrisPool(NDEB, rockGeo, debMat, false), shards = new DebrisPool(NGL, new THREE.BoxGeometry(1, 1, 1), glassDebMat, true);
+const _col = new THREE.Color(), _eu = new THREE.Euler(), _ed = new THREE.Euler(0, 0, 0, 'YXZ'), _q = new THREE.Quaternion(), _pv = new THREE.Vector3(), _sv = new THREE.Vector3(), _mx = new THREE.Matrix4();
+const rocks = new DebrisPool(NDEB, cubeGeo, debMat, false), shards = new DebrisPool(NGL, new THREE.BoxGeometry(1, 1, 1), glassDebMat, true);
 function addDebris(x, y, z, vx, vy, vz, s, col, glass) { (glass ? shards : rocks).add(x, y, z, vx, vy, vz, s, col); }
 // rigid wall / floor fragments
 const pieces = [];
 function addPiece(b, g, x, y, z, sx, sy, sz, n) {
   g.translate(-x, -y, -z); g.computeBoundingSphere(); const m = new THREE.Mesh(g, bldMat); m.castShadow = m.receiveShadow = true; m.position.set(x, y, z); scene.add(m);
   const out = Math.atan2(z - (b.z0 + b.z1) / 2, x - (b.x0 + b.x1) / 2), big = Math.max(sx, sy, sz); pieces.push({ m, b, vx: Math.cos(out) * R3(.2, 1.4), vy: 0, vz: Math.sin(out) * R3(.2, 1.4), w: new THREE.Vector3(R3(-1, 1), R3(-.4, .4), R3(-1, 1)).multiplyScalar(1.6 / Math.max(.8, big * .5)), hx: sx / 2, hy: sy / 2, hz: sz / 2, n, t: 0, rest: 0, tint: b.style == ST_BRICK ? 0x7a3622 : 0x9a968e });
-  if (pieces.length > 26) killPiece(pieces.shift());
+  if (pieces.length > [24, 46, 80, 120][QUAL] * LITE) { const p = pieces.shift(); crumble(p); killPiece(p); }
 }
 function killPiece(p) { scene.remove(p.m); p.m.geometry.dispose(); }
+function crumble(p) { const s = p.m.position, k = Math.min(16, 5 + p.n * .02 | 0); for (let i = 0; i < k; i++) addDebris(s.x + R3(-p.hx, p.hx) * .8, s.y + R3(-p.hy, p.hy) * .6, s.z + R3(-p.hz, p.hz) * .8, R3(-.6, .6), 0, R3(-.6, .6), pick([.25, .25, .375, .5]), i % 2 ? p.tint : 0x9a968e); }
 function shatter(p, sp) { const s = p.m.position, k = Math.min(26, 6 + p.n * .03 | 0); for (let i = 0; i < k; i++) addDebris(s.x + R3(-p.hx, p.hx), Math.max(.2, s.y + R3(-p.hy, p.hy)), s.z + R3(-p.hz, p.hz), R3(-3, 3), R3(.5, 3.5), R3(-3, 3), R3(.15, .6), Math.random() < .5 ? p.tint : 0x9a968e); for (let i = 0; i < 7; i++) smoke(s.x + R3(-p.hx, p.hx), .4, s.z + R3(-p.hz, p.hz), R3(-2, 2), R3(.3, 1.5), R3(-2, 2), 0xa89c8c, R3(1, 2), R3(1.6, 3.4), 1.6, .5); const q = clamp(1 - d2(s.x, s.z, player.x, player.z) / 80, 0, 1); sfx.rumble(q * .6); if (q > .6) shake = Math.max(shake, .3 * q); }
 function stepPieces(dt) {
   for (let i = pieces.length - 1; i >= 0; i--) {
-    const p = pieces[i], s = p.m.position; p.t += dt; if (p.rest) { if (p.t > 40) { s.y -= dt * .4; if (p.t > 44) { killPiece(p); pieces.splice(i, 1); } } continue; }
+    const p = pieces[i], s = p.m.position; p.t += dt; if (p.rest) continue; // fallen walls stay where they fell
     p.vy -= 12 * dt; s.x += p.vx * dt; s.y += p.vy * dt; s.z += p.vz * dt; const wl = p.w.length(); if (wl > .001) { _q.setFromAxisAngle(_pv.copy(p.w).divideScalar(wl), wl * dt); p.m.quaternion.premultiply(_q); }
     // lowest corner
     let low = 1e9, lx = 0, lz = 0; for (let k = 0; k < 8; k++) { _pv.set(k & 1 ? p.hx : -p.hx, k & 2 ? p.hy : -p.hy, k & 4 ? p.hz : -p.hz).applyQuaternion(p.m.quaternion); if (_pv.y < low) { low = _pv.y; lx = _pv.x; lz = _pv.z; } }
@@ -92,13 +124,16 @@ function stepCollapse(dt) {
   }
 }
 function makeHeap(b) {
-  const c = b.col, W = b.x1 - b.x0, D = b.z1 - b.z0, ex = 4, hh = c.hh = Math.min(7.5, 1.6 + b.h * .085), nx = Math.ceil((W + ex * 2) / .8), nz = Math.ceil((D + ex * 2) / .8), sd = b.seed;
+  const c = b.col, W = b.x1 - b.x0, D = b.z1 - b.z0, ex = 4, hh = c.hh = Math.min(7.5, 1.6 + b.h * .085), sd = b.seed;
   const nz2 = (x, z) => { const s = (f, o) => { const X = Math.floor(x * f), Z = Math.floor(z * f), u = x * f - X, v = z * f - Z, a = ih(X, Z, sd + o), e = ih(X + 1, Z, sd + o), g = ih(X, Z + 1, sd + o), h = ih(X + 1, Z + 1, sd + o); return lerp(lerp(a, e, u), lerp(g, h, u), v); }; return s(.13, 1) * .6 + s(.4, 2) * .28 + s(1.1, 3) * .18; };
   const H = b.heapH = (x, z) => { const dx = Math.min(x - b.x0 + ex, b.x1 + ex - x), dz = Math.min(z - b.z0 + ex, b.z1 + ex - z), e = Math.min(dx, dz); if (e <= 0) return -.3; const k = clamp(e / (ex + 5), 0, 1); return hh * Math.sqrt(k) * k * (.35 + nz2(x, z) * 1.05) + (e < 1.2 ? -.25 * (1 - e / 1.2) : 0); };
-  const g = new THREE.PlaneGeometry(W + ex * 2, D + ex * 2, nx, nz); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) + c.cx, z = p.getZ(i) + c.cz, jx = (ih(i, 3, sd) - .5) * .5, jz = (ih(i, 5, sd) - .5) * .5; p.setXYZ(i, x + jx, H(x, z) + (ih(i, 9, sd) - .5) * .35, z + jz); }
-  let ng = g.toNonIndexed(); ng.computeVertexNormals(); const L = [colorize(ng, 0xffffff, M_RUBBLE)], n = Math.min(260, W * D * .16 | 0), tint = b.tint;
-  for (let i = 0; i < n; i++) { const x = lerp(b.x0 - 2, b.x1 + 2, ih(i, 11, sd)), z = lerp(b.z0 - 2, b.z1 + 2, ih(i, 13, sd)), k = ih(i, 17, sd), s = .5 + ih(i, 19, sd) * 1.8; const col = k < .4 ? 0xa8a49a : k < .62 ? tint : k < .8 ? 0x8a4028 : k < .9 ? 0x7a5a38 : 0x5a5a5e, mid = k < .4 ? M_CONCRETE : k < .62 ? M_PLASTER : k < .8 ? M_BRICK : k < .9 ? M_WOOD : M_METAL; const q = k < .9 ? new THREE.BoxGeometry(s * (k < .4 ? 1.8 : 1), k < .8 ? .25 : .1, s * (k > .8 ? .2 : 1.1)) : new THREE.CylinderGeometry(.03, .03, s * 2.2, 5); q.rotateX((ih(i, 23, sd) - .5) * 1.7); q.rotateZ((ih(i, 29, sd) - .5) * 1.7); q.rotateY(ih(i, 31, sd) * 6); q.translate(x, H(x, z) + .1 + ih(i, 37, sd) * .3, z); L.push(colorize(q, col, mid)); }
-  const m = new THREE.Mesh(mergeGeos(L), vcMat); m.castShadow = m.receiveShadow = true; m.scale.y = .05; scene.add(m); c.heap = m; b.heapMesh = m;
+  // the heap is a stepped pile of even blocks in the colours of the house
+  const U = Math.max(.75, Math.sqrt((W + ex * 2) * (D + ex * 2) / [1100, 2200, 3600, 5000][QUAL])), ax = Math.ceil((W + ex * 2) / U), az = Math.ceil((D + ex * 2) / U), T = [], cols = [0xa8a49a, 0x9a968c, 0xb4aea2, b.tint, b.tint, 0x8a4028, 0x8c887e, 0x6e6a64];
+  const put = (x, y, z, s, sy, ry, i) => T.push([x, y, z, s, sy, ry, cols[ih(i, 41, sd) * cols.length | 0], .82 + ih(i, 43, sd) * .3]);
+  for (let j = 0; j < az; j++) for (let i = 0; i < ax; i++) { const x = b.x0 - ex + (i + .5) * U, z = b.z0 - ex + (j + .5) * U, n = j * ax + i, h = Math.round(H(x, z) / .25) * .25 + (ih(n, 47, sd) < .22 ? .25 : 0); if (h < .15) continue; put(x, h - .75, z, U, 1.5, 0, n); }
+  for (let i = 0, n = Math.min(QUAL ? 420 : 200, W * D * .3 | 0); i < n; i++) { const x = lerp(b.x0 - 3, b.x1 + 3, ih(i, 11, sd)), z = lerp(b.z0 - 3, b.z1 + 3, ih(i, 13, sd)), s = [.25, .375, .5, .5, .75, 1][ih(i, 19, sd) * 6 | 0], h = Math.max(0, H(b.x0 - ex + (Math.floor((x - b.x0 + ex) / U) + .5) * U, b.z0 - ex + (Math.floor((z - b.z0 + ex) / U) + .5) * U)); put(x, Math.round(h / .25) * .25 + s / 2, z, s, s, ih(i, 31, sd) < .5 ? 0 : ih(i, 33, sd) * 1.57, i + 9000); }
+  const g = cubeGeo.clone(); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(c.cx, hh / 2, c.cz), Math.hypot(W + ex * 2, D + ex * 2) / 2 + hh); const m = new THREE.InstancedMesh(g, debMat, T.length); T.forEach((t, i) => { _eu.set(0, t[5], 0); _mx.compose(_pv.set(t[0], t[1], t[2]), _q.setFromEuler(_eu), _sv.set(t[3], t[4], t[3])); m.setMatrixAt(i, _mx); m.setColorAt(i, _col.setHex(t[6]).multiplyScalar(t[7])); });
+  m.castShadow = QUAL > 0; m.receiveShadow = true; m.scale.y = .05; scene.add(m); c.heap = m; b.heapMesh = m;
 }
 function applyHeap(b) {
   for (let z = Math.floor((b.z0 - 4) * CR); z < (b.z1 + 4) * CR; z++) for (let x = Math.floor((b.x0 - 4) * CR); x < (b.x1 + 4) * CR; x++) { if (x < 0 || z < 0 || x >= CWX || z >= CWZ) continue; const i = z * CWX + x, wx = (x + .5) / CR, wz = (z + .5) / CR, h = b.heapH(wx, wz); if (CG[i] == 4 && bldGrid[i] == b.id || CG[i] == 0) { if (h > .3) { CG[i] = 5; HG[i] = Math.round(h * 4); } else if (CG[i] == 4) { CG[i] = 0; HG[i] = 0; } bldGrid[i] = bldGrid[i] == b.id ? 0 : bldGrid[i]; } }

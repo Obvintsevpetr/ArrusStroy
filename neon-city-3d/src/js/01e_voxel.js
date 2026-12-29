@@ -178,19 +178,6 @@ const DN = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]
 function meshVoxels(b, P, nx, ny, nz, ox, oy, oz, piece) {
   const sx = nx + 2, sy = ny + 2, sz = nz + 2, SX = 1, SZ = sx, SY = sx * sz, q = new QuadBuf(), at = (x, y, z) => P[x + 1 + sx * (z + 1 + sz * (y + 1))];
   const sol = new Uint8Array(P.length); for (let i = 0; i < P.length; i++) { const v = P[i]; sol[i] = v != 0 && v != V_GONE && v != V_GLASS ? 1 : 0; }
-  // dual vertices (lattice corners): pristine ones stay on the lattice, damaged ones are smoothed and roughened
-  const vx = nx + 1, vz = nz + 1, vy = ny + 1, dmg = new Uint8Array(vx * vy * vz), vi = (x, y, z) => x + vx * (z + vz * y);
-  for (let y = 0; y < vy; y++) for (let z = 0; z < vz; z++) for (let x = 0; x < vx; x++) { const o = x + sx * (z + sz * y); if (P[o] == V_GONE || P[o + SX] == V_GONE || P[o + SZ] == V_GONE || P[o + SX + SZ] == V_GONE || P[o + SY] == V_GONE || P[o + SY + SX] == V_GONE || P[o + SY + SZ] == V_GONE || P[o + SY + SX + SZ] == V_GONE) dmg[vi(x, y, z)] = 1; }
-  const vpos = (x, y, z) => {
-    let px = x, py = y, pz = z;
-    if (dmg[vi(x, y, z)]) {
-      const o = x + sx * (z + sz * y); let ax = 0, ay = 0, az = 0, n = 0; const S = (i, j, k) => sol[o + i * SX + j * SY + k * SZ];
-      for (let j = 0; j < 2; j++) for (let k = 0; k < 2; k++) { if (S(0, j, k) != S(1, j, k)) { ay += j - 0.5; az += k - 0.5; n++; } if (S(j, 0, k) != S(j, 1, k)) { ax += j - 0.5; az += k - 0.5; n++; } if (S(j, k, 0) != S(j, k, 1)) { ax += j - 0.5; ay += k - 0.5; n++; } }
-      if (n) { px += ax / n; py += ay / n; pz += az / n; }
-      const X = ox + x, Y = oy + y, Z = oz + z; px += (ih(X, Y, Z) - 0.5) * 0.62; py += (ih(Y, Z, X + 7) - 0.5) * 0.62; pz += (ih(Z, X, Y + 13) - 0.5) * 0.62;
-    }
-    return [b.x0 + (ox + px) * VX, (oy + py) * VX, b.z0 + (oz + pz) * VX];
-  };
   const T = lin(b.tint), dims = [nx, ny, nz], wl = 20 + WALL_LAYER[b.style], sA = { 0: [b.style, b.seed, b.floors, b.store.e ? 1 : 0], 1: [b.style, b.seed, b.floors, b.store.w ? 1 : 0], 4: [b.style, b.seed, b.floors, b.store.s ? 1 : 0], 5: [b.style, b.seed, b.floors, b.store.n ? 1 : 0] };
   const look = (v, dir, broken, ext) => {
     if (ext) return [sA[dir], T];
@@ -214,9 +201,6 @@ function meshVoxels(b, P, nx, ny, nz, ox, oy, oz, piece) {
           if (m == V_GLASS) { if (bound && nb != V_GLASS) r = 1000 + 1; }
           else if (!sol[o + step]) {
             const ext = bound; const broken = nb == V_GONE; r = ext ? 1001 : broken ? 512 + m : m;
-            const x = c[0], y = c[1], z = c[2], fa = [x, y, z]; fa[ax] += pos; const f = (i, j) => { const w = [fa[0], fa[1], fa[2]]; w[ua] += i; w[va] += j; return w; };
-            const v0 = f(0, 0), v1 = f(1, 0), v2 = f(1, 1), v3 = f(0, 1);
-            if (dmg[vi(...v0)] || dmg[vi(...v1)] || dmg[vi(...v2)] || dmg[vi(...v3)]) { emit([vpos(...v0), vpos(...v1), vpos(...v2), vpos(...v3)], m, broken, ext, true); r = 0; }
           }
         }
         mask[u + v * nu] = r; if (r) any = true;
@@ -227,14 +211,13 @@ function meshVoxels(b, P, nx, ny, nz, ox, oy, oz, piece) {
         let w = 1; while (u + w < nu && mask[u + w + v * nu] == m) w++; let h = 1; outer: while (v + h < nv) { for (let k = 0; k < w; k++) if (mask[u + k + (v + h) * nu] != m) break outer; h++; }
         for (let j = 0; j < h; j++) for (let k = 0; k < w; k++) mask[u + k + (v + j) * nu] = 0;
         const base = [0, 0, 0]; base[ax] = s + pos; const f = (i, j) => { const e = [base[0], base[1], base[2]]; e[ua] = u + i; e[va] = v + j; return [b.x0 + (ox + e[0]) * VX, (oy + e[1]) * VX, b.z0 + (oz + e[2]) * VX]; };
-        emit([f(0, 0), f(w, 0), f(w, h), f(0, h)], m >= 1000 ? V_WALL : m & 511, m >= 512 && m < 1000, m >= 1000, false); u += w;
+        emit([f(0, 0), f(w, 0), f(w, h), f(0, h)], m >= 1000 ? V_WALL : m & 511, m >= 512 && m < 1000, m >= 1000); u += w;
       }
     }
-    function emit(V, m, broken, ext, rough) {
+    function emit(V, m, broken, ext) {
       // winding: make it face D
       const e1 = [V[1][0] - V[0][0], V[1][1] - V[0][1], V[1][2] - V[0][2]], e2 = [V[2][0] - V[0][0], V[2][1] - V[0][1], V[2][2] - V[0][2]]; let N = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]; let dt = N[0] * D[0] + N[1] * D[1] + N[2] * D[2];
-      if (dt < 0) { V = [V[0], V[3], V[2], V[1]]; N = [-N[0], -N[1], -N[2]]; }
-      if (!rough) N = D; else { const l = Math.hypot(...N) || 1; N = [N[0] / l, N[1] / l, N[2] / l]; }
+      if (dt < 0) V = [V[0], V[3], V[2], V[1]]; N = D; // every broken edge follows the block grid
       const [A, C] = look(m, dir, broken, ext && !broken || ext); q.quad(V, N, V.map(p => ax == 0 ? [p[2] - b.z0, p[1]] : [p[0] - b.x0, p[1]]), A, C);
     }
   }

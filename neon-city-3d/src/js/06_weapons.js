@@ -118,7 +118,7 @@ function rayPed(o, d, p) {
 }
 function rayCar(o, d, c) {
   const ca = Math.cos(c.a), sa = Math.sin(c.a), ox = o.x - c.x, oz = o.z - c.z;
-  const lo = [ox * ca + oz * sa, o.y, -ox * sa + oz * ca], ld = [d.x * ca + d.z * sa, d.y, -d.x * sa + d.z * ca];
+  const lo = [ox * ca + oz * sa, o.y - (c.y || 0), -ox * sa + oz * ca], ld = [d.x * ca + d.z * sa, d.y, -d.x * sa + d.z * ca];
   const mn = [-c.L / 2, 0.15, -c.Wd / 2], mx = [c.L / 2, c.type == 'van' ? 2.0 : c.type == 'sport' ? 1.15 : 1.45, c.Wd / 2]; let t0 = 0, t1 = 1e9;
   for (let i = 0; i < 3; i++) { if (Math.abs(ld[i]) < 1e-8) { if (lo[i] < mn[i] || lo[i] > mx[i]) return null; continue; } let a = (mn[i] - lo[i]) / ld[i], b = (mx[i] - lo[i]) / ld[i]; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) return null; }
   return t0;

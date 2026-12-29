@@ -39,7 +39,7 @@ function structBlast(x, y, z, r) {
     if (S.keep) { // walls of the club and the shops: you can walk through the hole
       for (let j = Math.floor((z - r) * CR); j <= (z + r) * CR; j++) for (let i = Math.floor((x - r) * CR); i <= (x + r) * CR; i++) { if (i < 0 || j < 0 || i >= CWX || j >= CWZ) continue; const k = j * CWX + i, X = (i + .5) / CR, Z = (j + .5) / CR; if (CG[k] == 1 && HG[k] > 12 && X > S.x0 - .5 && X < S.x1 + .5 && Z > S.z0 - .5 && Z < S.z1 + .5 && d2(X, Z, x, z) < R * .85 && y - R * .7 < 1.2) { CG[k] = 0; HG[k] = 0; } }
       if (S.shop && shopGlass[S.shop] && Math.abs(z - S.z1) < r + 1.5 && y < 5 + r) { const g = shopGlass[S.shop]; shopGlass[S.shop] = null; scene.remove(g); for (let i = 0; i < 60; i++) addDebris(R3(S.x0 + .5, S.x1 - .5), R3(.8, 3), S.z1, R3(-2, 2), R3(0, 3), R3(-3, 5), R3(.08, .3), 0x9fc0cc, true); }
-      if (S.shop == 'food') for (const it of SHI.food) if (it.m.visible && Math.hypot(it.x - x, it.y - y, it.z - z) < R) { it.m.visible = false; it.taken = time + 120; if (Math.random() < .25) addDebris(it.x, it.y, it.z, R3(-5, 5), R3(1, 6), R3(-5, 5), .12, pick([0xc02020, 0x20a040, 0xe0b020, 0x2060c0])); }
+      if (S.shop == 'food') for (const it of SHI.food) if (it.m && it.m.visible && Math.hypot(it.x - x, it.y - y, it.z - z) < R) { it.m.visible = false; it.taken = time + 120; if (Math.random() < .25) addDebris(it.x, it.y, it.z, R3(-5, 5), R3(1, 6), R3(-5, 5), .12, pick([0xc02020, 0x20a040, 0xe0b020, 0x2060c0])); }
     } else if (S.area > Math.max(20, S.w * S.w * (S.lim || .42))) ruinCollapse(S);
   } return hit;
 }
@@ -73,11 +73,11 @@ function stepRuins(dt) {
 }
 // ---------------- things that happen a moment later, and fires that keep burning in a hole ----------------
 const laterQ = [], fires = [];
-function later(t, fn) { laterQ.push({ t: time + t, fn }); }
+function later(t, fn, heavy) { laterQ.push({ t: time + t, fn, heavy }); }
 function fireAt(x, y, z, r, t = 30) { fires.push({ x, y, z, r, t, T: t }); if (fires.length > 10) fires.shift(); }
-let holeT = 0;
+let holeT = 0, heavyT = 0;
 function stepAfter(dt) {
-  for (let i = laterQ.length - 1; i >= 0; i--) if (time >= laterQ[i].t) { const q = laterQ[i]; laterQ.splice(i, 1); q.fn(); }
+  let big1 = false; for (let i = 0; i < laterQ.length; i++) { const q = laterQ[i]; if (time < q.t || q.heavy && (big1 || time < heavyT)) continue; if (q.heavy) { big1 = true; heavyT = time + .06; } laterQ.splice(i--, 1); q.fn(); } // one heavy blast at a time
   if ((holeT -= dt) < 0) { holeT = .4; if (HOLES.length > 16) pickHoles(); }
   for (let i = fires.length - 1; i >= 0; i--) { const f = fires[i]; if ((f.t -= dt) <= 0) { fires.splice(i, 1); continue; } const k = Math.min(1, f.t / 8), D = d2(f.x, f.z, camPos.x, camPos.z); if (D > 900) continue; const n = (QUAL >= 2 ? 34 : 14) * dt * k; for (let q = Math.floor(n + Math.random()); q > 0; q--) { const a = Math.random() * 6.28, e = Math.random() * f.r; GPUP.emit(f.x + Math.cos(a) * e, f.y + R(-.4, .6) * f.r * .5, f.z + Math.sin(a) * e, R(-.6, .6), R(2, 5), R(-.6, .6), pick([0xff9a30, 0xff6a18, 0xffc050]), R(.6, 1.3) * f.r * .32, .4, R(.4, .9), .9, true); if (q % 2) smoke(f.x + Math.cos(a) * e, f.y + f.r * .6, f.z + Math.sin(a) * e, R3(.3, 2), R3(3, 6), R3(-.6, .6), 0x1c1a18, R3(1, 2) * f.r * .4, R3(4, 8), 1.6, .5 * k); } reqLight(f.x, f.y + 1, f.z, 0xff7a30, (4 + Math.sin(time * 17 + i) + Math.sin(time * 29)) * k, f.r * 6, 8); }
   stepRuins(dt);
@@ -86,8 +86,8 @@ function stepAfter(dt) {
 let crashCam = null;
 const solidBuilding = (x, y, z) => { if (inGrid(x, z)) { const b = bldAt(x, z); if (b && !b.dead && !b.col && y < b.h + 1) return b; return STRUCTS.find(S => S.keep && x > S.x0 && x < S.x1 && z > S.z0 && z < S.z1 && y < S.h) || null; } const o = obsAt(x, z, y); return o && o.S && !o.S.dead && !o.S.col ? o.S : null; };
 function jetImpact(p, d, v, mine, cam) { // a tunnel through the building, wing slots, a fire ball out of the far side
-  const w = new THREE.Vector3(-d.z, 0, d.x).normalize(), at = (s, side, r, t, o = {}) => later(t, () => { const x = p.x + d.x * s + w.x * side, y = Math.max(.7, p.y + d.y * s), z = p.z + d.z * s + w.z * side; if (s < 9 || solidBuilding(x, y, z)) explodeAt(x, y, z, r, mine, Object.assign({ car: true }, o)); });
-  explodeAt(p.x + d.x * 1.5, p.y, p.z + d.z * 1.5, 6, mine, { car: true }); at(4, 5, 3.2, .04); at(4, -5, 3.2, .06); at(8, 0, 5.4, .09); at(14, 0, 4.8, .16); at(20, 0, 4.2, .24); at(5, R(-3, 3), 3.4, 1.1); at(9, R(-4, 4), 3, 2.0);
+  const w = new THREE.Vector3(-d.z, 0, d.x).normalize(), at = (s, side, r, t, o = {}) => later(t, () => { const x = p.x + d.x * s + w.x * side, y = Math.max(.7, p.y + d.y * s), z = p.z + d.z * s + w.z * side; if (s < 9 || solidBuilding(x, y, z)) explodeAt(x, y, z, r, mine, Object.assign({ car: true }, o)); }, true);
+  explodeAt(p.x + d.x * 1.5, p.y, p.z + d.z * 1.5, QUAL ? 6 : 5, mine, { car: true }); at(4, 5, 3.2, .04); at(4, -5, 3.2, .06); at(8, 0, 5.4, .09); at(14, 0, 4.8, .16); at(20, 0, 4.2, .24); at(5, R(-3, 3), 3.4, 1.1); at(9, R(-4, 4), 3, 2.0);
   const q = QUAL >= 2 ? 1 : .5, sp = Math.min(60, v * .4);
   for (let i = 0; i < 150 * q; i++) { const o = i % 3 ? 1 : -1, s = R(2, sp); GPUP.emit(p.x, p.y, p.z, d.x * s * o * (o > 0 ? 1 : .6) + R(-12, 12), R(-4, 18), d.z * s * o * (o > 0 ? 1 : .6) + R(-12, 12), pick([0xff9a30, 0xff6a14, 0xffd070]), R(1.6, 4), 7, R(.6, 1.7), .95, true); }
   for (let w = 0; w < 9; w++) later(w * .11, () => { for (let i = 0; i < 26 * q; i++) { const a = R(0, 6.28), e = R(0, 5 + w * .6), u = w / 9; GPUP.emit(p.x - d.x * (3 + w * .7) + Math.cos(a) * e, p.y + w * 1.1 + R(-3, 4), p.z - d.z * (3 + w * .7) + Math.sin(a) * e, Math.cos(a) * 5 - d.x * 6, R(4, 12), Math.sin(a) * 5 - d.z * 6, pick(u < .4 ? [0xffd880, 0xffa030, 0xff7a20] : [0xff7a20, 0xd84a10, 0xff9a30]), R(3.5, 7), 7, R(.7, 1.5), .9, true); } flashLight.position.set(p.x - d.x * 6, p.y + 3, p.z - d.z * 6); flashLight.intensity = 26 * (1 - w / 10); });

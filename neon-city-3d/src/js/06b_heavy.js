@@ -21,21 +21,23 @@ WORDER.push('rocket', 'c4', 'hammer');
 }
 // ---------------- explosion in the world ----------------
 let shotNo = 0;
+let boomLoad = 0, boomT = 0;
 function explodeAt(x, y, z, r, byPlayer, o = {}) {
-  const pd = Math.hypot(player.x - x, player.y + 1 - y, player.z - z), v = clamp(1.15 - pd / 170, 0.08, 1), big_ = r / 2.7;
+  if (!isFinite(x + y + z + r)) return; const pd = Math.hypot(player.x - x, player.y + 1 - y, player.z - z), v = clamp(1.15 - pd / 170, 0.08, 1), big_ = r / 2.7;
+  boomLoad = Math.min(8, Math.max(0, boomLoad - (time - boomT) * 5)) + 1; boomT = time; // many blasts at once share one budget of smoke and sparks
   sfx.boom(v); if (y < 1.2) decal(x, z, r * 1.3, 0x0a0a0a, floorAt(x, z, y) + 0.02);
-  const q = QUAL >= 2 ? 1 : 0.55;
+  const q = (QUAL >= 2 ? 1 : 0.55) / Math.max(1, boomLoad * .5);
   for (let i = 0; i < 26 * q; i++) { const a = R3(0, 6.28), e = R3(-.4, 1.2), s = R3(2, 9) * big_; emitP(x, y, z, Math.cos(a) * s, Math.sin(e) * s + 1, Math.sin(a) * s, pick([0xffc860, 0xff8a30, 0xff5a18]), R3(1, 2.4) * big_, R3(.25, .7), 3.2, 0, 2, .9, .9); }
   for (let i = 0; i < 34 * q; i++) { const a = R3(0, 6.28), s = R3(1, 7) * big_; smoke(x + R3(-.6, .6), y + R3(-.3, .6), z + R3(-.6, .6), Math.cos(a) * s, R3(.5, 4.5) * big_, Math.sin(a) * s, pick([0x3a3632, 0x56504a, 0x8a8278]), R3(1.1, 2.4) * big_, R3(1.6, 4.4), 1.7, .62); }
   for (let i = 0; i < 40 * q; i++) part(x, y, z, R3(-16, 16), R3(-4, 16), R3(-16, 16), 0xffd080, R3(.06, .14), R3(.4, 1.1), 0, -13, true);
   flashLight.position.set(x, y + .6, z); flashLight.intensity = 9 * big_;
   if (pd < 45) { shake = Math.max(shake, 1.1 * (1 - pd / 45) * big_); PU.dust.value = Math.max(PU.dust.value, 0); }
-  blastWorld(x, y, z, r, o);
+  blastWorld(x, y, z, r, o); rocks.blast(x, y, z, r * 1.7); shards.blast(x, y, z, r * 1.7);
   const kr = r * 2.3;
   for (const p of peds) if (!p.dead && Math.hypot(p.x - x, (p.y || 0) + 1 - y, p.z - z) < kr) { killPed(p, byPlayer, p.x - x, p.z - z); }
-  for (const c of cars) if (!c.wreck) { const d = Math.hypot(c.x - x, .8 - y, c.z - z); if (d < kr + 1.5 && d > .1) { c.hp -= (c.type == 'tank' ? 45 : 130) * (1 - d / (kr + 2.5)); const k = 7 * (1 - d / (kr + 1.5)); c.kx = (c.kx || 0) + (c.x - x) / d * k; c.kz = (c.kz || 0) + (c.z - z) / d * k; c.vyk = 3.5 * (1 - d / (kr + 1.5)); } }
+  for (const c of cars) if (!c.wreck) { const d = Math.hypot(c.x - x, (c.y || 0) + .8 - y, c.z - z); if (d < kr + 1.5 && d > .1) { c.hp -= (c.type == 'tank' ? 45 : 130) * (1 - d / (kr + 2.5)); const k = 7 * (1 - d / (kr + 1.5)); c.kx = clamp((c.kx || 0) + (c.x - x) / d * k, -14, 14); c.kz = clamp((c.kz || 0) + (c.z - z) / d * k, -14, 14); c.vyk = 3.5 * (1 - d / (kr + 1.5)); } }
   if (pd < kr + 1 && !player.dead) hurt((player.car ? player.car.type == 'tank' ? 4 : 22 : 70) * (1 - pd / (kr + 1.6)));
-  panic(x, z, 70); if (byPlayer && !o.remote) { crime(o.car ? .2 : .8); if (typeof netBoom == 'function') netBoom(x, y, z, r); }
+  panic(x, z, 70); if (byPlayer && !o.remote) netBoom(x, y, z, r);
 }
 // ---------------- projectiles ----------------
 const shells = []; const shellGeo = new THREE.CylinderGeometry(0.03, 0.05, 0.4, 8).rotateX(Math.PI / 2), shellMat = stdMat({ color: 0x3c4430, roughness: .5, emissive: 0xff7020, emissiveIntensity: .6 });
@@ -83,5 +85,5 @@ function makeTankMesh() {
 }
 let tankCd = 0;
 function aimPoint(range = 220) { camera.getWorldPosition(_o); camera.getWorldDirection(_d); const skip = player.car && camMode == 1 ? 9 : 0; _o.addScaledVector(_d, skip); const h = castRay(_o, _d, range, player.car); return _o.clone().addScaledVector(_d, h.t); }
-function tankFire(c) { if (tankCd > 0) return; tankCd = 1.3; const m = new THREE.Vector3(4.05, 0, 0); c.m.gun.localToWorld(m); const d = aimPoint().sub(m); if (d.lengthSq() < 9) d.set(1, 0, 0).applyQuaternion(c.m.gun.getWorldQuaternion(new THREE.Quaternion())); d.normalize(); launch(m, d, 95, 3.3, true, 1.2); c.recoil = 1; shake = .5; c.v -= 1.2 * Math.cos(angDiff(Math.atan2(d.z, d.x), c.a)); sfx.cannon(); flashLight.position.copy(m); flashLight.intensity = 9; for (let i = 0; i < 16; i++) { const s = R3(2, 12); smoke(m.x, m.y, m.z, d.x * s + R3(-2, 2), d.y * s + R3(0, 1.5), d.z * s + R3(-2, 2), 0x9a948a, R3(.5, 1), R3(.8, 2.2), 1.6, .5); } for (let i = 0; i < 8; i++) emitP(m.x, m.y, m.z, d.x * R3(4, 16), d.y * 8, d.z * R3(4, 16), 0xffb050, R3(.6, 1.4), R3(.06, .16), 3, 0, 2, 1, .9); panic(m.x, m.z, 60); crime(.3); }
+function tankFire(c) { if (tankCd > 0) return; tankCd = 1.3; const m = new THREE.Vector3(4.05, 0, 0); c.m.gun.localToWorld(m); const d = aimPoint().sub(m); if (d.lengthSq() < 9) d.set(1, 0, 0).applyQuaternion(c.m.gun.getWorldQuaternion(new THREE.Quaternion())); d.normalize(); launch(m, d, 95, 3.3, true, 1.2); c.recoil = 1; shake = .5; c.v -= 1.2 * Math.cos(angDiff(Math.atan2(d.z, d.x), c.a)); sfx.cannon(); flashLight.position.copy(m); flashLight.intensity = 9; for (let i = 0; i < 16; i++) { const s = R3(2, 12); smoke(m.x, m.y, m.z, d.x * s + R3(-2, 2), d.y * s + R3(0, 1.5), d.z * s + R3(-2, 2), 0x9a948a, R3(.5, 1), R3(.8, 2.2), 1.6, .5); } for (let i = 0; i < 8; i++) emitP(m.x, m.y, m.z, d.x * R3(4, 16), d.y * 8, d.z * R3(4, 16), 0xffb050, R3(.6, 1.4), R3(.06, .16), 3, 0, 2, 1, .9); panic(m.x, m.z, 60); }
 function stepTank(c, dt) { if (!c.m.turret) return; if (c === player.car) { tankCd -= dt; const ty = angDiff(c.a + player.look, c.a), cur = c.tur || 0; c.tur = cur + clamp(angDiff(ty, cur), -2.2 * dt, 2.2 * dt); const p = aimPoint(), m = c.m.gun.getWorldPosition(new THREE.Vector3()), el = Math.atan2(p.y - m.y, Math.max(3, Math.hypot(p.x - m.x, p.z - m.z))); c.elev = smooth(c.elev || 0, clamp(el, -.14, .75), 7, dt); } c.m.turret.rotation.y = -(c.tur || 0); c.m.gun.rotation.z = c.elev || 0; c.recoil = Math.max(0, (c.recoil || 0) - dt * 2.4); c.m.gun.position.x = 1.25 - c.recoil * c.recoil * .45; }

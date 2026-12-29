@@ -16,8 +16,6 @@ canvas{display:block}
 .bar.arm{background:rgba(0,20,60,.8)}
 #hpfill{height:100%;background:#e33;width:100%;transition:width .2s}
 #armfill{height:100%;background:#3aa0ff;width:0}
-#stars{font-size:21px;letter-spacing:2px;color:rgba(255,255,255,.18)}
-#stars b{color:#ffd84f;text-shadow:0 0 6px #ffd84f}
 #weap{position:absolute;right:16px;bottom:14px;text-align:right;background:linear-gradient(270deg,rgba(0,0,0,.6),rgba(0,0,0,0));padding:6px 14px;border-radius:8px}
 #wname{display:block;font-size:14px;color:#ddd}
 #wammo{font-size:24px;font-weight:800}
@@ -173,7 +171,7 @@ body.tch .keys{display:none}
 <div id="app">
 <div id="hud" class="hide">
   <div id="dmg"></div>
-  <div id="stats"><div id="money">$0</div><div class="bar"><div id="hpfill"></div></div><div class="bar arm" style="display:none"><div id="armfill"></div></div><div id="stars"></div></div>
+  <div id="stats"><div id="money">$0</div><div class="bar"><div id="hpfill"></div></div><div class="bar arm" style="display:none"><div id="armfill"></div></div></div>
   <div id="obj" class="hide"></div>
   <div id="mmwrap"><canvas id="mini" width="200" height="200"></canvas><div id="street"></div><div id="clock"></div></div>
   <div id="navtip" class="hide"></div>
@@ -200,7 +198,7 @@ body.tch .keys{display:none}
 
 <div id="start" class="screen">
   <h1>НЕОН-СИТИ<span>3D</span></h1>
-  <p>Один большой открытый мир: сюжет, магазины, рыбалка, гонки, разрушаемые здания, самолёт и игра с друзьями — всё сразу. Макс Северов приезжает в Неон-Сити искать пропавшего брата. Угоняй машины, сноси здания из гранатомёта и танка, отстреливайся от банд и копов, заходи в магазины, рыбачь на пирсе, отдыхай в клубе «Неон» — и выясни, что случилось с Лёхой.</p>
+  <p>Один большой открытый мир: сюжет, магазины, рыбалка, гонки, разрушаемые здания, самолёт и игра с друзьями — всё сразу. Макс Северов приезжает в Неон-Сити искать пропавшего брата. Угоняй машины, сноси здания из гранатомёта и танка, отстреливайся от банд, смотри на летающие машины в Сити-Бэй, заходи в магазины, рыбачь на пирсе, отдыхай в клубе «Неон» — и выясни, что случилось с Лёхой.</p>
   <div class="keys">
     <b>WASD</b><span>ходьба / езда</span><b>Мышь</b><span>обзор, ЛКМ — огонь, ПКМ — прицел</span>
     <b>Shift</b><span>бег</span><b>Пробел</b><span>прыжок / ручник</span>
@@ -230,6 +228,7 @@ body.tch .keys{display:none}
   <p id="mpNote" style="font-size:12px;opacity:.75"></p>
   <p style="font-size:12px;opacity:.6">Тот же открытый мир и твой прогресс: видите друг друга, можно вместе ездить, летать, ломать дома и сражаться.</p>
 </div>
+<div id="lost" class="screen hide" style="z-index:99"><h2>Не хватило памяти</h2><p>Прогресс сохранён. Игра запустится снова с облегчённой графикой.</p><button id="lostBtn">Запустить снова</button></div>
 <div id="pause" class="screen hide">
   <h1>ПАУЗА</h1>
   <p id="pstat"></p>

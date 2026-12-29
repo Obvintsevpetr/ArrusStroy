@@ -114,6 +114,8 @@ const urlQ = new URLSearchParams(location.search).get('q');
 let QUAL = QNAMES.indexOf(urlQ), QAUTO = QUAL < 0;
 if (QAUTO) { let sv = null; try { sv = localStorage.getItem('nc3d_q'); } catch (e) { } if (sv && sv != 'auto') { QUAL = QNAMES.indexOf(sv); QAUTO = false; } else QUAL = isTouch ? 0 : 2; }
 if (QUAL < 0) QUAL = 1;
+// the last session was cut off by the browser (out of memory): start lighter
+let MEMSAFE = false; try { MEMSAFE = +localStorage.getItem('nc3d_run') > 0; if (MEMSAFE && QAUTO && QUAL) QUAL--; } catch (e) { }
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false });
 renderer.setPixelRatio(1);
 renderer.outputEncoding = THREE.sRGBEncoding;

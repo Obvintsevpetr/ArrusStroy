@@ -53,14 +53,16 @@ const MISSIONS = [
       const left = story.targets.filter(p => !p.dead).length;
       setObj(`Устрани бойцов «Зелёных» (${6 - left}/6)`, left ? PARK_C : null);
       if (!left) {
-        dialog([['Макс', 'У главаря записка... «Груз 200 — на склад №7. В.»'], ['Макс', '«В.» — Виктор?! Склад №7 на южной окраине...'], ['Макс', 'Чёрт, сирены! Копы уже здесь — нужно оторваться.']], () => complete());
+        dialog([['Макс', 'У главаря записка... «Груз 200 — на склад №7. В.»'], ['Макс', '«В.» — Виктор?! Склад №7 на южной окраине...'], ['Макс', 'Чёрт, моторы! Их дружки уже едут — нужно оторваться.']], () => complete());
         return 'wait';
       }
     } },
-  { title: 'Хвост', start() { heat = Math.max(heat, 3); lastCrime = time; setObj('Оторвись от полиции'); },
+  { title: 'Хвост', start() { story.away = 0; story.chase = 0; for (let i = 0; i < 2; i++) spawnGangCar(); setObj('Оторвись от машин «Зелёных»'); },
     update() {
-      setObj(wanted() ? 'Оторвись от полиции (уходи подальше от копов)' : 'Оторвись от полиции');
-      if (heat <= 0) { complete(); phoneLater([['📱 Неизвестный', 'Ищешь брата, Макс? Он у меня. Живой... пока.'], ['📱 Виктор', 'Приезжай на склад №7. Один. Поговорим о долгах семьи Северовых.'], ['Макс', 'Значит, всё-таки Виктор. Еду.']]); }
+      const dt = story.chase ? clamp(time - story.chase, 0, .1) : 0; story.chase = time; story.tail = (story.tail || 0) + dt;
+      const near = cars.filter(c => c.driver == 'gang' && !c.wreck && d2(c.x, c.z, player.x, player.z) < 95).length; story.away = near ? 0 : story.away + dt;
+      setObj(near ? `Оторвись от «Зелёных» или подбей их машины (на хвосте: ${near})` : 'Почти ушёл — не останавливайся');
+      if (story.away > 5 || story.tail > 90) { story.tail = 0; for (const c of cars) if (c.driver == 'gang') { c.driver = null; setDriverVisible(c, false); } complete(); phoneLater([['📱 Неизвестный', 'Ищешь брата, Макс? Он у меня. Живой... пока.'], ['📱 Виктор', 'Приезжай на склад №7. Один. Поговорим о долгах семьи Северовых.'], ['Макс', 'Значит, всё-таки Виктор. Еду.']]); }
     } },
   { title: 'Склад №7', start() {
       story.targets = [];

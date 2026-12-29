@@ -3,9 +3,7 @@
 // ============================================================
 let time = 0, tod = 0.66, state = 'menu', frameN = 0;
 const player = { x: 112, z: 118.5, y: 0, vy: 0, a: Math.PI, pitch: 0, hp: 100, armor: 0, money: 2000, bag: {}, mods: { sil: {}, ext: {} }, swim: false, chute: 0, car: null, dead: false, deadT: 0, rod: false, bob: 0, look: 0, lookT: 0, grounded: true, weapons: { pistol: { mag: 12, res: 36 } }, cur: 'pistol', holstered: true, reload: 0, boost: 0, speed: 0, enterT: 0 };
-let peds = [], heat = 0, lastCrime = -99, drunk = 0, camMode = 0, kills = 0, fishCaught = 0, fishing = null, shotCd = 0, hurtFlash = 0, shake = 0, aimHeld = false, kick = 0;
-const wanted = () => Math.ceil(heat - 0.001);
-function crime(a) { heat = Math.min(5, heat + a); lastCrime = time; }
+let peds = [], drunk = 0, camMode = 0, kills = 0, fishCaught = 0, fishing = null, shotCd = 0, hurtFlash = 0, shake = 0, aimHeld = false, kick = 0;
 function onLayout() { try { if (bm.open) { sizeBigMap(); drawBigMap(); } } catch (e) { } }
 
 // ---------------- peds ----------------
@@ -49,7 +47,7 @@ function killPed(p, byPlayer, dirx = 0, dirz = 0) {
   bloodFx(p.x, 1.1, p.z, 16, dirx, dirz); decal(p.x - Math.cos(p.a) * p.fallDir * 0.6, p.z - Math.sin(p.a) * p.fallDir * 0.6, R(0.9, 1.5), 0x4a0000, 0.03, true);
   if (!p.story && !p.gang && Math.random() < 0.8) dropCash(p.x + R(-1, 1), p.z + R(-1, 1), Math.floor(R(5, 80)));
   if (p.gang) dropCash(p.x, p.z, Math.floor(R(40, 150)));
-  if (byPlayer) { kills++; crime(p.gang ? 0.2 : p.cop ? 1.5 : 1); }
+  if (byPlayer) kills++;
   panic(p.x, p.z, 35);
   if (p.story && p.story != 'lexa' && !p.hidden) setTimeout(() => { if (p.removed || p.hidden) return; p.dead = false; p.deadT = 0; p.hp = 100; p.state = 'idle'; p.x = p.homeX ?? p.x; p.z = p.homeZ ?? p.z; }, 30000);
 }
@@ -58,16 +56,14 @@ function damagePed(p, dmg, head, dirx, dirz, byPlayer) {
   if (p.hp <= 0) { killPed(p, byPlayer, dirx, dirz); return; }
   p.flinch = 0.45; p.wound = 1;
   if (p.gang) { p.alert = 1; } else if (!p.keep || p.club) { p.state = Math.random() < 0.3 ? 'cower' : 'flee'; p.t = 7; p.fx = player.x; p.fz = player.z; p.spd = 3.8; say(p, pick(LINES.panic)); }
-  if (byPlayer && !p.gang) crime(0.3);
 }
 function explode(x, z, byPlayer) { explodeAt(x, .9, z, 1.7, byPlayer, { car: true }); }
 function destroyCar(c, byPlayer) {
   if (c.wreck) return; c.wreck = true; c.hp = 0; c.v *= 0.2;
   c.m.paint.material = burnt; c.m.glass.visible = false; c.m.hl.material = burnt; if (c.m.turret) c.m.turret.traverse(o => { if (o.isMesh) o.material = burnt; }); c.vyk = 5; setDriverVisible(c, false);
-  if (c.driver == 'ai' && byPlayer) { kills++; crime(1); }
-  if (c.driver == 'cop' && byPlayer) { crime(1.5); kills++; }
+  if ((c.driver == 'ai' || c.driver == 'gang' || c.fly) && byPlayer) kills++;
   if (c.driver == 'player') exitCar(true);
-  c.driver = null; c.fire = 6; explode(c.x, c.z, byPlayer);
+  c.driver = null; c.fire = 6; c.fly ? explodeAt(c.x, c.y + .8, c.z, 1.7, byPlayer, { car: true }) : explode(c.x, c.z, byPlayer);
 }
 function hurt(d) {
   if (player.dead) return; if (player.car && player.car.type == 'tank') d *= .3;
@@ -76,8 +72,8 @@ function hurt(d) {
   if (player.hp <= 0) { player.hp = 0; player.dead = true; player.deadT = 0; if (player.car) exitCar(true); fishing = null; if (crashCam) later(3.6, () => big('ВЫ ПОГИБЛИ', '', '#e22', 3)); else big('ВЫ ПОГИБЛИ', '', '#e22', 3.5); if (NET.active) netDied(); if (story.m < MISSIONS.length && story.m >= 1 && !story.next) { story.marker = null; cleanupMission(); story.failT = 0; story.restart = true; } }
 }
 function respawn() {
-  Object.assign(player, { dead: false, hp: 100, y: 0, vy: 0, x: HOSPITAL.x, z: HOSPITAL.z, a: Math.PI / 2, pitch: 0 }); if (NET.active) { const sp = pick([[110, 125], [216, 237], [36, 250], [156, 135], [282, 140], [60, 70]]); player.x = sp[0]; player.z = sp[1]; } player.money = Math.floor(player.money * 0.9); heat = 0;
-  for (const c of cars) if (c.driver == 'cop') removeCar(c); cars = cars.filter(c => !c.removed);
+  Object.assign(player, { dead: false, hp: 100, y: 0, vy: 0, x: HOSPITAL.x, z: HOSPITAL.z, a: Math.PI / 2, pitch: 0 }); if (NET.active) { const sp = pick([[110, 125], [216, 237], [36, 250], [156, 135], [282, 140], [60, 70]]); player.x = sp[0]; player.z = sp[1]; } player.money = Math.floor(player.money * 0.9);
+  for (const c of cars) if (c.driver == 'gang') removeCar(c); cars = cars.filter(c => !c.removed);
   toast('Больница: тебя подлатали за 10% наличных', 4);
   if (story.restart) { story.restart = false; if (story.m < MISSIONS.length) startMission(story.m); }
 }
@@ -115,7 +111,7 @@ function fire() {
     if (r.hit && r.hit.rp) { netHit(r.hit.rp.id, w.dmg * (r.hit.head ? w.head : 1), r.hit.head); hitAny = true; }
     else if (r.hit && r.hit.c && r.hit.c.remoteId) { netHit(r.hit.c.remoteId, w.dmg * 0.35, false); spark(_e.x, _e.y, _e.z, 5); }
     else if (r.hit && r.hit.p) { const p = r.hit.p; damagePed(p, w.dmg * (r.hit.head ? w.head : 1), r.hit.head, d.x, d.z, true); hitAny = true; }
-    else if (r.hit && r.hit.c) { const c = r.hit.c; c.hp -= w.dmg * 0.4; spark(_e.x, _e.y, _e.z, 5); if (c.driver == 'cop') crime(0.15); else if (c.driver == 'ai') { crime(0.08); c.panic = 5; } if (c.hp <= 0) destroyCar(c, true); }
+    else if (r.hit && r.hit.c) { const c = r.hit.c; c.hp -= w.dmg * 0.4; spark(_e.x, _e.y, _e.z, 5); if (c.driver == 'ai' || c.fly) c.panic = 5; if (c.hp <= 0) destroyCar(c, true); }
     else if (r.t < w.range - 0.5) { if (_e.y < 0.15) dust(_e.x, 0.05, _e.z, 3); else if (!bulletWall(_e, d, k)) spark(_e.x, _e.y, _e.z, 3); }
   }
   if (hitAny) { ui.cross.classList.add('hit'); setTimeout(() => ui.cross.classList.remove('hit'), 120); }
@@ -123,7 +119,7 @@ function fire() {
   muzzle.position.set(...v.muzzle).applyMatrix4(v.g.matrix); muzzle.visible = !quiet; muzzle.material.rotation = R(0, 7); muzzle.scale.setScalar(w.pellets > 1 ? 0.4 : 0.26); for (let i = 0; i < 2; i++) smoke(mz.x, mz.y, mz.z, _d.x * 2 + R3(-.3, .3), .3, _d.z * 2 + R3(-.3, .3), 0xc0bcb4, .07, R3(.3, .7), .5, .25); flashLight.position.copy(mz); if (!quiet) flashLight.intensity = Math.max(flashLight.intensity, 2.5);
   if (k == 'shotgun') { vmState.pumpT = 0.01; setTimeout(() => sfx.pump(), 250); }
   else { const ep = new THREE.Vector3(...v.eject); v.g.localToWorld(ep); const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())); ejectCasing(ep, right); }
-  if (!tir) panic(player.x, player.z, quiet ? 7 : 32); if (!tir && !quiet && !(peds.some(p => p.gang && !p.dead && d2(p.x, p.z, player.x, player.z) < 50))) crime(0.04);
+  if (!tir) panic(player.x, player.z, quiet ? 7 : 32);
   if (inv.mag == 0 && inv.res > 0) setTimeout(reload, 250);
 }
 function npcShoot(sx, sy, sz, acc, dmg, snd = 'pistol') {
@@ -192,7 +188,7 @@ function updateFishing(dt) {
 
 // ---------------- interaction context ----------------
 const dancers = [];
-function nearCar() { let best = null, bd = 1e9; for (const c of cars) { if (c.wreck || c.locked) continue; const dx = player.x - c.x, dz = player.z - c.z, ca = Math.cos(c.a), sa = Math.sin(c.a), lx = dx * ca + dz * sa, lz = -dx * sa + dz * ca; const ex = Math.max(0, Math.abs(lx) - c.L / 2), ez = Math.max(0, Math.abs(lz) - c.Wd / 2), d = Math.hypot(ex, ez); if (d < 1.3 && d < bd) { bd = d; best = c; } } return best; }
+function nearCar() { let best = null, bd = 1e9; for (const c of cars) { if (c.wreck || c.locked || c.fly || Math.abs((c.y || 0) - player.y) > 3) continue; const dx = player.x - c.x, dz = player.z - c.z, ca = Math.cos(c.a), sa = Math.sin(c.a), lx = dx * ca + dz * sa, lz = -dx * sa + dz * ca; const ex = Math.max(0, Math.abs(lx) - c.L / 2), ez = Math.max(0, Math.abs(lz) - c.Wd / 2), d = Math.hypot(ex, ez); if (d < 1.3 && d < bd) { bd = d; best = c; } } return best; }
 function context() {
   const ctx = {};
   if (state != 'play' || inDialog() || player.dead) return ctx;
@@ -216,7 +212,7 @@ function context() {
     else if (!sh && lookIt) { const it = lookIt; ctx.act = { label: it.label(), fn: () => { it.act(it); lookIt = null; } }; }
     else {
       for (const key of ['mihalych', 'viktor', 'bartender', 'bouncer']) { const p = npc[key]; if (p && !p.dead && !p.hidden && d2(player.x, player.z, p.x, p.z) < 2.6) { ctx.act = { label: '💬 Говорить', fn: () => talk(key) }; break; } }
-      if (!ctx.act) { const c = nearCar(); if (c) ctx.act = { label: c.type == 'tank' ? '🪖 В танк' : isJet(c) ? '✈️ В самолёт' : c.driver == 'ai' || c.driver == 'cop' ? '🚗 Угнать' : '🚗 Сесть', fn: () => carjack(c) }; }
+      if (!ctx.act) { const c = nearCar(); if (c) ctx.act = { label: c.type == 'tank' ? '🪖 В танк' : isJet(c) ? '✈️ В самолёт' : c.driver == 'ai' || c.driver == 'gang' ? '🚗 Угнать' : '🚗 Сесть', fn: () => carjack(c) }; }
       if (!ctx.act) { const e = storeEdge(); if (e) ctx.act = { label: '🚪 Войти: ' + (e.b.shop || 'магазин').toLowerCase(), fn: () => openStore(e.b, e.f, e.cell) }; }
     }
     if (player.hp < 100 && Object.values(player.bag).some(n => n > 0)) ctx.tEat = 1; if (player.chute > 0) ctx.tJump = 0;
@@ -232,17 +228,17 @@ function talk(key) {
     mihalych: () => { if (!player.rod) { player.rod = true; return [['Михалыч', 'Порыбачить хочешь? Держи удочку. Встань у края, жми F, а как клюнет — F ещё раз!']]; } return [['Михалыч', pick(['Клёв сегодня — загляденье!', 'Говорят, в заливе водится золотая рыбка. Я сорок лет ловлю — не видал.', 'Сом на рассвете берёт лучше всего.', 'Виктору не доверяй, сынок.'])]]; },
     viktor: () => [['Виктор', story.m >= MISSIONS.length ? '...' : 'Работа ждёт, Северов. Не трать моё время.']],
     bartender: () => [['Бармен', pick(['Что налить? Подходи к стойке — E.', 'Видел Лёху? Давно не заходил...', 'Сегодня DJ Жека жжёт!'])]],
-    bouncer: () => [['Охранник', wanted() ? 'С копами на хвосте не пущу.' : pick(['Проходи. Без глупостей.', 'Фейсконтроль пройден.', 'Внутри не стрелять.'])]],
+    bouncer: () => [['Охранник', pick(['Проходи. Без глупостей.', 'Фейсконтроль пройден.', 'Внутри не стрелять.'])]],
   };
   if (key == 'mihalych' && story.m == 2) return;
   if (key == 'viktor' && story.m == 0) return;
   dialog(L[key]());
 }
 function carjack(c) {
-  if (c.driver == 'ai' || c.driver == 'cop') {
-    const side = c.a - Math.PI / 2; const p = newPed(c.x + Math.cos(side) * 2.2, c.z + Math.sin(side) * 2.2, c.driver == 'cop' ? { cop: true, look: { female: false, shirt: 0x1a2a5a, longSleeve: true, hairStyle: 'cap', capCol: 0x10183a } } : {});
+  if (c.driver == 'ai' || c.driver == 'gang') {
+    const side = c.a - Math.PI / 2; const p = newPed(c.x + Math.cos(side) * 2.2, c.z + Math.sin(side) * 2.2, c.driver == 'gang' ? { look: GANG_LOOK } : {});
     p.state = 'flee'; p.t = 8; p.fx = player.x; p.fz = player.z; p.spd = 5; say(p, pick(LINES.car2));
-    crime(c.driver == 'cop' ? 1.5 : 0.7); toast(c.driver == 'cop' ? 'Угнал полицейскую машину! Безумец.' : 'Машина угнана!');
+    toast(c.driver == 'gang' ? 'Угнал машину «Зелёных»! Безумец.' : 'Машина угнана!');
   }
   enterCar(c);
 }
@@ -398,11 +394,11 @@ function pedAI(p, dt, pd) {
     }
     p.speed = Math.hypot(nx - p.x, nz - p.z) / dt; p.x = nx; p.z = nz;
   } else p.speed = 0;
-  for (const c of cars) if (Math.abs(c.x - p.x) < 4 && Math.abs(c.z - p.z) < 4) pushOutOfCar(p, 0.3, c);
+  for (const c of cars) if (Math.abs(c.x - p.x) < 4 && Math.abs(c.z - p.z) < 4 && !c.fly) pushOutOfCar(p, 0.3, c);
 }
 function robbery(p) {
   if (p.robbedT > time) return; p.robbedT = time + 120;
-  setTimeout(() => { if (p.dead) return; const amt = Math.floor(R(150, 400)); dropCash(p.x + Math.cos(p.a) * 1.2, p.z + Math.sin(p.a) * 1.2, amt); say(p, 'Забирай всё! Только не стреляй!'); crime(2); toast('Ограбление! Касса твоя, но копы уже едут'); }, 900);
+  setTimeout(() => { if (p.dead) return; const amt = Math.floor(R(150, 400)); dropCash(p.x + Math.cos(p.a) * 1.2, p.z + Math.sin(p.a) * 1.2, amt); say(p, 'Забирай всё! Только не стреляй!'); toast('Ограбление! Касса твоя'); }, 900);
 }
 function animPed(p, dt, pd) {
   poseClear(); let base, k = 9;
@@ -432,11 +428,13 @@ function animPed(p, dt, pd) {
 }
 
 // ---------------- update ----------------
-let stepT = 0, sirenT = 0;
+let stepT = 0; const okPos = { x: HOSPITAL.x, y: 0, z: HOSPITAL.z };
 function update(dt) {
   time += dt; frameN++;
   if (toastT > 0 && (toastT -= dt) <= 0) ui.toast.classList.add('hide');
   if (bigT > 0 && (bigT -= dt) <= 0) ui.big.classList.add('hide');
+  if (isFinite(player.x + player.y + player.z + player.vy + player.a)) { if (!player.dead) { okPos.x = player.x; okPos.y = player.y; okPos.z = player.z; } } else Object.assign(player, okPos, { vy: 0, a: 0, pitch: 0 }); if (!(player.hp >= 0)) player.hp = 0;
+  for (const c of cars) if (!isFinite(c.x + c.z + c.a + c.v + (c.y || 0))) { if (c === player.car) exitCar(true); removeCar(c); }
   updateBubbles(dt);
   if (inDialog()) { animDancers(dt); stepParticles(dt); return; }
   tod = (tod + dt / 1200) % 1;
@@ -444,8 +442,7 @@ function update(dt) {
   kick = smooth(kick, 0, 7, dt);
   storyUpdate(dt); updateRoute(dt); updateTrafficLights(time);
   if (player.dead) { player.deadT += dt; if (player.deadT > (crashCam ? 7.5 : 4)) { crashCam = null; respawn(); } }
-  if (time - lastCrime > 9 && heat > 0) { const nearCop = cars.some(c => c.driver == 'cop' && d2(c.x, c.z, player.x, player.z) < 40); heat = Math.max(0, heat - dt * (nearCop ? 0.03 : 0.22)); }
-  if (!player.dead && wanted() == 0 && player.hp < 100) player.hp = Math.min(100, player.hp + dt * 1.2);
+  if (!player.dead && hurtFlash <= 0 && !gangNear() && player.hp < 100) player.hp = Math.min(100, player.hp + dt * 1.2);
   camera.getWorldPosition(camPos); camera.getWorldDirection(camDir);
 
   // ---------- player
@@ -477,14 +474,12 @@ function update(dt) {
         const fx = Math.cos(player.a), fz = Math.sin(player.a), rx = -fz, rz = fx;
         let vx = (fx * mz + rx * mx) / Math.max(1, m) * sp, vz = (fz * mz + rz * mx) / Math.max(1, m) * sp;
         if (drunk > 0) { vx += Math.sin(time * 1.7) * 1.2; vz += Math.cos(time * 1.3) * 1.2; }
-        const outside = player.z > CLUB.z1 - 0.2, door = wanted() > 0 && outside;
         const nx = player.x + vx * dt, nz = player.z + vz * dt; swimOK = true;
-        if (!circleBlocked(nx, player.z, 0.3, door, player.y)) player.x = nx;
-        if (!circleBlocked(player.x, nz, 0.3, door, player.y)) player.z = nz; swimOK = false;
-        if (door && cg(player.x, player.z - 0.6) == 3 && Math.random() < 0.02) toast('Охранник: «С копами на хвосте не пущу!»');
+        if (!circleBlocked(nx, player.z, 0.3, false, player.y)) player.x = nx;
+        if (!circleBlocked(player.x, nz, 0.3, false, player.y)) player.z = nz; swimOK = false;
         player.bob += sp * dt * 1.7; stepT -= dt * sp; if (stepT <= 0 && player.grounded) { stepT = 2.4; sfx.step(sprint ? 1.4 : 1); }
       }
-      for (const c of cars) if (Math.abs(c.x - player.x) < 4 && Math.abs(c.z - player.z) < 4) pushOutOfCar(player, 0.3, c);
+      for (const c of cars) if (Math.abs(c.x - player.x) < 4 && Math.abs(c.z - player.z) < 4 && Math.abs((c.y || 0) - player.y) < 2) pushOutOfCar(player, 0.3, c);
       if ((keys.Space || tJump) && player.grounded) { player.vy = 5; player.grounded = false; }
       const fl = Math.max(floorAt(player.x, player.z, player.y), floorAt(player.x + .16, player.z, player.y), floorAt(player.x - .16, player.z, player.y), floorAt(player.x, player.z + .16, player.y), floorAt(player.x, player.z - .16, player.y));
       if (player.grounded && player.y > fl + .02 && player.y - fl < .45 && player.vy <= 0) { player.y = fl; player.vy = 0; } else { player.vy -= 15 * dt; player.y += player.vy * dt; }
@@ -499,34 +494,29 @@ function update(dt) {
   { const bd = bldAt(player.x, player.z); if (bd && bd.dirty && !bd.dead && !bd.col && frameN % 20 == 0) queueAround(bd, player.x, player.y + 1.5, player.z, 14); }
   for (let i = cash.length - 1; i >= 0; i--) { const m = cash[i]; m.m.rotation.y += dt * 3; m.m.position.y = floorAt(m.x, m.z, 1) + 0.3 + Math.sin(time * 4 + i) * 0.08; if (!player.dead && d2(m.x, m.z, player.x, player.z) < (player.car ? 3 : 1.4)) { player.money += m.amt; sfx.coin(); toast(`+$${m.amt}`, 1); scene.remove(m.m); cash.splice(i, 1); } }
 
-  // ---------- police
-  const want = wanted(), cops = cars.filter(c => c.driver == 'cop');
-  if (cops.length < Math.min(5, want + (want >= 3 ? 1 : 0)) && Math.random() < 0.015) spawnCop();
-  if (want > 0) { sirenT -= dt; if (sirenT <= 0 && cops.some(c => d2(c.x, c.z, player.x, player.z) < 90)) { sirenT = 0.5; sfx.siren(); } }
   // ---------- cars
   for (const c of cars) {
     if (c.removed || c.driver == 'remote') continue;
     const pd = d2(c.x, c.z, player.x, player.z);
     if (c.driver == 'ai') { aiCar(c, dt, pd); if (c.hp <= 0) destroyCar(c, false); }
-    else if (c.driver == 'cop') {
-      if (want == 0 && pd > 80) { removeCar(c); continue; }
+    else if (c.fly) { stepFlier(c, dt, pd); if (c.removed) continue; }
+    else if (c.driver == 'gang') { // «Зелёные» on the player's tail (mission 5)
       const des = Math.atan2(player.z - c.z, player.x - c.x), df = angDiff(des, c.a);
       let thr = pd > 14 ? 1 : (c.v > 1 ? -1 : 0), st = clamp(df * 2, -1, 1);
-      if (want == 0) { thr = 0.3; st = 0; }
       if (Math.abs(c.v) < 1 && thr > 0) c.stuck += dt; else c.stuck = Math.max(0, c.stuck - dt);
       if (c.stuck > 1.2) { c.rev = 1.3; c.stuck = 0; }
       if (c.rev > 0) { c.rev -= dt; thr = -1; st = -st; }
       driveCar(c, thr, st, dt, pd < 20 && Math.abs(c.v) > 8);
       c.shootCd -= dt;
-      if (want > 0 && !player.dead && pd < 45 && c.shootCd <= 0) { c.shootCd = R(0.8, 1.5) / (0.6 + want * 0.25); npcShoot(c.x, 1.5, c.z, 0.45 + want * 0.05, 8); }
+      if (!player.dead && pd < 45 && c.shootCd <= 0) { c.shootCd = R(0.7, 1.3); npcShoot(c.x, 1.5, c.z, .5, 7); }
       if (c.hp <= 0) destroyCar(c, true);
     } else if (isJet(c)) { if (c !== player.car) { stepLooseJet(c, dt); if (c.removed) continue; if (c.hp <= 0) { jetCrash(c, false); continue; } } }
     else if (c !== player.car) { driveCar(c, 0, 0, dt, true); if (c.hp <= 0) destroyCar(c, false); }
-    if (c.wreck) { c.fire -= dt; c.smoke -= dt; if (c.smoke <= 0 && pd < 120) { c.smoke = 0.12; part(c.x + R(-1, 1), 1.5, c.z + R(-1, 1), R(-.3, .3), R(1.5, 3), R(-.3, .3), c.fire > 0 ? 0xff7722 : 0x333333, c.fire > 0 ? 1 : 1.6, 1.4, 1.5, 0, c.fire > 0); } }
+    if (c.wreck) { c.fire -= dt; c.smoke -= dt; if (c.smoke <= 0 && pd < 120) { c.smoke = 0.12; part(c.x + R(-1, 1), (c.y || 0) + 1.5, c.z + R(-1, 1), R(-.3, .3), R(1.5, 3), R(-.3, .3), c.fire > 0 ? 0xff7722 : 0x333333, c.fire > 0 ? 1 : 1.6, 1.4, 1.5, 0, c.fire > 0); } }
     else if (c.hp < 35) { c.smoke -= dt; if (c.smoke <= 0 && pd < 120) { c.smoke = 0.15; part(c.x + Math.cos(c.a) * 2, 1, c.z + Math.sin(c.a) * 2, 0, 1.5, 0, c.hp < 15 ? 0xff8833 : 0x555555, 0.8, 1, 1.2, 0, c.hp < 15); } if (c.hp < 15) c.hp -= dt * 1.5; }
     if (c === player.car && c.v > 3 && Math.random() < dt * 8 * (keys.KeyW || keys.ArrowUp || joy.y < -0.3 ? 1 : 0.2)) part(c.x - Math.cos(c.a) * c.L / 2, 0.3, c.z - Math.sin(c.a) * c.L / 2, -Math.cos(c.a) * 0.5, 0.5, -Math.sin(c.a) * 0.5, 0x777777, 0.25, 0.8, 0.6, 0);
-    c.m.g.visible = pd < (c.m.jet ? 2500 : 330);
-    if (c.m.g.visible) syncCar(c, dt);
+    c.m.g.visible = pd < (c.m.jet ? 2500 : c.fly ? 1000 : 330);
+    if (c.m.g.visible) c.fly ? syncFlier(c, dt, pd) : syncCar(c, dt);
   }
   cars = cars.filter(c => !c.removed);
   for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
@@ -535,7 +525,7 @@ function update(dt) {
     if (dd < md && dd > 0) {
       const nx = (b.x - a.x) / dd, nz = (b.z - a.z) / dd, push = (md - dd) / 2;
       if (!carHits(a.x - nx * push, a.z - nz * push, a.a, a)) { a.x -= nx * push; a.z -= nz * push; } if (!carHits(b.x + nx * push, b.z + nz * push, b.a, b)) { b.x += nx * push; b.z += nz * push; }
-      const rel = Math.abs(a.v - b.v); if (rel > 7) { a.hp -= rel * 1.2; b.hp -= rel * 1.2; spark((a.x + b.x) / 2, 0.8, (a.z + b.z) / 2, 10); if (a.driver == 'player' || b.driver == 'player') { sfx.crash(); shake = 0.4; const o = a.driver == 'player' ? b : a; if (o.driver == 'cop') crime(0.4); else if (o.driver == 'ai') o.panic = 4; } }
+      const rel = Math.abs(a.v - b.v); if (rel > 7) { a.hp -= rel * 1.2; b.hp -= rel * 1.2; spark((a.x + b.x) / 2, 0.8, (a.z + b.z) / 2, 10); if (a.driver == 'player' || b.driver == 'player') { sfx.crash(); shake = 0.4; const o = a.driver == 'player' ? b : a; if (o.driver == 'ai') o.panic = 4; } }
       a.v *= 0.6; b.v *= 0.6;
     }
   }
@@ -569,7 +559,7 @@ function update(dt) {
   peds = peds.filter(p => !p.removed);
   if (alive < (LOWQ ? 30 : 42) && Math.random() < 0.3) spawnRandomPed(true);
   if (cars.filter(c => c.driver == 'ai').length < (LOWQ ? 14 : 18) && Math.random() < 0.05) spawnAICar(true);
-  if (cars.length > 40) { const j = cars.find(c => !c.driver && !c.mission && !c.locked && !c.keepJet && d2(c.x, c.z, player.x, player.z) > 140); if (j) removeCar(j); }
+  stepFlyTraffic(dt); if (cars.length - fliers.length > 40) { const j = cars.find(c => !c.driver && !c.mission && !c.locked && !c.keepJet && d2(c.x, c.z, player.x, player.z) > 140); if (j) removeCar(j); }
   // ---------- fx
   for (const d of decals) if (d.visible && d.userData.grow) { const t = d.userData.target; d.scale.x = Math.min(t, d.scale.x + dt * 0.35); d.scale.z = Math.min(t * 0.85, d.scale.z + dt * 0.3); if (d.scale.x >= t) d.userData.grow = false; }
   for (const c of casings) if (c.life > 0) { c.life -= dt; c.v.y -= 9.8 * dt; c.m.position.addScaledVector(c.v, dt); c.m.rotation.x += dt * 15; c.m.rotation.y += dt * 9; if (c.m.position.y < 0.02) { c.m.position.y = 0.02; c.v.y *= -0.35; c.v.x *= 0.6; c.v.z *= 0.6; } if (c.life <= 0) c.m.visible = false; }
@@ -657,7 +647,7 @@ function envUpdate() {
   // lights
   if (club) clubLights.forEach((l, i) => { reqLight(96 + Math.cos(t * .8 + i * 2.1) * 8, 6, 96 + Math.sin(t * .8 + i * 2.1) * 8, l.color, 3.4 + Math.sin(t * 6 + i) * 1.4, 26, 30); });
   else if (night > .08) { const R2 = 46 * 46; for (const p of lampPos) { const dx = p[0] - camPos.x, dz = p[1] - camPos.z, q = dx * dx + dz * dz; if (q < R2) reqLight(p[0], 6.05 + (p[2] || 0), p[1], 0xffd0a0, 3.0 * night * Math.min(1, (46 - Math.sqrt(q)) / 12), 19, 1); } if (d2(camPos.x, camPos.z, 96, 118) < 40) reqLight(96, 5.5, 118, 0xff4fd0, 3.2 * night, 22, 3); }
-  for (const c of cars) if (c.driver == 'cop' && d2(c.x, c.z, camPos.x, camPos.z) < 60) reqLight(c.x, 2.2, c.z, Math.floor(time * 8) % 2 ? 0xff2020 : 0x2050ff, 2.6, 20, 4); else if (c.wreck && c.fire > 0) reqLight(c.x, 1.8, c.z, 0xff7a28, 3 + Math.sin(t * 23) * .8, 16, 3);
+  for (const c of cars) if (c.wreck && c.fire > 0) reqLight(c.x, 1.8, c.z, 0xff7a28, 3 + Math.sin(t * 23) * .8, 16, 3);
   beams.forEach((b, i) => { b.rotation.x = Math.sin(t * 0.9 + i) * 0.6; b.rotation.z = Math.cos(t * 0.7 + i * 1.3) * 0.6; });
   discoBall.rotation.y = t * 0.8; updateInteriorLight(); commitLights();
   const clock = Math.floor(tod * 24 * 60); return `${String(Math.floor(clock / 60)).padStart(2, '0')}:${String(clock % 60).padStart(2, '0')}`;
@@ -745,12 +735,11 @@ function render(dt) {
   const jt = isJet(player.car) ? player.car : null; jetAudio(jt); jetHud(jt); jetReticle(jt); GPUP.flush();
   if (engine) { const on = player.car && !jt && !player.car.wreck && state == 'play'; const v = on ? Math.abs(player.car.v) : 0, gear = v % 12 / 12; engine.g.gain.value = on ? 0.05 + Math.min(0.06, v * 0.002) : 0; engine.o.frequency.value = 40 + gear * 60 + v * 1.2; engine.o2.frequency.value = (40 + gear * 60 + v * 1.2) * 0.5; engine.f.frequency.value = 300 + v * 25; }
   // HUD
-  const w = wanted(), kk = curW(), inv = kk ? player.weapons[kk] : null;
-  const hud = `${dmgStats.collapsed}|${player.car ? player.car.type : ''}|${dmgStats.voxels >> 6}|${player.money}|${Math.round(player.hp)}|${Math.round(player.armor)}|${w}|${kk}|${inv ? inv.mag + '/' + inv.res : ''}|${player.reload > 0}|${story.obj}|${clk}|${Math.floor(time * 2) % 2}|${Math.round(routeLen() / 5)}`;
+  const kk = curW(), inv = kk ? player.weapons[kk] : null;
+  const hud = `${dmgStats.collapsed}|${player.car ? player.car.type : ''}|${dmgStats.voxels >> 6}|${player.money}|${Math.round(player.hp)}|${Math.round(player.armor)}|${kk}|${inv ? inv.mag + '/' + inv.res : ''}|${player.reload > 0}|${story.obj}|${clk}|${Math.floor(time * 2) % 2}|${Math.round(routeLen() / 5)}`;
   if (hud != lastHud) {
     lastHud = hud;
     ui.money.textContent = '$' + player.money.toLocaleString('ru'); ui.hp.style.width = clamp(player.hp, 0, 100) + '%'; ui.hp.style.background = player.hp > 30 ? '#e33' : '#f80'; ui.arm.style.width = clamp(player.armor, 0, 100) + '%'; ui.arm.parentNode.style.display = player.armor > 0 ? '' : 'none';
-    let s = ''; for (let i = 0; i < 5; i++) s += i < w ? (Math.floor(time * 2) % 2 ? '<b>★</b>' : '<b style="color:#fff">★</b>') : '★'; ui.stars.innerHTML = s;
     if (kk) { ui.weap.classList.remove('hide'); ui.wname.textContent = WEAPONS[kk].icon + ' ' + WEAPONS[kk].name; ui.wammo.textContent = kk == 'hammer' ? '∞' : player.reload > 0 ? 'перезарядка…' : `${inv.mag} / ${inv.res}`; } else if (fishing) { ui.weap.classList.remove('hide'); ui.wname.textContent = '🎣 Удочка'; ui.wammo.textContent = `поймано: ${fishCaught}`; } else { ui.weap.classList.remove('hide'); const tk = player.car && player.car.type == 'tank'; ui.wname.textContent = tk ? '🪖 Танк · 100 мм' : '✋ Без оружия'; ui.wammo.textContent = tk ? '∞' : isTouch ? '' : 'Q / 1–9'; }
     ui.clock.textContent = '🕒 ' + clk;
     if (story.m >= MISSIONS.length && !RACE.on) story.obj = `Снесено зданий: ${dmgStats.collapsed} из ${blds.length + STRUCTS.filter(q => !q.keep).length} · выбито ${(dmgStats.voxels / 64).toFixed(0)} м³`;
@@ -800,7 +789,7 @@ function startGame(cont, mp) {
   const sv = cont ? load() : null;
   if (sv) { player.money = sv.money; player.rod = sv.rod; fishCaught = sv.fish || 0; kills = sv.kills || 0; story.m = sv.m; if (sv.weapons) { player.weapons = {}; for (const w in sv.weapons) if (WEAPONS[w]) player.weapons[w] = sv.weapons[w]; } player.armor = sv.armor || 0; player.bag = sv.bag || {}; if (sv.mods) player.mods = sv.mods; if (!player.weapons[player.cur]) player.cur = Object.keys(player.weapons)[0] || 'pistol'; }
   if (mp) { player.x = 110 + R(-6, 6); player.z = 125; }
-  fullArsenal(); tryLock();
+  fullArsenal(); tryLock(); try { localStorage.setItem('nc3d_run', 1); } catch (e) { }
   startMission(story.m); if (!cont || !sv) setTimeout(() => toast(isTouch ? 'Все пушки уже у тебя: кнопка оружия справа' : 'Все пушки уже у тебя: клавиши 1–9 и «−», колесо мыши', 5), 9000);
 }
 populate(); envUpdate(); updateEnv(true); updateRoofTex(); onResizeTargets();
@@ -811,12 +800,28 @@ $('bPMP').addEventListener('click', () => { $('pause').classList.add('hide'); $(
 const qSel = $('qSel'); if (qSel) { qSel.value = QAUTO ? 'auto' : QNAMES[QUAL]; qSel.addEventListener('change', () => { try { localStorage.setItem('nc3d_q', qSel.value); } catch (e) { } save(); location.reload(); }); }
 let last = performance.now();
 function frame(now) {
-  const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now; perfTick(raw);
+  requestAnimationFrame(frame); // booked first: an error in one frame must never stop the game
+  try { tick(now); frameBad = 0; } catch (e) { if (frameBad++ < 3) console.error(e); if (frameBad == 20) rescue(); }
+}
+let frameBad = 0;
+function rescue() { // the same error keeps coming back: drop what is in motion and put the player back on their feet
+  laterQ.length = fires.length = 0; crashCam = null; if (player.car) { const c = player.car; try { exitCar(true); } catch (e) { player.car = null; scene.add(camera); } if (!c.removed) removeCar(c); cars = cars.filter(q => q !== c); }
+  if (inspect) endInspect(); fishing = null; Object.assign(player, { x: HOSPITAL.x, z: HOSPITAL.z, y: 0, vy: 0, a: HPI, pitch: 0, look: 0, dead: false, hp: 100 });
+}
+function tick(now) {
+  const raw = (now - last) / 1000, dt = clamp(raw, 0, 0.05); last = now; perfTick(raw);
   if (state == 'play') update(dt);
   if (state != 'menu') netTick(dt);
   if (state == 'menu') { time += dt; animDancers(dt); const t = time * 0.05; camera.position.set(96 + Math.cos(t) * 70, 40, 140 + Math.sin(t) * 40); camera.lookAt(96, 5, 96); camera.getWorldPosition(camPos); envUpdate(); updateTrafficLights(time); stepParticles(dt); renderFrame(dt); }
   else render(state == 'play' ? dt : 0);
-  requestAnimationFrame(frame);
 }
+let gpuLost = false; // the phone took the graphics memory away: save, and start again with lighter graphics
+renderer.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault(); gpuLost = true; if (state != 'menu') save(); let n = 0; try { n = +sessionStorage.getItem('nc3d_lost') || 0; sessionStorage.setItem('nc3d_lost', n + 1); localStorage.setItem('nc3d_run', 1); if (QUAL) localStorage.setItem('nc3d_q', QNAMES[QUAL - 1]); } catch (e) { }
+  $('lost').classList.remove('hide'); if (n < 2) setTimeout(() => location.reload(), 1500);
+});
+$('lostBtn').addEventListener('click', () => location.reload());
+addEventListener('pagehide', () => { try { if (!gpuLost) localStorage.removeItem('nc3d_run'); } catch (e) { } if (state != 'menu') save(); });
+addEventListener('visibilitychange', () => { if (gpuLost) return; try { if (document.hidden) localStorage.removeItem('nc3d_run'); else if (state != 'menu') localStorage.setItem('nc3d_run', 1); } catch (e) { } });
 requestAnimationFrame(frame);
-window.__game = { FUEL_ST, weaponPanel, nearPump, save, HOLES, STRUCTS, ruinCollapse, jetSolid, jetFloor, obsAt, inShopItems: SHI, get lookIt() { return lookIt; }, basket, checkout, eat, startInspect, buyInspected, targets, get inspect() { return inspect; }, G, PU, spawnJets, RACE, terrH, castRay, jetCrash, shops: SHOPS, clock: v => { time = v; }, perf, scene, camera, blds, explodeAt, carve, startCollapse, dmgStats, pieces, falling, chunkQ, renderFrame, setWeather: () => 0, get dyn() { return dynScale; }, tankFire, placeCharge, detonate, voxFloor, floorAt, circleBlocked, mapImg, renderer, look, remotesInfo: () => [...remotes.values()].map(r => ({ id: r.id, n: r.name, x: r.x, z: r.z, car: r.carKey, dead: r.dead })), step: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); }, ctx: () => { const c = context(); return Object.assign({}, c, { act: c.act && c.act.label }); }, buy: (kind, id) => { openShop(kind); const it = SHOP_ITEMS[kind].find(q => q.id == id); const w = it.weapon ? WEAPONS[it.weapon] : null; buy(it, w ? (player.weapons[it.weapon] ? w.ammo[1] : w.price) : it.price); closeShop(); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, peds: peds.length, cars: cars.length }), setTod: v => tod = v, player, story, cars: () => cars, peds: () => peds, get heat() { return heat; }, set heat(v) { heat = v; }, startMission, enterCar, exitCar, interact, fishPress, npc, fire, completeNow: () => complete(), keys, get fishing() { return fishing; }, nextLine, inDialog, dancers, openMap, closeMap, openShop, closeShop, get route() { return route; }, selectWeapon, toggleHolster, context, get state() { return state; } };
+window.__game = { FUEL_ST, weaponPanel, nearPump, save, HOLES, STRUCTS, ruinCollapse, jetSolid, jetFloor, obsAt, inShopItems: SHI, get lookIt() { return lookIt; }, basket, checkout, eat, startInspect, buyInspected, targets, get inspect() { return inspect; }, G, PU, spawnJets, RACE, terrH, castRay, jetCrash, shops: SHOPS, clock: v => { time = v; }, perf, scene, camera, blds, explodeAt, carve, startCollapse, dmgStats, pieces, falling, chunkQ, renderFrame, setWeather: () => 0, get dyn() { return dynScale; }, tankFire, placeCharge, detonate, voxFloor, floorAt, circleBlocked, mapImg, renderer, look, remotesInfo: () => [...remotes.values()].map(r => ({ id: r.id, n: r.name, x: r.x, z: r.z, car: r.carKey, dead: r.dead })), step: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); }, ctx: () => { const c = context(); return Object.assign({}, c, { act: c.act && c.act.label }); }, buy: (kind, id) => { openShop(kind); const it = SHOP_ITEMS[kind].find(q => q.id == id); const w = it.weapon ? WEAPONS[it.weapon] : null; buy(it, w ? (player.weapons[it.weapon] ? w.ammo[1] : w.price) : it.price); closeShop(); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, peds: peds.length, cars: cars.length }), setTod: v => tod = v, player, story, cars: () => cars, peds: () => peds, fliers, FLY, rocks, shards, piles, damagePed, rescue, startMission, enterCar, exitCar, interact, fishPress, npc, fire, completeNow: () => complete(), keys, get fishing() { return fishing; }, nextLine, inDialog, dancers, openMap, closeMap, openShop, closeShop, get route() { return route; }, selectWeapon, toggleHolster, context, get state() { return state; } };

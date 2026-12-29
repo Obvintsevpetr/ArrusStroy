@@ -34,7 +34,6 @@ const sfx = {
   holster: () => noise(0.12, 1200, 0.1, 0, 'bandpass'),
   crash: () => { noise(0.45, 900, 0.5); tone(70, 0.3, 'square', 0.1); noise(0.3, 4000, 0.15, 0.05, 'highpass'); }, step: (v = 1) => noise(0.05, 500 + Math.random() * 300, 0.035 * v),
   win: () => [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, 0.3, 'triangle', 0.12, i * 0.12)), fail: () => [400, 300, 200].forEach((f, i) => tone(f, 0.35, 'sawtooth', 0.08, i * 0.2)),
-  siren: () => { tone(700, 0.25, 'square', 0.03, 0, 950); tone(950, 0.25, 'square', 0.03, 0.25, 700); },
   scream: (v = 1) => tone(R(700, 1000), 0.6, 'sawtooth', 0.03 * v, 0, R(400, 600)), door: () => { noise(0.08, 1500, 0.15); tone(90, 0.1, 'sine', 0.12, 0.05); },
   phone: () => { tone(1200, 0.15, 'sine', 0.1); tone(1200, 0.15, 'sine', 0.1, 0.3); }, ui: () => tone(880, 0.05, 'sine', 0.06),
 };
