@@ -73,7 +73,7 @@ function hurt(d) {
   if (player.dead) return; if (player.car && player.car.type == 'tank') d *= .3;
   if (player.armor > 0) { const a = Math.min(player.armor, d * 0.7); player.armor -= a; d -= a; }
   player.hp -= d; hurtFlash = 0.5; sfx.hit(); kick += 0.02;
-  if (player.hp <= 0) { player.hp = 0; player.dead = true; player.deadT = 0; if (player.car) exitCar(true); fishing = null; big('ВЫ ПОГИБЛИ', '', '#e22', 3.5); if (NET.active) netDied(); if (story.m < MISSIONS.length && story.m >= 1 && !story.next) { story.marker = null; cleanupMission(); story.failT = 0; story.restart = true; } }
+  if (player.hp <= 0) { player.hp = 0; player.dead = true; player.deadT = 0; if (player.car) exitCar(true); fishing = null; if (crashCam) later(3.6, () => big('ВЫ ПОГИБЛИ', '', '#e22', 3)); else big('ВЫ ПОГИБЛИ', '', '#e22', 3.5); if (NET.active) netDied(); if (story.m < MISSIONS.length && story.m >= 1 && !story.next) { story.marker = null; cleanupMission(); story.failT = 0; story.restart = true; } }
 }
 function respawn() {
   Object.assign(player, { dead: false, hp: 100, y: 0, vy: 0, x: HOSPITAL.x, z: HOSPITAL.z, a: Math.PI / 2, pitch: 0 }); if (NET.active) { const sp = pick([[110, 125], [216, 237], [36, 250], [156, 135], [282, 140], [60, 70]]); player.x = sp[0]; player.z = sp[1]; } player.money = Math.floor(player.money * 0.9); heat = 0;
@@ -213,15 +213,17 @@ function context() {
     else if (inClub(player.x, player.z) && d2(player.x, player.z, 96, 90) < 9.5) ctx.act = { label: '💸 Чаевые $50', fn: tipDancer };
     else if (inClub(player.x, player.z) && Math.abs(player.x - 83.5) < 2.2 && Math.abs(player.z - 96) < 11) ctx.act = { label: '🍸 Коктейль $20', fn: buyDrink };
     else if (sh && shopCtx(sh, ctx)) { }
+    else if (!sh && lookIt) { const it = lookIt; ctx.act = { label: it.label(), fn: () => { it.act(it); lookIt = null; } }; }
     else {
       for (const key of ['mihalych', 'viktor', 'bartender', 'bouncer']) { const p = npc[key]; if (p && !p.dead && !p.hidden && d2(player.x, player.z, p.x, p.z) < 2.6) { ctx.act = { label: '💬 Говорить', fn: () => talk(key) }; break; } }
       if (!ctx.act) { const c = nearCar(); if (c) ctx.act = { label: c.type == 'tank' ? '🪖 В танк' : isJet(c) ? '✈️ В самолёт' : c.driver == 'ai' || c.driver == 'cop' ? '🚗 Угнать' : '🚗 Сесть', fn: () => carjack(c) }; }
+      if (!ctx.act) { const e = storeEdge(); if (e) ctx.act = { label: '🚪 Войти: ' + (e.b.shop || 'магазин').toLowerCase(), fn: () => openStore(e.b, e.f, e.cell) }; }
     }
     if (player.hp < 100 && Object.values(player.bag).some(n => n > 0)) ctx.tEat = 1; if (player.chute > 0) ctx.tJump = 0;
     if (inspect) ctx.tFire = 0; else if (fishing) ctx.tFish = { idle: '🎣 Закинуть', cast: '…', wait: '🎣 Смотать', bite: '❗ ПОДСЕЧЬ', reel: '🌀', show: '🐟', slack: '…' }[fishing.st];
     else if (player.rod && canFishHere()) ctx.tFish = '🎣 Рыбачить';
   }
-  if (ctx.act) ctx.tAct = ctx.act.label;
+  fuelCtx(ctx); if (ctx.act) ctx.tAct = ctx.act.label;
   return ctx;
 }
 function interact() { const c = context(); if (c.act) c.act.fn(); }
@@ -316,7 +318,7 @@ function onPress(code) {
   if (code == 'KeyH' && player.car) { sfx.horn(); panic(player.x, player.z, 20); netSend({ t: 'horn' }); }
   if (code == 'KeyX') eat();
   if (code == 'KeyG' && !isJet(player.car)) detonate();
-  const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Minus'].indexOf(code); if (n >= 0 && player.weapons[WORDER[n]]) selectWeapon(WORDER[n]); else if (n >= 0) toast('Это оружие продаётся в «Калибре»');
+  const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Minus'].indexOf(code); if (n >= 0 && player.weapons[WORDER[n]]) selectWeapon(WORDER[n]); else if (n >= 0) toast('Такого оружия нет');
   if (code == 'Digit0' || code == 'Backquote') { player.holstered = true; sfx.holster(); }
 }
 if (isTouch) {
@@ -329,10 +331,10 @@ if (isTouch) {
   addEventListener('touchend', e => { for (const t of e.changedTouches) { if (t.identifier === jid) { jid = null; joy.on = false; joy.x = joy.y = 0; knob.style.left = ''; knob.style.top = ''; } if (t.identifier === lid) lid = null; } });
   const bind = (id, fn, up) => { const el = $(id); el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); el.classList.add('on'); fn(); }, { passive: false }); el.addEventListener('touchend', e => { e.preventDefault(); el.classList.remove('on'); if (up) up(); }, { passive: false }); };
   bind('tAct', () => { if (inDialog()) nextLine(); else interact(); }); bind('tFish', () => fishPress()); bind('tReload', () => reload()); bind('tCam', () => { camMode = 1 - camMode; player.look = 0; });
-  bind('tBoom', () => detonate()); bind('tEat', () => eat()); bind('tWeap', () => cycleWeapon(1)); bind('tMap', () => openMap()); bind('tPause', () => pauseGame()); bind('tHorn', () => { sfx.horn(); panic(player.x, player.z, 20); });
+  bind('tBoom', () => detonate()); bind('tEat', () => eat()); bind('tWeap', () => weaponPanel()); bind('tMap', () => openMap()); bind('tPause', () => pauseGame()); bind('tHorn', () => { sfx.horn(); panic(player.x, player.z, 20); });
   bind('tJump', () => { tJump = true; }, () => { tJump = false; }); bind('tFire', () => { if (inDialog()) nextLine(); tFire = true; }, () => tFire = false); bind('tBrake', () => tBrake = true, () => tBrake = false); bind('tBoost', () => tBoost = true, () => tBoost = false); bind('tRocket', () => tRocket = true, () => tRocket = false);
 }
-function pauseGame() { if (state != 'play') return; state = 'pause'; $('pause').classList.remove('hide'); $('pstat').innerHTML = `Миссия: ${story.m < MISSIONS.length ? MISSIONS[story.m].title : 'сюжет пройден'}<br>Деньги: $${player.money} · Убийств: ${kills} · Рыб поймано: ${fishCaught}<br>Снесено зданий: ${dmgStats.collapsed} из ${blds.length} · в рюкзаке: ${Object.values(player.bag).reduce((a, b) => a + b, 0)}`; $('bPMP').classList.toggle('hide', NET.active); if (document.exitPointerLock) document.exitPointerLock(); setClubMusic(false, 0); if (engine) engine.g.gain.value = 0; }
+function pauseGame() { if (state != 'play') return; state = 'pause'; $('pause').classList.remove('hide'); $('pstat').innerHTML = `Миссия: ${story.m < MISSIONS.length ? MISSIONS[story.m].title : 'сюжет пройден'}<br>Деньги: $${player.money} · Убийств: ${kills} · Рыб поймано: ${fishCaught}<br>Снесено зданий: ${dmgStats.collapsed} из ${blds.length + STRUCTS.filter(q => !q.keep).length} · в рюкзаке: ${Object.values(player.bag).reduce((a, b) => a + b, 0)}`; $('bPMP').classList.toggle('hide', NET.active); if (document.exitPointerLock) document.exitPointerLock(); setClubMusic(false, 0); if (engine) engine.g.gain.value = 0; }
 $('bResume').addEventListener('click', () => { $('pause').classList.add('hide'); state = 'play'; tryLock(); });
 
 // ---------------- ped AI ----------------
@@ -441,7 +443,7 @@ function update(dt) {
   if (drunk > 0) drunk -= dt; if (hurtFlash > 0) hurtFlash -= dt; if (shake > 0) shake -= dt; if (player.boost > 0) player.boost -= dt;
   kick = smooth(kick, 0, 7, dt);
   storyUpdate(dt); updateRoute(dt); updateTrafficLights(time);
-  if (player.dead) { player.deadT += dt; if (player.deadT > 4) respawn(); }
+  if (player.dead) { player.deadT += dt; if (player.deadT > (crashCam ? 7.5 : 4)) { crashCam = null; respawn(); } }
   if (time - lastCrime > 9 && heat > 0) { const nearCop = cars.some(c => c.driver == 'cop' && d2(c.x, c.z, player.x, player.z) < 40); heat = Math.max(0, heat - dt * (nearCop ? 0.03 : 0.22)); }
   if (!player.dead && wanted() == 0 && player.hp < 100) player.hp = Math.min(100, player.hp + dt * 1.2);
   camera.getWorldPosition(camPos); camera.getWorldDirection(camDir);
@@ -458,7 +460,7 @@ function update(dt) {
     if (player.car) {
       const c = player.car; let thr = mz, st = mx;
       if (joy.on && isTouch) { thr = clamp(-joy.y * 1.3, -1, 1); st = clamp(joy.x * 1.2, -1, 1); }
-      if (isJet(c)) driveJet(c, thr, st, dt); else driveCar(c, thr, st, dt, keys.Space || tBrake);
+      if (isJet(c)) driveJet(c, thr, st, dt); else driveCar(c, stepFuel(dt, thr), st, dt, keys.Space || tBrake);
       if (!player.car) { /* crashed or left */ } else {
       player.x = c.x; player.z = c.z;
       if (player.lookT > 0) player.lookT -= dt; else if (c.type != 'tank') player.look *= Math.pow(0.05, dt);
@@ -493,7 +495,7 @@ function update(dt) {
   }
   player.firedHeld = firing;
   player.speed = Math.hypot(player.x - px0, player.z - pz0) / dt;
-  updateFishing(dt); updateShops(dt); stepShells(dt); stepChute(dt); stepDestruction(dt);
+  updateFishing(dt); updateShops(dt); stepShells(dt); stepChute(dt); stepDestruction(dt); stepAfter(dt);
   { const bd = bldAt(player.x, player.z); if (bd && bd.dirty && !bd.dead && !bd.col && frameN % 20 == 0) queueAround(bd, player.x, player.y + 1.5, player.z, 14); }
   for (let i = cash.length - 1; i >= 0; i--) { const m = cash[i]; m.m.rotation.y += dt * 3; m.m.position.y = floorAt(m.x, m.z, 1) + 0.3 + Math.sin(time * 4 + i) * 0.08; if (!player.dead && d2(m.x, m.z, player.x, player.z) < (player.car ? 3 : 1.4)) { player.money += m.amt; sfx.coin(); toast(`+$${m.amt}`, 1); scene.remove(m.m); cash.splice(i, 1); } }
 
@@ -616,7 +618,7 @@ function updateInteriorLight() {
   if (sh && sh.kind == 'gun') { reqLight(sh.x1 - 2.4, 3.9, sh.z0 + 6, 0xe8f2ff, 3.4, 16, 30); reqLight(sh.x0 + 5.5, 3.7, sh.z0 + 3, 0xffe2b8, 3.2, 12, 30); }
   if (sh && !player.car) { interiorLight.position.set((sh.x0 + sh.x1) / 2, 3.9, (sh.z0 + sh.z1) / 2); interiorLight.distance = 26; interiorLight.intensity = 1.7; }
   else if (player.car && camMode == 0 && !player.car.m.turret) { const p = player.car.m.body.localToWorld(new THREE.Vector3(player.car.m.eye.x + 0.3, player.car.m.eye.y + 0.1, 0)); interiorLight.position.copy(p); interiorLight.distance = 2.2; interiorLight.intensity = envNight * 0.35; }
-  else if (bd && bd.dirty && !bd.dead && player.y < bd.roofY * VX) { interiorLight.position.set(camPos.x, camPos.y + .4, camPos.z); interiorLight.distance = 16; interiorLight.intensity = .35 + envNight * .5; }
+  else if (bd && bd.dirty && !bd.dead && player.y < bd.roofY * VX) { const so = inStore(); interiorLight.position.set(camPos.x, so ? 3.7 : camPos.y + .4, camPos.z); interiorLight.distance = so ? 18 : 16; interiorLight.intensity = so ? 1.3 : .35 + envNight * .5; }
   else interiorLight.intensity = 0;
 }
 const EC = { a: new THREE.Color(), b: new THREE.Color() };
@@ -711,7 +713,7 @@ function updateViewmodels(dt) {
 }
 function render(dt) {
   const clk = envUpdate();
-  if (isJet(player.car)) { jetCamera(player.car, Math.max(dt, .001)); }
+  if (player.dead && crashCam) crashCamera(dt); else if (isJet(player.car)) { jetCamera(player.car, Math.max(dt, .001)); }
   else if (player.car) {
     const c = player.car;
     if (camMode == 0) {
@@ -751,13 +753,13 @@ function render(dt) {
     let s = ''; for (let i = 0; i < 5; i++) s += i < w ? (Math.floor(time * 2) % 2 ? '<b>★</b>' : '<b style="color:#fff">★</b>') : '★'; ui.stars.innerHTML = s;
     if (kk) { ui.weap.classList.remove('hide'); ui.wname.textContent = WEAPONS[kk].icon + ' ' + WEAPONS[kk].name; ui.wammo.textContent = kk == 'hammer' ? '∞' : player.reload > 0 ? 'перезарядка…' : `${inv.mag} / ${inv.res}`; } else if (fishing) { ui.weap.classList.remove('hide'); ui.wname.textContent = '🎣 Удочка'; ui.wammo.textContent = `поймано: ${fishCaught}`; } else { ui.weap.classList.remove('hide'); const tk = player.car && player.car.type == 'tank'; ui.wname.textContent = tk ? '🪖 Танк · 100 мм' : '✋ Без оружия'; ui.wammo.textContent = tk ? '∞' : isTouch ? '' : 'Q / 1–9'; }
     ui.clock.textContent = '🕒 ' + clk;
-    if (story.m >= MISSIONS.length && !RACE.on) story.obj = `Снесено зданий: ${dmgStats.collapsed} из ${blds.length} · выбито ${(dmgStats.voxels / 64).toFixed(0)} м³`;
+    if (story.m >= MISSIONS.length && !RACE.on) story.obj = `Снесено зданий: ${dmgStats.collapsed} из ${blds.length + STRUCTS.filter(q => !q.keep).length} · выбито ${(dmgStats.voxels / 64).toFixed(0)} м³`;
     if (story.obj) { ui.obj.classList.remove('hide'); const md = navTarget() && route ? ` · ${Math.round(routeLen())} м` : ''; ui.obj.innerHTML = `<small>${story.m < MISSIONS.length ? 'Миссия ' + (story.m + 1) + ': ' + MISSIONS[story.m].title : 'Открытый мир'}</small>${story.obj}${md}`; } else ui.obj.classList.add('hide');
   }
   ui.street.textContent = streetName(player.x, player.z);
   const nav = navTarget() && route && !jt ? navInstruction() : ''; ui.navtip.textContent = nav; ui.navtip.classList.toggle('hide', !nav);
-  if (player.car && !jt) { ui.speed.classList.remove('hide'); ui.speed.innerHTML = Math.round(Math.abs(player.car.v) * 3.6) + '<small> км/ч</small><br><span>корпус ' + Math.max(0, Math.round(player.car.hp / CAR_TYPES[player.car.type].hp * 100)) + '%</span>'; } else ui.speed.classList.add('hide');
-  ui.dmg.style.opacity = hurtFlash > 0 ? Math.min(1, hurtFlash * 2) : (player.hp < 30 ? 0.35 + Math.sin(time * 5) * 0.15 : 0);
+  if (player.car && !jt) { ui.speed.classList.remove('hide'); ui.speed.innerHTML = Math.round(Math.abs(player.car.v) * 3.6) + '<small> км/ч</small><br><span>корпус ' + Math.max(0, Math.round(player.car.hp / CAR_TYPES[player.car.type].hp * 100)) + '%</span>' + (usesFuel(player.car) ? `<div class="fuel${player.car.fuel < 15 ? ' low' : ''}">⛽<u><b style="width:${Math.round(player.car.fuel)}%"></b></u></div>` : ''); } else ui.speed.classList.add('hide');
+  ui.dmg.style.opacity = crashCam ? 0 : hurtFlash > 0 ? Math.min(1, hurtFlash * 2) : (player.hp < 30 ? 0.35 + Math.sin(time * 5) * 0.15 : 0);
   const spread = kk ? (WEAPONS[kk].spread + clamp(player.speed / 6, 0, 1) * 0.02) * (aimHeld ? 0.35 : 1) : 0;
   ui.cross.style.display = (player.car && player.car.type == 'tank') || kk && !(player.car && camMode == 1) && vmState.ads < 0.9 ? 'block' : 'none'; ui.cross.style.setProperty('--g', (6 + spread * 500 + vmState.recoil * 8) + 'px');
   const ctx = context();
@@ -798,8 +800,8 @@ function startGame(cont, mp) {
   const sv = cont ? load() : null;
   if (sv) { player.money = sv.money; player.rod = sv.rod; fishCaught = sv.fish || 0; kills = sv.kills || 0; story.m = sv.m; if (sv.weapons) { player.weapons = {}; for (const w in sv.weapons) if (WEAPONS[w]) player.weapons[w] = sv.weapons[w]; } player.armor = sv.armor || 0; player.bag = sv.bag || {}; if (sv.mods) player.mods = sv.mods; if (!player.weapons[player.cur]) player.cur = Object.keys(player.weapons)[0] || 'pistol'; }
   if (mp) { player.x = 110 + R(-6, 6); player.z = 125; }
-  tryLock();
-  startMission(story.m);
+  fullArsenal(); tryLock();
+  startMission(story.m); if (!cont || !sv) setTimeout(() => toast(isTouch ? 'Все пушки уже у тебя: кнопка оружия справа' : 'Все пушки уже у тебя: клавиши 1–9 и «−», колесо мыши', 5), 9000);
 }
 populate(); envUpdate(); updateEnv(true); updateRoofTex(); onResizeTargets();
 if (load()) $('bFresh').classList.remove('hide');
@@ -817,4 +819,4 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__game = { save, jetSolid, jetFloor, obsAt, inShopItems: SHI, get lookIt() { return lookIt; }, basket, checkout, eat, startInspect, buyInspected, targets, get inspect() { return inspect; }, G, PU, spawnJets, RACE, terrH, castRay, jetCrash, shops: SHOPS, clock: v => { time = v; }, perf, scene, camera, blds, explodeAt, carve, startCollapse, dmgStats, pieces, falling, chunkQ, renderFrame, setWeather: () => 0, get dyn() { return dynScale; }, tankFire, placeCharge, detonate, voxFloor, floorAt, circleBlocked, mapImg, renderer, look, remotesInfo: () => [...remotes.values()].map(r => ({ id: r.id, n: r.name, x: r.x, z: r.z, car: r.carKey, dead: r.dead })), step: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); }, ctx: () => { const c = context(); return Object.assign({}, c, { act: c.act && c.act.label }); }, buy: (kind, id) => { openShop(kind); const it = SHOP_ITEMS[kind].find(q => q.id == id); const w = it.weapon ? WEAPONS[it.weapon] : null; buy(it, w ? (player.weapons[it.weapon] ? w.ammo[1] : w.price) : it.price); closeShop(); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, peds: peds.length, cars: cars.length }), setTod: v => tod = v, player, story, cars: () => cars, peds: () => peds, get heat() { return heat; }, set heat(v) { heat = v; }, startMission, enterCar, exitCar, interact, fishPress, npc, fire, completeNow: () => complete(), keys, get fishing() { return fishing; }, nextLine, inDialog, dancers, openMap, closeMap, openShop, closeShop, get route() { return route; }, selectWeapon, toggleHolster, context, get state() { return state; } };
+window.__game = { FUEL_ST, weaponPanel, nearPump, save, HOLES, STRUCTS, ruinCollapse, jetSolid, jetFloor, obsAt, inShopItems: SHI, get lookIt() { return lookIt; }, basket, checkout, eat, startInspect, buyInspected, targets, get inspect() { return inspect; }, G, PU, spawnJets, RACE, terrH, castRay, jetCrash, shops: SHOPS, clock: v => { time = v; }, perf, scene, camera, blds, explodeAt, carve, startCollapse, dmgStats, pieces, falling, chunkQ, renderFrame, setWeather: () => 0, get dyn() { return dynScale; }, tankFire, placeCharge, detonate, voxFloor, floorAt, circleBlocked, mapImg, renderer, look, remotesInfo: () => [...remotes.values()].map(r => ({ id: r.id, n: r.name, x: r.x, z: r.z, car: r.carKey, dead: r.dead })), step: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); }, ctx: () => { const c = context(); return Object.assign({}, c, { act: c.act && c.act.label }); }, buy: (kind, id) => { openShop(kind); const it = SHOP_ITEMS[kind].find(q => q.id == id); const w = it.weapon ? WEAPONS[it.weapon] : null; buy(it, w ? (player.weapons[it.weapon] ? w.ammo[1] : w.price) : it.price); closeShop(); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, peds: peds.length, cars: cars.length }), setTod: v => tod = v, player, story, cars: () => cars, peds: () => peds, get heat() { return heat; }, set heat(v) { heat = v; }, startMission, enterCar, exitCar, interact, fishPress, npc, fire, completeNow: () => complete(), keys, get fishing() { return fishing; }, nextLine, inDialog, dancers, openMap, closeMap, openShop, closeShop, get route() { return route; }, selectWeapon, toggleHolster, context, get state() { return state; } };

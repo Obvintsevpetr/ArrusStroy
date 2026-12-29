@@ -1,0 +1,24 @@
+// ============================================================
+// FUEL: every car burns petrol; pumps at two stations, a canister for an emergency; the whole arsenal in one panel
+// ============================================================
+const usesFuel = c => c && c.type != 'jet' && c.type != 'tank';
+const nearPump = (x, z, r = 5.5) => FUEL_ST.find(s => !s.S.dead && !s.S.col && s.pumps.some(p => d2(p[0], p[1], x, z) < r)) || null;
+function stepFuel(dt, thr) { // returns the throttle the engine can still give
+  const c = player.car; if (!usesFuel(c)) return thr; if (c.fuel === undefined) c.fuel = 80; if (NET.active && c.fuel < 12) c.lowT = c.lowT || 0;
+  if (c.pumping) { const s = nearPump(c.x, c.z, 7); if (!s || Math.abs(c.v) > 1.5 || c.fuel >= 100 || player.money < 1) { c.pumping = false; save(); toast(c.fuel >= 99.9 ? '⛽ Полный бак. Счастливого пути!' : player.money < 1 ? '⛽ Деньги кончились' : '⛽ Заправка прервана'); tone(1320, .2, 'sine', .07); } else { const q = Math.min(100 - c.fuel, dt * 24); c.fuel += q; c.due = (c.due || 0) + q * .8; while (c.due >= 1 && player.money > 0) { c.due--; player.money--; } if (Math.random() < dt * 9) tone(620 + Math.random() * 40, .03, 'square', .015); return 0; } }
+  const was = c.fuel; c.fuel = Math.max(0, c.fuel - dt * (.03 + Math.abs(thr) * .15 + Math.abs(c.v) * .0012));
+  if (was > 15 && c.fuel <= 15) { toast('⛽ Мало бензина. Заправка отмечена на карте значком ⛽', 4); tone(880, .15, 'square', .04); tone(880, .15, 'square', .04, .3); }
+  if (was > 0 && c.fuel <= 0) { toast(player.mods.can ? '⛽ Бак пуст. Остановись и залей канистру' : '⛽ Бак пуст. Дотолкай машину накатом или возьми другую', 5); noise(.7, 300, .15, 0, 'lowpass'); }
+  return c.fuel > 0 ? thr : 0;
+}
+function fuelCtx(ctx) { // actions near a pump
+  const c = player.car; if (c) { if (!usesFuel(c) || Math.abs(c.v) > 3) return; const s = nearPump(c.x, c.z, 6.5); if (c.pumping) ctx.act = { label: '⛽ Стоп (' + Math.round(c.fuel) + '%)', fn: () => { c.pumping = false; } }; else if (s && c.fuel < 97) ctx.act = { label: '⛽ Заправить: $' + Math.ceil((100 - c.fuel) * .8), fn: () => { c.v = 0; c.pumping = true; noise(.25, 1800, .08, 0, 'bandpass'); } }; else if (player.mods.can && c.fuel < 40) ctx.act = { label: '🛢 Залить канистру', fn: () => { player.mods.can--; c.fuel = Math.min(100, c.fuel + 45); sfx.splash && sfx.splash(.3); toast('Канистра залита: +45% бензина'); } }; return; }
+  if (!ctx.act && nearPump(player.x, player.z, 2.6)) ctx.act = { label: '🛢 Канистра бензина — $25', fn: () => pay(25, () => { player.mods.can = (player.mods.can || 0) + 1; toast(`Канистр: ${player.mods.can}. Зальёшь в любую машину, когда кончится бензин`, 4); }) };
+}
+// a station that is shot to pieces goes up in flames
+for (const s of FUEL_ST) s.S.onBreak = () => { const S = s.S; s.pumps.forEach((p, i) => later(.25 + i * .22, () => explodeAt(p[0], 1, p[1], 4.2, false, { car: true }))); fireAt(S.cx, 1, S.cz, 5, 45); fireAt(s.pumps[0][0], 1, s.pumps[0][1], 3.5, 40); };
+// fresh goods in the kiosks
+{ const G = new THREE.Group(); scene.add(G); for (const s of FUEL_ST) { const st = new Stock(), F = s.dir < 0 ? Math.PI : 0; for (let lv = 0; lv < 3; lv++) for (const o of fillShelf(st, [['oil', 'wash', 'colaP', 'kvas'], ['chips', 'nuts', 'crack', 'energy', 'cola', 'water'], ['choco', 'waf', 'coffee', 'beans', 'cook']][lv], s.kx + (F ? 2.6 : -2.6), s.kz, s.kx + (F ? -2.6 : 2.6), s.kz, .32 + lv * .5, F, { deep: 1, max: .4, k: lv })) { const f = FOOD[o.id]; SHI.store.push({ fix: 1, id: o.id, m: o, x: o.x, y: o.y + GOODS[o.id].h / 2, z: o.z, r: .09, reach: 2.6, label: () => `${f.icon} ${f.name} — $${f.price}`, act: it => buyDirect(it) }); } st.build(G); } farHide.push({ m: G, x: FUEL_ST[0].x, z: FUEL_ST[0].z, r: 400 }); }
+// ---------------- everybody owns the whole arsenal ----------------
+function fullArsenal() { for (const k of WORDER) if (!player.weapons[k]) player.weapons[k] = { mag: magOf(k), res: { rocket: 12, c4: 12, hammer: 1, sniper: 40, lmg: 300, shotgun: 48 }[k] ?? WEAPONS[k].mag * 6 }; }
+function weaponPanel(on = $('wpick').classList.contains('hide')) { const el = $('wpick'); el.classList.toggle('hide', !on); if (!on) return; el.innerHTML = ''; const add = (k, ic, nm, am) => { const b = document.createElement('div'); b.className = 'wp' + ((k || null) === curW() ? ' on' : ''); b.innerHTML = `<b>${ic}</b><span>${nm}</span><i>${am}</i>`; const go = e => { e.preventDefault(); e.stopPropagation(); weaponPanel(false); if (k) selectWeapon(k); else if (!player.holstered) { player.holstered = true; player.reload = 0; sfx.holster(); } }; b.addEventListener('touchstart', go, { passive: false }); b.addEventListener('mousedown', go); el.appendChild(b); }; add(null, '✋', 'Убрать', ''); for (const k of WORDER) if (player.weapons[k] && (!player.car || WEAPONS[k].oneHand)) { const w = WEAPONS[k], v = player.weapons[k]; add(k, w.icon, w.name, w.heavy == 'hammer' ? '∞' : v.mag + ' / ' + v.res); } }

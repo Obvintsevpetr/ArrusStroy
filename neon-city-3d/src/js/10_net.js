@@ -128,6 +128,7 @@ function onNetData(d) {
     case 'kill': { const k = d.killer == NET.myId ? NET.name : (remotes.get(d.killer) || {}).name || '???'; const v = (remotes.get(d.from) || {}).name || '???'; if (d.killer == NET.myId) { NET.kills++; big('+1 ФРАГ', `Ты убил ${v}`, '#7dff8a', 2); sfx.win(); } const r = remotes.get(d.killer); if (r) r.kills = (r.kills || 0) + 1; killFeed(`${k} 🔫 ${v}`); netBar(); break; }
     case 'chat': { const r = remotes.get(d.from); addChat(r ? r.name : '???', d.m, r ? r.color : '#fff'); break; }
     case 'boom': if ([d.x, d.y, d.z, d.r].every(isFinite) && d.r <= 6) { NET.lastAttacker = d.from; explodeAt(d.x, d.y, d.z, d.r, false, { remote: true }); } break;
+    case 'door': { const b = blds[d.b - 1]; if (b && /^[nsew]$/.test(d.f) && b.store[d.f] && Number.isInteger(d.c) && d.c >= 0 && d.c < (/[ns]/.test(d.f) ? b.nx : b.nz) >> 4) openStore(b, d.f, d.c, true); break; }
     case 'carve': if ([d.x, d.y, d.z, d.r].every(isFinite) && d.r <= 2) blastWorld(d.x, d.y, d.z, d.r, { small: true }); break;
     case 'col': { const b = blds[(d.b | 0) - 1]; if (b && !b.dead && !b.col && +d.y >= 0) { b.dirty = true; startCollapse(b, Math.min(b.roofY - 1, +d.y | 0), null, true); } break; }
     case 'horn': { const r = remotes.get(d.from); if (r && d2(r.x, r.z, player.x, player.z) < 80) sfx.horn(0.6); break; }

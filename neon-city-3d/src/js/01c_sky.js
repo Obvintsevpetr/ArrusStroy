@@ -2,7 +2,7 @@
 // SKY, SUN, IMAGE-BASED LIGHTING, LIGHT POOL
 // ============================================================
 const sun = new THREE.DirectionalLight(0xfff2d8, 3); scene.add(sun); scene.add(sun.target);
-const SHR = QUAL >= 3 ? 60 : QUAL == 2 ? 48 : 36, SHN = QUAL >= 3 ? 4096 : QUAL == 2 ? 2048 : 1024;
+const SHR = QUAL >= 3 ? 60 : QUAL == 2 ? 48 : 42, SHN = QUAL >= 3 ? 4096 : QUAL == 2 ? 2048 : 1536;
 sun.castShadow = true; sun.shadow.mapSize.set(SHN, SHN);
 { const sc = sun.shadow.camera; sc.left = -SHR; sc.right = SHR; sc.top = SHR; sc.bottom = -SHR; sc.near = 1; sc.far = 420; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; sun.shadow.radius = 1.6; }
 // ---- atmospheric scattering: Rayleigh + Mie + ozone, integrated on the CPU into a small sky table ----

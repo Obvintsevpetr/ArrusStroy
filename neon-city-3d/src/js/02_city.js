@@ -89,7 +89,7 @@ function building(x0, z0, x1, z1, h, style, color, streetFaces, opts = {}) {
   footprints.push({ x0, z0, x1, z1, h: H, kind: opts.kind || 'bld' }); return b;
 }
 function shopSign(x0, z0, x1, z1, f, bl) {
-  const [t, c] = shopNames[Math.floor(rnd() * shopNames.length)]; curBld = bl; pB.tag = metalB.tag = bl;
+  const [t, c] = shopNames[Math.floor(rnd() * shopNames.length)]; curBld = bl; bl.shop = t; pB.tag = metalB.tag = bl;
   const ac = pick([0xa02828, 0x2a6a3a, 0x30409a, 0xd0a020, 0x6a2a8a, 0x2a2a2a]), len = (f == 'n' || f == 's') ? x1 - x0 : z1 - z0, w = Math.min(7, len - 1);
   const aw = (px, pz, ry) => { const g = new THREE.PlaneGeometry(w, 1.5, 1, 1); g.rotateX(-Math.PI / 2 + .42); g.rotateY(ry); g.translate(px, 3.35, pz); const g2 = g.clone(); g2.index.array.reverse(); const n = g2.attributes.normal; for (let i = 0; i < n.array.length; i++) n.array[i] *= -1; withMid(pB, M_FABRIC, () => { pB.add(g, ac); pB.add(g2, ac); }); };
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, back = (x, z, ns) => metalB.box(x, 4.05, z, ns ? w * .8 + .2 : .16, .95, ns ? .16 : w * .8 + .2, 0x1a1c20);
@@ -260,7 +260,7 @@ function CLUB_POLES() { return [{ x: 92.8, z: 90.5 }, { x: 96, z: 87.5 }, { x: 9
   walls.box((x0 + x1) / 2, hh / 2, z0 + t / 2, x1 - x0, hh, t, wc); walls.box(x0 + t / 2, hh / 2, (z0 + z1) / 2, t, hh, z1 - z0, wc); walls.box(x1 - t / 2, hh / 2, (z0 + z1) / 2, t, hh, z1 - z0, wc);
   walls.box((x0 + dw0) / 2, hh / 2, z1 - t / 2, dw0 - x0, hh, t, wc); walls.box((dw1 + x1) / 2, hh / 2, z1 - t / 2, x1 - dw1, hh, t, wc); walls.box((dw0 + dw1) / 2, (hh + 3.2) / 2, z1 - t / 2, dw1 - dw0, hh - 3.2, t, wc);
   walls.box((x0 + x1) / 2, hh + 0.25, (z0 + z1) / 2, x1 - x0, 0.5, z1 - z0, 0x1a0624);
-  walls.mesh(vcMat, { cast: true, receive: true });
+  walls.mesh(vcMatH, { cast: true, receive: true });
   cgFill(x0, z0, x1, z0 + t, 1, hh); cgFill(x0, z0, x0 + t, z1, 1, hh); cgFill(x1 - t, z0, x1, z1, 1, hh);
   cgFill(x0, z1 - t, dw0, z1, 1, hh); cgFill(dw1, z1 - t, x1, z1, 1, hh); cgFill(dw0, z1 - t - 0.5, dw1, z1 + 0.5, 3, 0);
   footprints.push({ x0, z0, x1, z1, h: 9, kind: 'club' });
@@ -295,8 +295,7 @@ function CLUB_POLES() { return [{ x: 92.8, z: 90.5 }, { x: 96, z: 87.5 }, { x: 9
   bar.mesh(vcMat, { receive: true });
   cgFill(80.9, 84.8, 82.1, 107.2, 1, 1.2); cgFill(93, 79, 99, 80.6, 1, 1.2);
   for (const z of [83, 89, 101, 107]) { cgFill(111.6, z - 2, 113.3, z + 2, 1, 1); addPole(110, z, 0.65); }
-  const bottles = new Batch(); for (let s = 0; s < 2; s++) for (let i = 0; i < 26; i++) { const c = pick([0x3fdc6a, 0xd4af37, 0xff5a3f, 0x3fa0ff, 0xffffff, 0x8a3fff]); bottles.cyl(79.1, 2.45 + s * 0.9, 87 + i * 0.7, 0.06, 0.08, 0.4, 8, c); bottles.cyl(79.1, 2.75 + s * 0.9, 87 + i * 0.7, 0.025, 0.05, 0.2, 6, c); }
-  bottles.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+  const bottles = new Batch(); for (let s = 0; s < 2; s++) for (let i = 0; i < 26; i++) { const c = pick([0x3fdc6a, 0xd4af37, 0xff5a3f, 0x3fa0ff, 0xffffff, 0x8a3fff]); } // the random calls stay so that the city does not change; the bottles come from 06e_goods
   const djp = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.9), new THREE.MeshBasicMaterial({ map: signTex('DJ ЖЕКА', '#3fdcff'), toneMapped: false })); djp.position.set(96, 0.75, 80.55); scene.add(djp);
   const vipS = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.2), new THREE.MeshBasicMaterial({ map: signTex('VIP', '#ffd84f'), toneMapped: false })); vipS.position.set(113.3, 4, 95); vipS.rotation.y = -Math.PI / 2; scene.add(vipS);
   const barS = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.4), new THREE.MeshBasicMaterial({ map: signTex('БАР', '#ff3fd0'), toneMapped: false })); barS.position.set(78.7, 5, 96); barS.rotation.y = Math.PI / 2; scene.add(barS);
@@ -317,9 +316,10 @@ for (let i = 0; i < 6; i++) {
 
 // ---------------- SHOPS (enterable) ----------------
 const farHide = []; // small stuff that is only drawn near the camera
+const shopGlass = {};
 function makeShop(key, x0, z0, x1, z1, title, col, kind) {
   const hh = 4.6, t = 0.3, dx = (x0 + x1) / 2, dw = 1.2;
-  const B2 = new Batch(), goodsB = new Batch(), wc = kind == 'gun' ? 0x9a8a72 : 0xb9b4aa;
+  const B2 = new Batch(), wc = kind == 'gun' ? 0x9a8a72 : 0xb9b4aa;
   B2.box((x0 + x1) / 2, hh / 2, z0 + t / 2, x1 - x0, hh, t, wc); B2.box(x0 + t / 2, hh / 2, (z0 + z1) / 2, t, hh, z1 - z0, wc); B2.box(x1 - t / 2, hh / 2, (z0 + z1) / 2, t, hh, z1 - z0, wc);
   // front: low wall + top band + pillars, glass in between, door gap
   B2.box((x0 + x1) / 2, 0.35, z1 - t / 2, x1 - x0, 0.7, t, 0x2a2a2a); B2.box((x0 + x1) / 2, 3.9, z1 - t / 2, x1 - x0, 1.4, t, 0x2a2a2a);
@@ -332,7 +332,7 @@ function makeShop(key, x0, z0, x1, z1, title, col, kind) {
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 - 0.6, z1 - z0 - 0.6), mat(0xf4f4f0)); ceil.rotation.x = Math.PI / 2; ceil.position.set((x0 + x1) / 2, hh - 0.02, (z0 + z1) / 2); scene.add(ceil);
   for (let x = x0 + 2.5; x < x1 - 1.5; x += 4) for (let z = z0 + 2.5; z < z1 - 1.5; z += 4) glowB.box(x, hh - 0.06, z, 1.6, 0.04, 0.5, 0xffffff);
   // glass
-  const gw = (x1 - x0) / 2 - dw - .2, glass = new THREE.Mesh(mergeGeos([-1, 1].map(e => new THREE.PlaneGeometry(gw, 2.5).translate(e * (dw + gw / 2), 0, 0))), stdMat({ color: 0x9fc8e0, transparent: true, opacity: 0.22, roughness: 0.06, side: THREE.DoubleSide, depthWrite: false })); glass.position.set((x0 + x1) / 2, 1.95, z1 - t / 2); scene.add(glass);
+  const gw = (x1 - x0) / 2 - dw - .2, glass = new THREE.Mesh(mergeGeos([-1, 1].map(e => new THREE.PlaneGeometry(gw, 2.5).translate(e * (dw + gw / 2), 0, 0))), stdMat({ color: 0x9fc8e0, transparent: true, opacity: 0.22, roughness: 0.06, side: THREE.DoubleSide, depthWrite: false })); glass.position.set((x0 + x1) / 2, 1.95, z1 - t / 2); scene.add(glass); shopGlass[key] = glass;
   // door frame
   metalB.box(dx, 3.25, z1 + 0.02, dw * 2 + 0.2, 0.1, 0.2, 0x999999);
   addSign(title, col, (x0 + x1) / 2, 5.4, z1 + 0.08, 0, Math.min(10, x1 - x0 - 1), 1.3);
@@ -351,7 +351,7 @@ function makeShop(key, x0, z0, x1, z1, title, col, kind) {
         // goods stand in runs of the same product: boxes, tins, bottles
         for (const side of [-1, 1]) for (let z = sz0 + 0.1; z < sz1 - 0.3;) {
           const kindG = Math.floor(rnd() * 3), w = [R(.11, .19), .08, .085][kindG], hg = [R(.2, .32), .12, .27][kindG], c = pick([0x8c2f26, 0x2f5d7c, 0xb8923a, 0x3f6b3c, 0xa85a2c, 0xd9d2c0, 0x54406a, 0xc9b8a0, 0x7a1f2c, 0xe6e2d8, 0x2c4438]), n = 3 + Math.floor(rnd() * 5);
-          for (let k = 0; k < n && z < sz1 - .1; k++, z += w + .012) for (const dp of kindG ? [.40, .29] : [.33]) { const X = sx + side * dp, y = .32 + lv * .45; if (rnd() < .06) continue; if (!kindG) { goodsB.box(X, y + hg / 2, z, .22, hg, w, c); goodsB.box(X + side * .111, y + hg * .62, z, .003, hg * .3, w * .8, 0xe8e2d4); } else { goodsB.cyl(X, y + hg * (kindG == 2 ? .36 : .5), z, w / 2, w / 2, hg * (kindG == 2 ? .72 : 1), 8, c); if (kindG == 2) goodsB.cyl(X, y + hg * .86, z, .013, .03, hg * .28, 6, c); else goodsB.cyl(X, y + hg * .5, z, w / 2 + .001, w / 2 + .001, hg * .5, 8, 0xe8e2d4); } }
+          for (let k = 0; k < n && z < sz1 - .1; k++, z += w + .012) for (const dp of kindG ? [.40, .29] : [.33]) { rnd(); } // the goods themselves are in 07b_shops, the random calls keep the city the same
           z += .03;
         }
       }
@@ -360,7 +360,7 @@ function makeShop(key, x0, z0, x1, z1, title, col, kind) {
     // fridges on back wall
     for (let x = x0 + 1.2; x < x1 - 1.5; x += 1.4) {
       B2.box(x, 1.1, z0 + 0.4, 1.38, 2.2, 0.14, 0xeeeeee); B2.box(x, 2.24, z0 + .8, 1.4, .1, .95, 0xe4e6e8); B2.box(x, .1, z0 + .8, 1.4, .2, .95, 0xd0d4d8); for (const e of [-.69, .69]) B2.box(x + e, 1.15, z0 + .8, .04, 2.1, .95, 0xdfe2e4); for (let lv = 0; lv < 4; lv++) B2.box(x, .46 + lv * .45, z0 + .85, 1.34, .02, .72, 0xc8ccd0);
-      for (let lv = 0; lv < 4; lv++) for (let k = 0; k < 6; k++) B2.cyl(x - 0.5 + k * 0.2, 0.47 + lv * 0.45 + .13, z0 + (lv == 1 || lv == 2 ? .78 : 1.1), 0.042, 0.042, 0.26, 8, pick([0x9c2a22, 0x2f7a40, 0xc49a30, 0x2c5f8c, 0xb8602c, 0xd8d8d0]));
+      for (let k = 0; k < 24; k++) pick([0]);
     }
     cgFill(x0, z0, x1, z0 + 1.3, 1, 2.2);
     // counter by the door
@@ -372,8 +372,7 @@ function makeShop(key, x0, z0, x1, z1, title, col, kind) {
   } else {
     counter.x = x0 + 5.4; counter.z = z0 + 3.9; counter.clerk = { x: x0 + 5.4, z: z0 + 1.5, a: Math.PI / 2 };
   }
-  B2.mesh(vcMat, { receive: true, cast: true });
-  if (goodsB.list.length) farHide.push({ m: goodsB.mesh(vcMat, { receive: true, cast: false }), x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: 42 });
+  B2.mesh(vcMatH, { receive: true, cast: true });
   SHOPS[key] = { x0, z0, x1, z1, door: { x: dx, z: z1 }, counter, title, kind };
   POIS.push({ x: dx, z: z1 + 2, icon: kind == 'gun' ? '🔫' : '🛒', name: title, col });
 }

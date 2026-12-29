@@ -13,7 +13,7 @@ const noise3D = (() => { // tileable Perlin-Worley shape (R) and fine detail (G)
 const VOL = { c: null, l: null, u: { tN: { value: noise3D }, tShadow: { value: null }, shM: { value: new THREE.Matrix4() }, sunCol: skyU.sunCol, sunL: { value: new THREE.Color() }, ambC: { value: new THREE.Color() }, cover: skyU.cover, night: skyU.night, lp: { value: [] }, lc: { value: [] }, dens: { value: .01 }, shOn: { value: 1 }, sunV: { value: 1 } } };
 for (let i = 0; i < NPL; i++) { VOL.u.lp.value.push(new THREE.Vector4()); VOL.u.lc.value.push(new THREE.Vector3()); }
 const vU = (...k) => Object.assign(pU(...k), VOL.u, SKYT_U);
-const CSTEPS = [16, 26, 42, 64][QUAL];
+const CSTEPS = [22, 28, 42, 64][QUAL];
 const ppCloud = fsMat(`precision highp float; precision highp sampler3D; precision highp sampler2DArray; ${GLSL_NOISE} ${DEPTH_GLSL} ${SKYLUT_GLSL}
 uniform mat4 iV; uniform vec3 cam,uSun,sunL,ambC; uniform sampler3D tN; uniform float cover,night,uTime,t;
 const float CB=${CLOUD.base}.,CT=${CLOUD.top}.;
@@ -40,7 +40,8 @@ void main(){ vec3 pv=vpos(vUv); float d=texture2D(tD,vUv).r; vec3 w=(iV*vec4(pv,
   #endif
  } gl_FragColor=vec4(L,1.); }`, vU('tD', 'iP', 'P', 'iV', 'cam', 't', 'inside'), Object.assign({ SS: QUAL >= 3 ? 28 : QUAL == 2 ? 18 : 10, NL: NPL }, QUAL >= 1 ? { LAMPS: 1 } : {}));
 function renderVolumes() {
-  const u = VOL.u; FSQ.draw(ppCloud, PP.vol);
+  const u = VOL.u; FSQ.draw(ppCloud, PP.vol); if (PP.vol2) { PU.tC.value = PP.vol.texture; PU.px.value.set(1 / PP.vol.width, 1 / PP.vol.height); FSQ.draw(ppSoft4, PP.vol2); }
   if (ppShaft) { u.tShadow.value = sun.shadow.map ? sun.shadow.map.texture : null; u.shM.value.copy(sun.shadow.matrix); u.shOn.value = u.tShadow.value && sun.intensity > .4 ? 1 : 0; for (let i = 0; i < NPL; i++) { const l = poolL[i]; u.lp.value[i].set(l.position.x, l.position.y, l.position.z, l.intensity > 0 ? Math.min(l.distance, 16) ** 2 : 0); u.lc.value[i].set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity); } FSQ.draw(ppShaft, PP.sh1); PU.tC.value = PP.sh1.texture; PU.px.value.set(1 / PP.sh1.width, 1 / PP.sh1.height); FSQ.draw(ppSoft, PP.sh2); }
 }
 const ppSoft = fsMat('varying vec2 vUv; uniform sampler2D tC; uniform vec2 px; void main(){ vec3 s=vec3(0.); for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) s+=texture2D(tC,vUv+vec2(x,y)*px*1.3).rgb; gl_FragColor=vec4(s/9.,1.); }', pU('tC', 'px'));
+const ppSoft4 = fsMat('varying vec2 vUv; uniform sampler2D tC; uniform vec2 px; void main(){ vec4 s=texture2D(tC,vUv)*4.; for(int i=0;i<4;i++){ vec2 o=vec2(i<2?-1.:1.,mod(float(i),2.)*2.-1.); s+=texture2D(tC,vUv+o*px); s+=2.*texture2D(tC,vUv+(i<2?vec2(o.y,0.):vec2(0.,o.y))*px); } gl_FragColor=s/16.; }', pU('tC', 'px'));

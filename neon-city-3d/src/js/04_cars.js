@@ -147,7 +147,7 @@ function newCar(x, z, a, driver, col, type) {
   type = type || (driver == 'cop' ? 'cop' : pick(['sedan', 'sedan', 'sedan', 'sport', 'van', 'taxi', 'sedan']));
   col = col ?? (type == 'cop' ? 0xf4f4f4 : type == 'taxi' ? 0xf2c200 : pick(carCols));
   const m = makeCarMesh(col, type), T = CAR_TYPES[type];
-  const c = { m, x, z, a, v: 0, driver, type, col, L: T.L, Wd: T.Wd, maxV: T.maxV, acc: T.acc, hp: T.hp, wreck: false, wp: [], ix: 0, iy: 0, dir: 0, stuck: 0, rev: 0, shootCd: R(1, 2), smoke: 0, honk: 0, steer: 0, wheelRot: 0, fire: 0, pitch: 0, roll: 0, lastV: 0, braking: false, yawRate: 0 };
+  const c = { m, x, z, a, v: 0, driver, type, col, L: T.L, Wd: T.Wd, maxV: T.maxV, acc: T.acc, hp: T.hp, wreck: false, wp: [], ix: 0, iy: 0, dir: 0, stuck: 0, rev: 0, shootCd: R(1, 2), smoke: 0, honk: 0, steer: 0, wheelRot: 0, fire: 0, pitch: 0, roll: 0, lastV: 0, braking: false, yawRate: 0, fuel: 45 + Math.random() * 55 };
   setDriverVisible(c, driver == 'ai' || driver == 'cop');
   cars.push(c); syncCar(c, 0); return c;
 }

@@ -43,7 +43,7 @@ function procVox(b, x, y, z) {
   const cx = (x + 1) & 31, cz = (z + 1) & 31; if ((cx < 2) && (cz < 2) && x > 3 && z > 3 && x < nx - 4 && z < nz - 4) return V_COL;
   if (!lv && (b.store.n || b.store.s || b.store.e || b.store.w)) { // open shop floor
     const rx = x >> 3, rz = z >> 3, q = ih(rx, rz, b.seed); const ix = x & 7, iz = z & 7;
-    if (q < 0.3 && ix >= 2 && ix < 5 && iz >= 1 && ly < 7) return ly == 1 || ly == 3 || ly == 5 || ix == 3 ? V_FURN + 1 : (ih(x, y, z) < 0.55 ? V_FURN + Math.floor(ih(x, z, y) * 8) : 0);
+    if (q < 0.3 && ix >= 2 && ix < 5 && iz >= 1 && ly < 8) return ly == 1 || ly == 4 || ly == 7 || ix == 3 ? V_FURN + 1 : 0;
     return ly == GF - 1 ? 0 : 0;
   }
   // rooms: corridor in the middle, partitions every 4 or 8 m
@@ -116,7 +116,7 @@ const FACADE_BODY = `
     else if(tm==tt.z){ ic=wallC; vec2 b=vec2(hp.x-.6-r1*1.6,hp.y); if(b.x>0.&&b.x<.95&&b.y<2.15) ic=vec3(.30,.19,.11)*(.8+.4*step(.1,min(b.x,.95-b.x))); vec2 pp=abs(vec2(hp.x-2.9,hp.y-1.75)); if(pp.x<.42&&pp.y<.3) ic=.25+.5*cos(6.28*(r4+hp.x*.3+vec3(0.,.4,.7))); }
     else ic=wallC*.85;
     // furniture layer
-    float zf=1.4+r1*1.6; float tf=zf/d.z; if(tf<tm){ vec3 f=ro+d*tf; float hh=0.; vec3 fc; if(store){ float sh=step(.15,fract(f.x*.5)); hh=(1.2+.5*h11(floor(f.x*.5)+seed))*sh; float it=h21(floor(vec2(f.x*7.,f.y*3.2))+id); vec3 gc=.42+.30*cos(6.28*(it*.55+vec3(0.,.12,.24))); gc=mix(vec3(dot(gc,vec3(.33))),gc,.75); fc=mix(vec3(.62,.60,.56),gc,step(.14,fract(f.y*3.2))*step(.06,fract(f.x*7.)))*(.55+.45*h11(it*91.)); } else if(kind<.5){ float k=fract(f.x*.5+r2); hh=k<.62?.78:0.; fc=vec3(.42,.36,.30); if(k>.18&&k<.38){ hh=1.22; fc=f.y>.84?vec3(.02,.03,.04):fc; } if(k>.7&&k<.8){ hh=1.15; fc=vec3(.05,.06,.08); } } else { float k=f.x-.5-r4*1.2; if(k>0.&&k<1.9){ hh=k<.22||k>1.68?.72:(f.y<.5?.5:.92); fc=.32+.26*cos(6.28*(r3+vec3(.1,.4,.65))); } else if(k>2.0&&k<2.35){ hh=1.5; fc=f.y>1.15?vec3(1.,.8,.5)*1.4:vec3(.12); if(f.y<1.15&&abs(k-2.17)>.02) hh=0.; } } if(f.y<hh){ ic=fc; tm=tf; hp=f; } }
+    float zf=1.4+r1*1.6; float tf=zf/d.z; if(tf<tm){ vec3 f=ro+d*tf; float hh=0.; vec3 fc; if(store){ float sh=step(.15,fract(f.x*.5)); hh=(1.2+.5*h11(floor(f.x*.5)+seed))*sh; vec2 sl=vec2(f.x*7.,f.y*3.2),sf=fract(sl); float it=h21(vec2(floor(sl.x/3.),floor(sl.y))+id); float ix=floor(it*32.); fc=vec3(.50,.48,.44)*(sf.y<.10?1.35:.42); if(sf.y>.10){ vec2 su=(vec2(mod(ix,8.),3.-floor(ix/8.))+vec2(clamp(sf.x,.02,.98),clamp((sf.y-.10)/.90,.01,.985)))/vec2(8.,4.); float lod=log2(max(1.,fw.x*7.*128.*1.2)); vec4 pr=textureLod(uProd,su,lod); fc=mix(fc,pr.rgb*pr.rgb/max(pr.a*pr.a,.05)*1.15,smoothstep(.15,.7,pr.a)); } else if(fract(f.x*7./3.)>.3&&fract(f.x*7./3.)<.6) fc=vec3(.85,.80,.55); } else if(kind<.5){ float k=fract(f.x*.5+r2); hh=k<.62?.78:0.; fc=vec3(.42,.36,.30); if(k>.18&&k<.38){ hh=1.22; fc=f.y>.84?vec3(.02,.03,.04):fc; } if(k>.7&&k<.8){ hh=1.15; fc=vec3(.05,.06,.08); } } else { float k=f.x-.5-r4*1.2; if(k>0.&&k<1.9){ hh=k<.22||k>1.68?.72:(f.y<.5?.5:.92); fc=.32+.26*cos(6.28*(r3+vec3(.1,.4,.65))); } else if(k>2.0&&k<2.35){ hh=1.5; fc=f.y>1.15?vec3(1.,.8,.5)*1.4:vec3(.12); if(f.y<1.15&&abs(k-2.17)>.02) hh=0.; } } if(f.y<hh){ ic=fc; tm=tf; hp=f; } }
     vec3 rel=hp-vec3(lampP.x,HR-.2,lampP.y); float ld=1./(.6+dot(rel,rel)*.28); 
     float litF=store?.86:kind<.5?.42:.46; bool lit=r1<litF; vec3 lc=store?mix(vec3(1.,.93,.82),vec3(1.,.78,.5),step(.6,r2)):kind<.5?mix(vec3(.86,.95,1.),vec3(1.,.9,.74),step(.55,r2)):mix(vec3(1.,.72,.42),vec3(1.,.86,.66),r2); if(kind>.5&&!store&&r4>.93) lc=mix(vec3(.35,.5,1.),vec3(1.,.3,.7),step(.965,r4));
     float lamp=lit?(store?mix(.55,1.7,uNight):mix(.0,1.35,uNight)):0.; vec3 day=uAmb*(1.15*exp(-hp.z*.42)); E=ic*(lc*lamp*(ld*1.6+.12)+day*.55);
@@ -127,8 +127,9 @@ const FACADE_BODY = `
     E*=(1.-fmA)*(1.-.75*fre); wc=mix(wc,mix(F0*dirt,frC,fmA),cov); rg=mix(rg,mix(.045+.05*dirt,.5,fmA),cov); met=mix(met,1.-fmA,cov); vec2 pane=vec2(floor((p.x-w.x)*.99),fl)+id; nn=mix(nn,(h22(pane)-.5)*.022*(1.-fmA),cov); ao=mix(ao,mix(1.,.8,fmA)*smoothstep(-.02,.28,w.w-p.y+.02),cov*(1.-.0)); 
    } }
   diffuseColor.rgb=wc; g_rough=rg; g_ao=ao; g_metal=met; g_n=T*nn.x+B*nn.y; totalEmissiveRadiance+=E*cov; } }`;
-const FATTR = { vpars: 'attribute vec2 fuv; attribute vec4 fA; varying vec2 vFuv; varying vec4 vFA;', vmain: 'vFuv=fuv; vFA=fA;', fpars: 'varying vec2 vFuv; varying vec4 vFA;  float box4(vec4 r,vec2 p,vec2 f){ return smoothstep(r.x-f.x,r.x+f.x,p.x)*smoothstep(r.z+f.x,r.z-f.x,p.x)*smoothstep(r.y-f.y,r.y+f.y,p.y)*smoothstep(r.w+f.y,r.w-f.y,p.y); } uniform vec3 uAmb; uniform float uClip;', detail: false, body: FACADE_BODY, fclip: 'if(vWP.y<uClip) discard;' };
-const mkBldMat = () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }); m.userData.uniforms = { uClip: { value: -99 } }; return patchStd(m, Object.assign({ id: 'bld' }, FATTR)); };
+const FATTR = { vpars: 'attribute vec2 fuv; attribute vec4 fA; varying vec2 vFuv; varying vec4 vFA;', vmain: 'vFuv=fuv; vFA=fA;', fpars: 'varying vec2 vFuv; varying vec4 vFA;  float box4(vec4 r,vec2 p,vec2 f){ return smoothstep(r.x-f.x,r.x+f.x,p.x)*smoothstep(r.z+f.x,r.z-f.x,p.x)*smoothstep(r.y-f.y,r.y+f.y,p.y)*smoothstep(r.w+f.y,r.w-f.y,p.y); } uniform vec3 uAmb; uniform float uClip; uniform sampler2D uProd;', detail: false, body: FACADE_BODY, fclip: 'if(vWP.y<uClip) discard;' };
+const PRODU = { value: null };
+const mkBldMat = () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }); m.userData.uniforms = { uClip: { value: -99 }, uProd: PRODU }; return patchStd(m, Object.assign({ id: 'bld' }, FATTR)); };
 const bldMat = mkBldMat();
 // ---------------- geometry building ----------------
 class QuadBuf {

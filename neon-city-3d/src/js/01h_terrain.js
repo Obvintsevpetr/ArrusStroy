@@ -21,7 +21,7 @@ const deckH = (b, x) => { const u = (x - b.x0) / (b.x1 - b.x0), e = Math.min(1, 
 // ---- colliders of the outer world (towers, hangars, houses): 32 m hash ----
 const OBS = new Map(), OBS_LIST = [];
 function addObs(o) { if (o.r) { o.x0 = o.x - o.r; o.x1 = o.x + o.r; o.z0 = o.z - o.r; o.z1 = o.z + o.r; } o.y0 = o.y0 ?? -50; OBS_LIST.push(o); for (let i = Math.floor(o.x0 / 32); i <= Math.floor(o.x1 / 32); i++) for (let j = Math.floor(o.z0 / 32); j <= Math.floor(o.z1 / 32); j++) { const k = i * 4096 + j; if (!OBS.has(k)) OBS.set(k, []); OBS.get(k).push(o); } return o; }
-function obsAt(x, z, y) { const l = OBS.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (l) for (const o of l) { if (y !== undefined && (y < o.y0 || y > o.h)) continue; if (o.r ? (x - o.x) ** 2 + (z - o.z) ** 2 < o.r * o.r : x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1) return o; } return null; }
+function obsAt(x, z, y) { const l = OBS.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (l) for (const o of l) { if (y !== undefined && (y < o.y0 || y > o.h || o.S && o.S.holes && o.S.holes.length && inHole(o.S, x, y, z))) continue; if (o.r ? (x - o.x) ** 2 + (z - o.z) ** 2 < o.r * o.r : x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1) return o; } return null; }
 const inGrid = (x, z) => x >= 0 && z >= 0 && x < WX && z < WZ;
 let swimOK = false; // only the player can swim
 function outCode(x, z) { if (Math.abs(x - TX0 - TSIZE / 2) > TSIZE / 2 - 40 || Math.abs(z - TZ0 - TSIZE / 2) > TSIZE / 2 - 40) return 1; const o = obsAt(x, z); if (o && o.y0 < 6) return 1; if (bridgeAt(x, z)) return 0; return terrH(x, z) < SEA_Y - .55 ? 2 : 0; }
@@ -34,9 +34,9 @@ const TERR_GLSL = `uniform sampler2D uTerr; const vec3 TO=vec3(${TX0}.,${TZ0}.,$
 // ---------------- the land itself ----------------
 const RUNWAY = { x0: -640, x1: 235, z: 440, hw: 20 }, APRON = { x0: 40, z0: 340, x1: 235, z1: 412 };
 const TERRAIN_BODY = `{ vec2 p=vWP.xz; float D=distance(vWP,cameraPosition); float e=${TC}.; float hx=terrT(p+vec2(e,0.))-terrT(p-vec2(e,0.)),hz=terrT(p+vec2(0.,e))-terrT(p-vec2(0.,e)); vec3 N=normalize(vec3(-hx,2.*e,-hz)); float h=vWP.y;
- float big=fbm2(p*.011),mid=fbm2(p*.07),fine=fbm2(p*.6); vec3 rk=vWP*vec3(1.,1.,1.); float strat=fbm2(vec2(h*.09+mid*2.,big*3.));
+ float pw=max(length(dFdx(p)),length(dFdy(p))); float big=fbmF(p*.011,pw*.011),mid=fbmF(p*.07,pw*.07),fine=fbmF(p*.6,pw*.6); vec3 rk=vWP*vec3(1.,1.,1.); float strat=fbmF(vec2(h*.09+mid*2.,big*3.),max(fwidth(h)*.09,pw*.05));
  // rock relief finer than the height map
- if(N.y<.93){ float r1=fbm2(p*.045+h*.03),r2=fbm2((p+vec2(4.,0.))*.045+h*.03),r3=fbm2((p+vec2(0.,4.))*.045+h*.03); N=normalize(N+vec3(r1-r2,0.,r1-r3)*3.2*smoothstep(.97,.8,N.y)); }
+ if(N.y<.93){ float rw=pw*.045; float r1=fbmF(p*.045+h*.03,rw),r2=fbmF((p+vec2(4.,0.))*.045+h*.03,rw),r3=fbmF((p+vec2(0.,4.))*.045+h*.03,rw); N=normalize(N+vec3(r1-r2,0.,r1-r3)*3.2*smoothstep(.97,.8,N.y)); }
  float sl=1.-N.y; vec3 an=abs(N); vec3 tw=pow(an,vec3(4.)); tw/=tw.x+tw.y+tw.z;
  #define TS(l,s) texture(uTA,vec3(p/s,l))
  vec4 g1=TS(6.,2.3),g2=texture(uTA,vec3(p.yx/13.+.3,6.)); vec3 grass=mix(g1.rgb*g1.rgb,g2.rgb*g2.rgb,.35+.5*smoothstep(20.,160.,D))*(.55+.95*big)*vec3(.92,.98,1.02); grass=mix(grass,grass*vec3(1.22,1.06,.66),smoothstep(.5,.72,mid)*.55);
@@ -50,7 +50,7 @@ const TERRAIN_BODY = `{ vec2 p=vWP.xz; float D=distance(vWP,cameraPosition); flo
  float px=max(length(dFdx(p)),length(dFdy(p))); float pave=0.; vec3 pc=vec3(0.); float pr=.85; float ln=0.; vec4 as=TS(1.,2.); vec4 co=TS(3.,3.);
  #define BOX(a,b) (min(min(p.x-(a).x,(b).x-p.x),min(p.y-(a).y,(b).y-p.y)))
  #define AA(d) smoothstep(-px,px,d)
- float rw=BOX(vec2(-640.,420.),vec2(235.,460.)),ap=BOX(vec2(40.,340.),vec2(235.,412.)),tx=max(BOX(vec2(60.,405.),vec2(84.,425.)),BOX(vec2(196.,405.),vec2(220.,425.))),rd=BOX(vec2(120.,311.),vec2(132.,345.));
+ float rw=BOX(vec2(-640.,420.),vec2(235.,460.)),ap=BOX(vec2(40.,340.),vec2(235.,412.)),tx=max(BOX(vec2(60.,405.),vec2(84.,425.)),BOX(vec2(196.,405.),vec2(220.,425.))),rd=max(BOX(vec2(120.,311.),vec2(132.,345.)),max(BOX(vec2(0.,311.),vec2(12.,424.)),BOX(vec2(20.,311.),vec2(56.,331.))));
  if(p.x<262.&&p.y>300.&&p.y<480.){ float a=AA(max(max(rw,tx),rd)); pave=a; pc=as.rgb*as.rgb*(.55+.8*big); if(rw>0.){ float tr=exp(-pow(abs(p.y-440.)/5.,2.))*smoothstep(-640.,-480.,p.x)*.4; pc*=1.-tr; float w=max(.12,px); ln=max(ln,smoothstep(w,0.,abs(abs(p.y-440.)-18.6)-.25)); ln=max(ln,smoothstep(w,0.,abs(p.y-440.)-.35)*step(fract(p.x/40.),.6)); float th=max(step(abs(p.x+626.),8.),step(abs(p.x-221.),8.)); ln=max(ln,th*step(.35,fract((p.y-440.)/3.6))*step(abs(p.y-440.),17.)); ln=max(ln,step(abs(abs(p.x+202.)-300.),22.)*step(abs(abs(p.y-440.)-6.),1.5)); }
   if(rd>0.&&p.y<340.) ln=max(ln,smoothstep(.12+px,.0,abs(p.x-126.)-.06)*step(fract(p.y/6.),.5));
   float cp=AA(ap)*(1.-AA(max(rw,tx))); vec2 sb=abs(fract(p/6.)-.5)*6.; float jt=smoothstep(.05+px,0.,3.-max(sb.x,sb.y)); vec3 cc=co.rgb*co.rgb*(.42+.35*big)*(1.-.45*jt)*(.92+.16*h21(floor(p/6.))); cc*=1.-.35*smoothstep(.62,.75,fbm2(p*.2+5.)); pc=mix(pc,cc,cp); pave=max(pave,AA(ap)); if(cp>.5){ float yl=smoothstep(.12+px,0.,abs(p.y-376.)-.08); yl=max(yl,smoothstep(.12+px,0.,abs(length(p-vec2(140.,376.))-9.)-.08)); pc=mix(pc,vec3(.62,.42,.04),yl*.8); } }

@@ -1,17 +1,18 @@
 // ============================================================
 // POST PIPELINE: HDR scene -> SSAO -> fog + screen-space puddle reflections -> bloom + god rays -> grade
 // ============================================================
+const PXW = { value: .002 }; // width of one pixel one metre away
 const HALF = THREE.HalfFloatType, LIN = THREE.LinearFilter;
-const PP = { w: 2, h: 2, rt: null, ao: null, ao2: null, comp: null, blooms: [], rays: null, ldr: null, vol: null, sh1: null, sh2: null };
+const PP = { w: 2, h: 2, rt: null, ao: null, ao2: null, comp: null, blooms: [], rays: null, ldr: null, vol: null, vol2: null, sh1: null, sh2: null };
 const mkRT = (w, h, o) => new THREE.WebGLRenderTarget(Math.max(2, w | 0), Math.max(2, h | 0), Object.assign({ type: HALF, format: THREE.RGBAFormat, minFilter: LIN, magFilter: LIN, depthBuffer: false, stencilBuffer: false }, o || {}));
 function onResizeTargets() {
   const w = Math.max(16, Math.round(AW * PXR() * dynScale)), h = Math.max(16, Math.round(AH * PXR() * dynScale));
   if (PP.w == w && PP.h == h && PP.rt) return; PP.w = w; PP.h = h;
-  for (const k of ['rt', 'ao', 'ao2', 'comp', 'rays', 'ldr', 'vol', 'sh1', 'sh2']) if (PP[k]) { if (PP[k].depthTexture) PP[k].depthTexture.dispose(); PP[k].dispose(); PP[k] = null; } PP.blooms.forEach(b => b.dispose()); PP.blooms = [];
+  for (const k of ['rt', 'ao', 'ao2', 'comp', 'rays', 'ldr', 'vol', 'vol2', 'sh1', 'sh2']) if (PP[k]) { if (PP[k].depthTexture) PP[k].depthTexture.dispose(); PP[k].dispose(); PP[k] = null; } PP.blooms.forEach(b => b.dispose()); PP.blooms = [];
   const dt = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); dt.minFilter = dt.magFilter = THREE.NearestFilter;
-  PP.rt = mkRT(w, h, { depthBuffer: true, depthTexture: dt, samples: QUAL >= 2 ? 4 : 0 });
+  PP.rt = mkRT(w, h, { depthBuffer: true, depthTexture: dt, samples: 4 });
   if (QUAL >= 1) { PP.ao = mkRT(w / 2, h / 2, { type: THREE.UnsignedByteType }); PP.ao2 = mkRT(w / 2, h / 2, { type: THREE.UnsignedByteType }); }
-  PP.comp = mkRT(w, h); { const k = QUAL >= 3 ? 2 : QUAL ? 3 : 4; PP.vol = mkRT(w / k, h / k); if (QUAL) { PP.sh1 = mkRT(w / 3, h / 3); PP.sh2 = mkRT(w / 3, h / 3); } }
+  PP.comp = mkRT(w, h); { const k = (QUAL >= 3 ? 2 : QUAL ? 3 : 4) * dynScale; PP.vol = mkRT(w / k, h / k); if (QUAL < 2) PP.vol2 = mkRT(w / k, h / k); if (QUAL) { PP.sh1 = mkRT(w / 3, h / 3); PP.sh2 = mkRT(w / 3, h / 3); } }
   let bw = w / 2, bh = h / 2; for (let i = 0; i < (QUAL ? 6 : 4); i++) { PP.blooms.push(mkRT(bw, bh)); bw /= 2; bh /= 2; }
   if (QUAL >= 1) PP.rays = mkRT(w / 3, h / 3);
   if (QUAL < 2) PP.ldr = mkRT(w, h, { type: THREE.UnsignedByteType });
@@ -78,13 +79,13 @@ void main(){ vec2 q=vUv-.5; float r2=dot(q,q); vec3 c;
  float l=dot(c,vec3(.2126,.7152,.0722)); // colour grading: separate tints for shadows, midtones and highlights, then contrast and saturation
  vec3 wS=vec3(smoothstep(.45,.0,l)),wH=vec3(smoothstep(.35,.95,l)); c*=mix(vec3(1.),grS,wS); c*=mix(vec3(1.),grH,wH); c=pow(max(c,vec3(0.)),1./grM); c=mix(c,c*c*(3.-2.*c),grP.y); l=dot(c,vec3(.2126,.7152,.0722)); float sat=max(max(c.r,c.g),c.b)-min(min(c.r,c.g),c.b); c=max(vec3(0.),mix(vec3(l),c,grP.x+(1.-sat)*.10));
  c*=1.-r2*grP.w; c=mix(c,vec3(l*.5+.25,.02,.02),clamp(hurt*r2*2.2,0.,.8)); c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); c+=(hh(gl_FragCoord.xy+fract(t)*61.)-.5)*.022;
- gl_FragColor=vec4(c,1.); }`, Object.assign(pU('tC', 'tD', 'tB', 'tR', 'iP', 'P', 'iV', 'VP0', 'px', 'sunC', 't', 'hurt', 'mb', 'mbn', 'dust', 'grS', 'grM', 'grH', 'grP'), { exp_: PU.exp }), Object.assign({}, QUAL >= 1 ? { RAYS: 1, MB: QUAL >= 2 ? 11 : 7 } : {}, QUAL >= 2 ? { SHARP: 1 } : {}));
+ gl_FragColor=vec4(c,1.); }`, Object.assign(pU('tC', 'tD', 'tB', 'tR', 'iP', 'P', 'iV', 'VP0', 'px', 'sunC', 't', 'hurt', 'mb', 'mbn', 'dust', 'grS', 'grM', 'grH', 'grP'), { exp_: PU.exp }), Object.assign({}, QUAL >= 1 ? { RAYS: 1, MB: QUAL >= 2 ? 11 : 7 } : {}, { SHARP: 1 }));
 const ppFXAA = fsMat(`varying vec2 vUv; uniform sampler2D tC; uniform vec2 px; void main(){ vec3 m=texture2D(tC,vUv).rgb,nw=texture2D(tC,vUv+vec2(-1.,-1.)*px).rgb,ne=texture2D(tC,vUv+vec2(1.,-1.)*px).rgb,sw=texture2D(tC,vUv+vec2(-1.,1.)*px).rgb,se=texture2D(tC,vUv+px).rgb; vec3 L=vec3(.299,.587,.114); float a=dot(nw,L),b=dot(ne,L),c=dot(sw,L),d=dot(se,L),e=dot(m,L); float mn=min(e,min(min(a,b),min(c,d))),mx=max(e,max(max(a,b),max(c,d))); vec2 dr=vec2(-((a+b)-(c+d)),(a+c)-(b+d)); float rd=max((a+b+c+d)*.03125,.0078); dr=clamp(dr/(min(abs(dr.x),abs(dr.y))+rd),-8.,8.)*px; vec3 A=.5*(texture2D(tC,vUv+dr*(-.1667)).rgb+texture2D(tC,vUv+dr*.1667).rgb); vec3 B=A*.5+.25*(texture2D(tC,vUv-dr*.5).rgb+texture2D(tC,vUv+dr*.5).rgb); float lb=dot(B,L); gl_FragColor=vec4(lb<mn||lb>mx?A:B,1.); }`, pU('tC', 'px'));
 const _m4 = new THREE.Matrix4();
 const shadowY = (x, z) => player.car && player.car.type == 'jet' ? player.car.y : outGround(x, z);
 let shTick = 0;
 function renderFrame(dt) {
-  if (!PP.rt) onResizeTargets();
+  if (!PP.rt) onResizeTargets(); PXW.value = 2 * Math.tan(camera.fov * Math.PI / 360) / PP.h;
   renderer.info.reset(); updateRoofTex();
   // shadow camera: snapped to texels, slightly ahead of the viewer
   camera.updateMatrixWorld(); const e = camera.matrixWorld.elements, fx = -e[8], fz = -e[10], fl = Math.hypot(fx, fz) || 1, k = SHR * 0.55;
@@ -96,7 +97,7 @@ function renderFrame(dt) {
   const su = renderer.shadowMap.enabled, ac = renderer.autoClear; renderer.shadowMap.enabled = false; renderer.autoClear = false;
   PU.P.value.copy(camera.projectionMatrix); PU.iP.value.copy(camera.projectionMatrixInverse); PU.iV.value.copy(camera.matrixWorld); PU.V.value.copy(camera.matrixWorldInverse); PU.cam.value.copy(camPos); PU.t.value = time % 1000; PU.tD.value = PP.rt.depthTexture;
   if (PP.ao) { PU.px.value.set(1 / PP.w, 1 / PP.h); FSQ.draw(ppAO, PP.ao); PU.tC.value = PP.ao.texture; PU.dir.value.set(2 / PP.w, 0); FSQ.draw(ppBlur, PP.ao2); PU.tC.value = PP.ao2.texture; PU.dir.value.set(0, 2 / PP.h); FSQ.draw(ppBlur, PP.ao); PU.tAO.value = PP.ao.texture; }
-  renderVolumes(); PU.tV.value = PP.vol.texture; if (PP.sh2) PU.tS.value = PP.sh2.texture;
+  renderVolumes(); PU.tV.value = (PP.vol2 || PP.vol).texture; if (PP.sh2) PU.tS.value = PP.sh2.texture;
   PU.tC.value = PP.rt.texture; PU.px.value.set(1 / PP.w, 1 / PP.h); FSQ.draw(ppComp, PP.comp);
   let src = PP.comp; PU.first.value = 1;
   for (const b of PP.blooms) { PU.tC.value = src.texture; PU.px.value.set(1 / src.width, 1 / src.height); FSQ.draw(ppDown, b); src = b; PU.first.value = 0; }
@@ -114,7 +115,7 @@ function perfTick(rawDt) {
   if (rawDt > 0.5 || document.hidden) return; perf.acc += rawDt; perf.n++;
   if (perf.acc < 1.5) return; const fps = perf.fps = perf.n / perf.acc; perf.acc = 0; perf.n = 0;
   if (window.__noDyn) return;
-  if (fps < 42 && dynScale > 0.5) { dynScale = Math.max(0.5, dynScale - (fps < 28 ? 0.18 : 0.08)); onResizeTargets(); }
+  if (fps < 42 && dynScale > 0.56) { dynScale = Math.max(0.56, dynScale - (fps < 28 ? 0.18 : 0.08)); onResizeTargets(); }
   else if (fps > 57 && dynScale < 1) { dynScale = Math.min(1, dynScale + 0.04); onResizeTargets(); }
 }
 gfxReady = true;

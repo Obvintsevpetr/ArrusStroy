@@ -133,5 +133,5 @@ let dustVeil = 0;
 function stepDestruction(dt) { rocks.step(dt); shards.step(dt); stepPieces(dt); stepCollapse(dt); stepParticles(dt); processChunks(chunkQ.length && chunkQ.some(q => q.pr < 0) ? 7 : QUAL >= 2 ? 4 : 2.5); dustVeil = Math.max(0, dustVeil - dt * .09); }
 // blast: carve every building in range, throw fire, smoke and light
 function blastWorld(x, y, z, r, o = {}) {
-  let hit = 0; const seen = new Set(); for (const b of blds) if (!b.dead && !b.col && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r && y < b.h + r) { hit += carve(b, x, y, z, r, o); seen.add(b); } return hit;
+  let hit = 0; const seen = new Set(); for (const b of blds) if (!b.dead && !b.col && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r && y < b.h + r) { hit += carve(b, x, y, z, r, o); seen.add(b); } if (r > 1) hit += structBlast(x, y, z, r); return hit;
 }

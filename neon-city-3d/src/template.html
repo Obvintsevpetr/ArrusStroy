@@ -145,6 +145,9 @@ canvas{display:block}
 #app.small .screen h1{font-size:44px}#app.small .screen p,#app.small .keys{font-size:11px;margin:3px 0}
 body.tch .keys{display:none}
 #app.small .btn{padding:9px 22px;font-size:16px}
+.fuel{font-size:13px;margin-top:4px}.fuel u{display:inline-block;width:92px;height:8px;border-radius:4px;background:rgba(255,255,255,.22);overflow:hidden;margin-left:6px;vertical-align:middle;text-decoration:none}.fuel b{display:block;height:100%;background:#7dff8a}.fuel.low b{background:#ff5a3f}.fuel.low{color:#ff8a70}
+#wpick{position:absolute;right:120px;bottom:96px;width:372px;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;z-index:6}#wpick.hide{display:none}
+.wp{width:86px;height:58px;border-radius:10px;background:rgba(10,12,18,.84);border:1px solid rgba(255,255,255,.25);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;pointer-events:auto}.wp b{font-size:18px}.wp i{font-style:normal;color:#7dff8a}.wp span{white-space:nowrap;overflow:hidden;max-width:82px;text-overflow:ellipsis}.wp.on{border-color:#ff4fd0;background:rgba(120,20,90,.8)}
 #app.small #speed{font-size:24px;bottom:60px}
 #app.small .tb{transform:scale(.78)}
 #app.small #tFire{right:14px;bottom:18px;transform-origin:100% 100%}
@@ -175,7 +178,7 @@ body.tch .keys{display:none}
   <div id="mmwrap"><canvas id="mini" width="200" height="200"></canvas><div id="street"></div><div id="clock"></div></div>
   <div id="navtip" class="hide"></div>
   <div id="weap"><span id="wname"></span><b id="wammo"></b></div>
-  <div id="speed" class="hide"></div>
+  <div id="speed" class="hide"></div><div id="wpick" class="hide"></div>
   <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
   <div id="hint" class="hide"></div>
   <div id="bite" class="hide">!</div>

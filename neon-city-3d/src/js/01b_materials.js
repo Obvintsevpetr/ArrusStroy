@@ -3,7 +3,7 @@
 // patched standard material shared by the whole world
 // ============================================================
 const M_PLAIN = 0, M_ASPHALT = 1, M_PAVING = 2, M_CONCRETE = 3, M_BRICK = 4, M_PLASTER = 5, M_GRASS = 6, M_SAND = 7, M_WOOD = 8, M_METAL = 9, M_RUBBLE = 10, M_ROOF = 11, M_FABRIC = 12, M_BARK = 13, M_TILES = 14, M_SOIL = 15;
-const MAT_LAYERS = 16, MAT_RES = isTouch ? 256 : 512;
+const MAT_LAYERS = 16, MAT_RES = 512;
 const GLSL_NOISE = `
 float h11(float p){ p=fract(p*.1031); p*=p+33.33; p*=p+p; return fract(p); }
 float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -11,6 +11,8 @@ vec2 h22(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.
 float h31(vec3 q){ q=fract(q*.1031); q+=dot(q,q.zyx+31.32); return fract((q.x+q.y)*q.z); }
 float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
 float fbm2(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*vnoise(p); p=p*2.03+17.; a*=.5; } return s; }
+// the same noise with octaves finer than a pixel replaced by their mean: no sparkling far away. w = pixel size in noise units
+float fbmF(vec2 p,float w){ float a=.5,s=0.; for(int i=0;i<5;i++){ float k=smoothstep(.25,.8,w); s+=a*(k>=1.?.5:mix(vnoise(p),.5,k)); p=p*2.03+17.; w*=2.03; a*=.5; } return s; }
 `;
 const genShader = `precision highp float; precision highp int; varying vec2 vUv; uniform int layer; uniform int pass; uniform sampler2D src; uniform float res;
 ${GLSL_NOISE}
@@ -82,6 +84,7 @@ function updateRoofTex() {
 const G = {
   uTime: { value: 0 }, uWet: { value: 0.25 }, uNight: { value: 0 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uRoof: { value: roofTex }, uTA: { value: texA }, uTN: { value: texN }, uRain: { value: 0 },
   uShC: { value: new THREE.Vector4(0, 0, 0, 50) }, uAmb: { value: new THREE.Color(1, 1, 1) },
+  uHoles: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uHN: { value: 0 },
 };
 const GLSL_WORLD = `
 uniform float uTime,uWet,uNight,uRain; uniform vec3 uSun; uniform sampler2D uRoof; uniform vec4 uShC; uniform mediump sampler2DArray uTA; uniform mediump sampler2DArray uTN;
@@ -93,6 +96,8 @@ float farShadow(vec3 p){ if(uSun.y<.02) return 1.; float s=1.; vec3 q=p+vec3(0.,
 float skyVis(vec3 p,vec3 n){ vec2 u=(p.xz+n.xz*1.2)/WS; if(u.x<0.||u.y<0.||u.x>1.||u.y>1.) return 1.; vec2 h=texture2D(uRoof,u).rg; float under=smoothstep(-.1,.9,h.r-p.y-.3); float wall=clamp((h.g-p.y)/18.,0.,1.); return mix(1.-wall*.5,.24,under); }
 float puddle(vec2 p){ float n=fbm2(p*.16)+.25*fbm2(p*.9); return smoothstep(.86-.30*uWet,.91-.28*uWet,n); }
 `;
+// jagged holes shot into a building that is not made of voxels; uCut: visible heights and how far this part has fallen
+const HOLE_GLSL = `{ if(vWP.y<uCut.x||vWP.y>uCut.y) discard; vec3 hp=vWP-vec3(0.,uCut.z,0.); float sc=0.; for(int i=0;i<16;i++){ if(i>=uHN) break; vec4 h=uHoles[i]; vec3 d=hp-h.xyz; float q=dot(d,d)/(h.w*h.w); if(q<2.6){ float n=(vnoise(hp.xz*.8+hp.y*.6)+vnoise(hp.zy*1.9+hp.x*1.3)*.6+vnoise(hp.xy*4.7+hp.z*3.)*.3-.95)*.36; float k=sqrt(q)+n; if(k<1.) discard; sc=max(sc,smoothstep(1.5,1.,k)); } } diffuseColor.rgb*=1.-.86*sc; g_rough=mix(g_rough,.95,sc); g_metal*=1.-sc; totalEmissiveRadiance*=1.-sc; }`;
 // Chunk surgery for MeshStandardMaterial
 const patchStd = (m, o) => {
   const key = 'nc' + JSON.stringify(o) + (o.body ? o.id : '');
@@ -108,7 +113,7 @@ const patchStd = (m, o) => {
     let f = sh.fragmentShader;
     f = f.replace('#include <common>', `#include <common>\n#define HM_STEPS ${QUAL >= 2 ? 18 : QUAL == 1 ? 12 : 8}\n${GLSL_NOISE}${GLSL_WORLD}
 varying vec3 vOP; varying vec3 vON; varying vec3 vWP; ${o.mid ? 'varying float vMid;' : ''} float g_far=1.; float g_sky=1.; vec3 g_n=vec3(0.); float g_ao=1.; float g_rough=.5; float g_metal=0.;
-${o.fpars || ''}`);
+${o.holes ? 'uniform vec4 uHoles[16]; uniform int uHN; uniform vec4 uCut;' : ''}${o.fpars || ''}`);
     f = f.replace('#include <shadowmap_pars_fragment>', THREE.ShaderChunk.shadowmap_pars_fragment.replace('float shadow = 1.0;', 'float shadow = g_far;'));
     f = f.replace('#include <map_fragment>', `#include <map_fragment>`);
     f = f.replace('#include <roughnessmap_fragment>', `float roughnessFactor=roughness;\n g_rough=roughness;`);
@@ -119,11 +124,12 @@ vec3 wN=inverseTransformDirection(normal,viewMatrix); vec3 oN=normalize(vON); g_
  vec4 a=texture(uTA,vec3(uv,lay)); vec4 q=texture(uTN,vec3(uv,lay)); float mac=vnoise(vOP.xz*.35+vOP.y*.5)*.24+.88; if(lay>.5) diffuseColor.rgb*=a.rgb*a.rgb*mac*${(o.gain || 1.25).toFixed(2)}; else diffuseColor.rgb*=.94+.06*a.r;
  vec2 nn=q.xy*2.-1.; g_n=(T*nn.x+B*nn.y)*(lay<.5?.15:${(o.nrm ?? 1).toFixed(2)}); g_ao=q.a; if(lay>.5){ g_rough=q.z; } }`}
 ${o.body || ''}
+${o.holes ? HOLE_GLSL : ''}
 { // rain-wet surfaces: darker and glossier where the sky can reach them
  float up=clamp(wN.y,0.,1.); float w=uWet*smoothstep(.2,.8,g_sky)*(.35+.65*up); diffuseColor.rgb*=1.-.38*w; g_rough=mix(g_rough,g_rough*.42,w); }
 normal=normalize(normal+(viewMatrix*vec4(g_n,0.)).xyz);
 roughnessFactor=clamp(g_rough,.03,1.); metalnessFactor=g_metal;`);
-    f = f.replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=g_sky*g_ao; reflectedLight.indirectSpecular*=g_ao*mix(1.,g_sky,.85);`);
+    f = f.replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=g_sky*g_ao*mix(vec3(1.34,1.12,.88),vec3(1.),uNight); reflectedLight.indirectSpecular*=g_ao*mix(1.,g_sky,.85);`);
     f = f.replace('#include <fog_fragment>', '').replace('#include <tonemapping_fragment>', '').replace('#include <clipping_planes_fragment>', o.fclip || '');
     sh.fragmentShader = f;
     if (o.after) o.after(sh);
@@ -138,3 +144,6 @@ function stdMat(opt = {}, patch = {}) {
 // skinned/instanced helpers need the deformed normal, not the bind normal
 const vcMat = stdMat({ vertexColors: true, roughness: 0.75 }, { mid: true });
 const vcPhong = stdMat({ vertexColors: true, roughness: 0.38, metalness: 0.65 }, { mid: true });
+const holeU = m => { m.userData.uniforms = Object.assign(m.userData.uniforms || {}, { uCut: { value: new THREE.Vector4(-1e5, 1e5, 0, 0) } }); return m; };
+const mkH = (o) => { const f = () => { const m = holeU(stdMat(Object.assign({ vertexColors: true, side: THREE.DoubleSide }, o), { mid: true, holes: true })); m.userData.mk = f; return m; }; return f(); };
+const vcMatH = mkH({ roughness: .75 }), vcPhongH = mkH({ roughness: .38, metalness: .65 });

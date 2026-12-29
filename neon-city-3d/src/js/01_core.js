@@ -127,7 +127,7 @@ const camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.07, 11000);
 camera.rotation.order = 'YXZ'; scene.add(camera);
 let portrait = false, AW = 960, AH = 540;
 let gfxReady = false, dynScale = 1; // dynamic resolution
-const PXR = () => Math.min(window.devicePixelRatio || 1, QUAL >= 3 ? 2 : QUAL == 2 ? 1.25 : 1);
+const PXR = () => Math.min(window.devicePixelRatio || 1, QUAL >= 3 ? 2 : QUAL == 2 ? 1.25 : 1.5);
 function layout() {
   const vw = innerWidth, vh = innerHeight; portrait = vh > vw;
   const LW = portrait ? vh : vw, LH = portrait ? vw : vh;
