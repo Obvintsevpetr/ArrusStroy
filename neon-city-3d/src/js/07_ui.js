@@ -89,7 +89,7 @@ function astar(sx, sz, gx, gz) {
 const zoneOf = (x, z) => inGrid(x, z) ? 'c' : z >= WZ && x < 330 ? 'a' : x >= 330 ? 'b' : 'w';
 function findRoute(sx, sz, gx, gz) {
   const A = zoneOf(sx, sz), B = zoneOf(gx, gz); if (A == 'c' && B == 'c') return astar(sx, sz, gx, gz); if (A == B || Math.min(gz, sz) > -25 && (A == 'w' || B == 'w') && Math.abs(sx - gx) + Math.abs(sz - gz) < 60) return [[sx, sz], [gx, gz]];
-  const W1 = A == 'a' ? sx : gx, EX = { a: W1 < 66 ? [[6, 309], [6, 340]] : [[126, 309], [126, 346]], b: [[282, 246], [780, 246]] }; let P = [[sx, sz]], cx = sx, cz = sz; if (isJet(player.car) || A == 'w' || B == 'w') return [[sx, sz], [gx, gz]];
+  const W1 = A == 'a' ? sx : gx, EX = { a: W1 < 66 ? [[6, 309], [6, 340]] : [[126, 309], [126, 346]], b: [[282, 246], [780, 246]] }; let P = [[sx, sz]], cx = sx, cz = sz; if (isJet(player.car) || isHov(player.car) || A == 'w' || B == 'w') return [[sx, sz], [gx, gz]];
   if (A != 'c') { const e = EX[A]; P.push(e[1], e[0]); [cx, cz] = e[0]; } if (B == 'c') return P.concat((astar(cx, cz, gx, gz) || [[cx, cz], [gx, gz]]).slice(1)); const e = EX[B]; return P.concat((astar(cx, cz, e[0][0], e[0][1]) || [[cx, cz], e[0]]).slice(1), [e[1], [gx, gz]]);
 }
 function onBldDead(b) { const g = mapImg.getContext('2d'), k = MPX; g.fillStyle = '#7d7468'; g.fillRect(b.x0 * k, b.z0 * k, (b.x1 - b.x0) * k, (b.z1 - b.z0) * k); for (let i = 0; i < 220; i++) { g.fillStyle = ['#5e574e', '#9a9084', '#6e3a2a', '#b0a89c'][i & 3]; g.fillRect((b.x0 - 3 + Math.random() * (b.x1 - b.x0 + 6)) * k, (b.z0 - 3 + Math.random() * (b.z1 - b.z0 + 6)) * k, 3 + Math.random() * 5, 3 + Math.random() * 5); } }
@@ -119,7 +119,7 @@ function drawRoute(c, k, lw) {
   c.strokeStyle = '#d070ff'; c.lineWidth = lw; c.stroke();
 }
 function drawMini() {
-  const c = ui.mini, Wm = 200, sc = isJet(player.car) && player.car.air ? .2 : inGrid(player.x, player.z) ? 1.55 : .8; // px per metre
+  const c = ui.mini, Wm = 200, sc = isJet(player.car) && player.car.air ? .2 : isHov(player.car) && player.car.air ? .55 : inGrid(player.x, player.z) ? 1.55 : .8; // px per metre
   const head = player.car ? player.car.a + player.look : player.a;
   c.save(); c.clearRect(0, 0, Wm, Wm);
   c.beginPath(); c.arc(100, 100, 98, 0, 7); c.clip();
@@ -248,10 +248,10 @@ function buy(it, price) {
 $('shopClose').onclick = () => closeShop();
 
 // ---------------- context buttons ----------------
-const TB = {}; for (const id of ['tBoom', 'tAct', 'tFish', 'tJump', 'tReload', 'tWeap', 'tCam', 'tBrake', 'tFire', 'tMap', 'tPause', 'tHorn', 'tChat', 'tBoost', 'tRocket', 'tEat']) TB[id] = $(id);
+const TB = {}; for (const id of ['tBoom', 'tAct', 'tFish', 'tJump', 'tReload', 'tWeap', 'tCam', 'tBrake', 'tFire', 'tMap', 'tPause', 'tHorn', 'tChat', 'tBoost', 'tRocket', 'tEat', 'tUp', 'tDn']) TB[id] = $(id);
 let lastCtx = '';
 function applyContext(ctx) {
   const key = JSON.stringify(ctx); if (key == lastCtx) return; lastCtx = key;
   for (const id in TB) if (TB[id]) TB[id].classList.toggle('hide', !ctx[id]);
-  if (ctx.tAct) TB.tAct.textContent = ctx.tAct; if (ctx.tFish) TB.tFish.textContent = ctx.tFish; if (ctx.tWeap) TB.tWeap.textContent = ctx.tWeap;
+  $('touch').classList.toggle('hov', !!ctx.tUp); if (ctx.tAct) TB.tAct.textContent = ctx.tAct; if (ctx.tFish) TB.tFish.textContent = ctx.tFish; if (ctx.tWeap) TB.tWeap.textContent = ctx.tWeap;
 }

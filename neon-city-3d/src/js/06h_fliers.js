@@ -28,11 +28,14 @@ const glowGeo = (() => { const b = new Batch(); for (const x of [-1.42, 1.42]) f
 const flyGlow = [0x58d8ff, 0xff6ad0, 0x7dffb0, 0xffb054].map(c => { const m = new THREE.MeshBasicMaterial({ color: c, toneMapped: false }); m.color.multiplyScalar(1.7); return m; });
 const flyCols = [0xd8dce0, 0x2a5a9a, 0xb02a28, 0x1d2126, 0xe0a828, 0x2f8a7a, 0x7a4a9a, 0xf0ece4];
 const haloMat = flyGlow.map(m => new THREE.SpriteMaterial({ map: dotTex, color: m.color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: .5 })), headHalo = new THREE.SpriteMaterial({ map: dotTex, color: 0xfff0d8, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+function liftKit(c, k) { // the wheels go, lift rings and lights come
+  for (const w of c.m.wheels) c.m.g.remove(w); c.m.wheels = []; const pod = new THREE.Mesh(podGeo, vcPhong), gl = new THREE.Mesh(glowGeo, flyGlow[k % 4]); if (c.type == 'van') for (const m of [pod, gl]) m.scale.set(1.12, 1, 1.05); pod.castShadow = QUAL > 1; const h0 = new THREE.Sprite(haloMat[k % 4]), h1 = new THREE.Sprite(headHalo); h0.position.set(0, -.1, 0); h0.scale.set(5, 2.6, 1); h1.position.set(c.L / 2 + .15, .72, 0); h1.scale.set(2.6, 1.5, 1); c.m.halo = [h0, h1]; c.m.body.add(pod, gl, h0, h1); c.m.glow = gl;
+  for (const o of c.m.g.children) if (o !== c.m.body) o.visible = false; // no ground shadow blob
+}
 function spawnFlier(lane, s) {
   const l = FLY[lane], p = flyAt(l, s, _f0), c = newCar(p.x, p.z, 0, null, pick(flyCols), pick(['sedan', 'sport', 'sedan', 'van']));
   c.driver = 'fly'; c.fly = { lane, s, y: l.y, off: R(-1.4, 1.4), ph: R(0, 6.28), v: l.v, up: 0, roll: 0 }; c.air = true; c.y = l.y; c.v = l.v; c.hp = 70;
-  for (const w of c.m.wheels) c.m.g.remove(w); c.m.wheels = []; const pod = new THREE.Mesh(podGeo, vcPhong), gl = new THREE.Mesh(glowGeo, flyGlow[fliers.length % 4]); if (c.type == 'van') for (const m of [pod, gl]) m.scale.set(1.12, 1, 1.05); pod.castShadow = QUAL > 1; const k = fliers.length % 4, h0 = new THREE.Sprite(haloMat[k]), h1 = new THREE.Sprite(headHalo); h0.position.set(0, -.1, 0); h0.scale.set(5, 2.6, 1); h1.position.set(c.L / 2 + .15, .72, 0); h1.scale.set(2.6, 1.5, 1); c.m.halo = [h0, h1]; c.m.body.add(pod, gl, h0, h1); c.m.glow = gl;
-  for (const o of c.m.g.children) if (o !== c.m.body) o.visible = false; // no ground shadow blob
+  liftKit(c, fliers.length % 4);
   fliers.push(c); return c;
 }
 function flyPeople(c, on) { // drivers and passengers are only built for cars that come close

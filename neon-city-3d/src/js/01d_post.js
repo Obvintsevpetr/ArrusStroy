@@ -17,7 +17,7 @@ function onResizeTargets() {
   if (QUAL >= 1) PP.rays = mkRT(w / 3, h / 3);
   if (QUAL < 2) PP.ldr = mkRT(w, h, { type: THREE.UnsignedByteType });
 }
-const PU = { tC: { value: null }, tD: { value: null }, tAO: { value: null }, tB: { value: null }, tR: { value: null }, px: { value: new THREE.Vector2() }, iP: { value: new THREE.Matrix4() }, P: { value: new THREE.Matrix4() }, iV: { value: new THREE.Matrix4() }, V: { value: new THREE.Matrix4() }, VP0: { value: new THREE.Matrix4() }, cam: { value: new THREE.Vector3() }, dir: { value: new THREE.Vector2() }, t: { value: 0 }, fogC: { value: new THREE.Color() }, fogS: { value: new THREE.Color() }, fogD: { value: 0.0016 }, sunS: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, exp: { value: 1 }, hurt: { value: 0 }, mb: { value: 0 }, dust: { value: 0 }, first: { value: 0 }, inside: { value: 0 }, mbn: { value: 2.2 }, tV: { value: null }, tS: { value: null }, seaOn: { value: 0 }, grS: { value: new THREE.Vector3(1, 1, 1) }, grM: { value: new THREE.Vector3(1, 1, 1) }, grH: { value: new THREE.Vector3(1, 1, 1) }, grP: { value: new THREE.Vector4(1.08, 1, 0, .75) } };
+const PU = { tC: { value: null }, tD: { value: null }, tAO: { value: null }, tB: { value: null }, tR: { value: null }, px: { value: new THREE.Vector2() }, iP: { value: new THREE.Matrix4() }, P: { value: new THREE.Matrix4() }, iV: { value: new THREE.Matrix4() }, V: { value: new THREE.Matrix4() }, VP0: { value: new THREE.Matrix4() }, cam: { value: new THREE.Vector3() }, dir: { value: new THREE.Vector2() }, t: { value: 0 }, fogC: { value: new THREE.Color() }, fogS: { value: new THREE.Color() }, fogD: { value: 0.0016 }, fogM: { value: 0 }, sunS: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, exp: { value: 1 }, hurt: { value: 0 }, mb: { value: 0 }, dust: { value: 0 }, first: { value: 0 }, inside: { value: 0 }, mbn: { value: 2.2 }, tV: { value: null }, tS: { value: null }, seaOn: { value: 0 }, grS: { value: new THREE.Vector3(1, 1, 1) }, grM: { value: new THREE.Vector3(1, 1, 1) }, grH: { value: new THREE.Vector3(1, 1, 1) }, grP: { value: new THREE.Vector4(1.08, 1, 0, .75) } };
 const pU = (...k) => { const o = {}; for (const q of k) o[q] = PU[q]; return Object.assign(o, G, SKYT_U); };
 const DEPTH_GLSL = `varying vec2 vUv; uniform sampler2D tD; uniform mat4 iP,P; vec3 vpos(vec2 u){ float d=texture2D(tD,u).r; vec4 q=iP*vec4(vec3(u,d)*2.-1.,1.); return q.xyz/q.w; }`;
 const ppAO = fsMat(`precision highp float; ${DEPTH_GLSL} uniform vec2 px; uniform float t;
@@ -28,7 +28,7 @@ void main(){ float d=texture2D(tD,vUv).r; if(d>=1.){ gl_FragColor=vec4(1.); retu
  float ao=clamp(1.-occ*1.15/float(NS)*2.,0.,1.); gl_FragColor=vec4(ao*ao*.35+ao*.65,clamp(-p.z/200.,0.,1.),0.,1.); }`, pU('tD', 'iP', 'P', 'px', 't'), { NS: QUAL >= 3 ? 20 : QUAL == 2 ? 14 : 9 });
 const ppBlur = fsMat(`varying vec2 vUv; uniform sampler2D tC; uniform vec2 dir; void main(){ vec2 c=texture2D(tC,vUv).rg; float s=c.r,w=1.; for(int i=1;i<=3;i++){ for(int k=-1;k<=1;k+=2){ vec2 q=texture2D(tC,vUv+dir*float(i*k)).rg; float ww=exp(-abs(q.g-c.g)*600./(1.+c.g*30.))*(1.-float(i)*.2); s+=q.r*ww; w+=ww; } } gl_FragColor=vec4(s/w,c.g,0.,1.); }`, pU('tC', 'dir'));
 const ppComp = fsMat(`precision highp float; precision highp sampler2DArray; ${GLSL_NOISE} #define HM_STEPS 4
-${GLSL_WORLD} ${DEPTH_GLSL} uniform sampler2D tC,tAO; uniform mat4 iV,V; uniform vec3 cam,fogC,fogS; uniform float fogD,dust,inside; uniform vec2 px; uniform float t; uniform sampler2D tV,tS; ${SKYLUT_GLSL}
+${GLSL_WORLD} ${DEPTH_GLSL} uniform sampler2D tC,tAO; uniform mat4 iV,V; uniform vec3 cam,fogC,fogS; uniform float fogD,fogM,dust,inside; uniform vec2 px; uniform float t; uniform sampler2D tV,tS; ${SKYLUT_GLSL}
 void main(){ vec4 c4=texture2D(tC,vUv); vec3 c=min(c4.rgb,vec3(60.)); float isW=clamp(1.-c4.a,0.,1.); float d=texture2D(tD,vUv).r; vec3 p=vpos(vUv); vec3 w=(iV*vec4(p,1.)).xyz; vec3 vd=normalize(w-cam); float dist=d>=1.?9000.:length(w-cam);
 #ifdef AO
  if(d<1.){ float ao=texture2D(tAO,vUv).r; ao=mix(ao,1.,smoothstep(90.,200.,dist)); float lum=dot(c,vec3(.3,.6,.1)); c*=mix(ao,1.,clamp(lum*.35-.1,0.,.75)); }
@@ -43,15 +43,17 @@ void main(){ vec4 c4=texture2D(tC,vUv); vec3 c=min(c4.rgb,vec3(60.)); float isW=
 #endif
  // exponential height fog with sun in-scattering
  float hA=max(0.,cam.y),hB=max(0.,d>=1.?cam.y+vd.y*dist:w.y); float fd=fogD*mix(1.,.0,inside); float od; float k=.0075; float dy=hB-hA; od=abs(dy)>.5? fd*dist*(exp(-hA*k)-exp(-hB*k))/(k*dy) : fd*dist*exp(-hA*k); 
+ // mist lying in the valleys
+ { float k2=.034; float o2=abs(dy)>.5? fogM*dist*(exp(-hA*k2)-exp(-hB*k2))/(k2*dy) : fogM*dist*exp(-hA*k2); od+=max(0.,o2)*smoothstep(50.,420.,dist)*(1.-inside); }
  if(d<1.){ // aerial perspective: distant things take the colour of the sky behind them, blue light is scattered most
-  vec3 ex=exp(-od*vec3(.72,.95,1.30)); float mu=max(dot(vd,uSun),0.); vec3 fc=mix(fogC,skyT(vec3(vd.x,max(vd.y,.03),vd.z)),smoothstep(60.,700.,dist))+fogS*(pow(mu,8.)*.55+pow(mu,2.)*.08); c=c*ex+fc*(1.-ex); }
+  vec3 ex=exp(-od*vec3(.72,.95,1.30)); float mu=max(dot(vd,uSun),0.); vec3 fc=mix(fogC,skyT(vec3(vd.x,max(vd.y,.03),vd.z)),smoothstep(60.,700.,dist))+fogS*(pow(mu,8.)*.34+pow(mu,2.)*.08); c=c*ex+fc*(1.-ex); }
  else { float mu=max(dot(vd,uSun),0.); float f=(1.-exp(-min(od,30.)*.18))*smoothstep(.35,.0,vd.y)*.85; c=mix(c,fogC+fogS*pow(mu,8.)*.3,f); }
  // volumetric clouds behind solid things only when the ray really gets that far
  { float ce=cam.y<CLB?(vd.y>.004?(CLB-cam.y)/vd.y:1e9):cam.y>CLT?(vd.y<-.004?(CLT-cam.y)/vd.y:1e9):0.; if((d>=1.||dist>ce)&&inside<.5){ vec4 v=texture2D(tV,vUv); c=c*v.a+v.rgb; } }
 #ifdef SHAFT
  c+=texture2D(tS,vUv).rgb*(1.-inside*.6);
 #endif
- gl_FragColor=vec4(c,1.); }`, pU('tC', 'tD', 'tAO', 'iP', 'P', 'iV', 'V', 'cam', 'fogC', 'fogS', 'fogD', 'px', 't', 'dust', 'inside', 'tV', 'tS'), Object.assign({ CLB: '430.', CLT: '860.' }, QUAL >= 1 ? { AO: 1, SHAFT: 1 } : {}, QUAL >= 1 ? { SSR: QUAL >= 3 ? 36 : QUAL == 2 ? 26 : 16 } : {}));
+ gl_FragColor=vec4(c,1.); }`, pU('tC', 'tD', 'tAO', 'iP', 'P', 'iV', 'V', 'cam', 'fogC', 'fogS', 'fogD', 'fogM', 'px', 't', 'dust', 'inside', 'tV', 'tS'), Object.assign({ CLB: '430.', CLT: '860.' }, QUAL >= 1 ? { AO: 1, SHAFT: 1 } : {}, QUAL >= 1 ? { SSR: QUAL >= 3 ? 36 : QUAL == 2 ? 26 : 16 } : {}));
 ppComp.extensions = { derivatives: true };
 const ppDown = fsMat(`varying vec2 vUv; uniform sampler2D tC; uniform vec2 px; uniform float first; void main(){ vec3 s=vec3(0.); float w=0.; 
 #define T(x,y,k) { vec3 a=texture2D(tC,vUv+vec2(x,y)*px).rgb; float ww=k; if(first>.5){ a=min(a,vec3(40.)); ww/=1.+dot(a,vec3(.3,.6,.1)); } s+=a*ww; w+=ww; }
@@ -78,7 +80,7 @@ void main(){ vec2 q=vUv-.5; float r2=dot(q,q); vec3 c;
  c*=exp_; c=mix(c,vec3(.32,.28,.23)*exp_*.6,dust*.75); c=aces(c*1.35);
  float l=dot(c,vec3(.2126,.7152,.0722)); // colour grading: separate tints for shadows, midtones and highlights, then contrast and saturation
  vec3 wS=vec3(smoothstep(.45,.0,l)),wH=vec3(smoothstep(.35,.95,l)); c*=mix(vec3(1.),grS,wS); c*=mix(vec3(1.),grH,wH); c=pow(max(c,vec3(0.)),1./grM); c=mix(c,c*c*(3.-2.*c),grP.y); l=dot(c,vec3(.2126,.7152,.0722)); float sat=max(max(c.r,c.g),c.b)-min(min(c.r,c.g),c.b); c=max(vec3(0.),mix(vec3(l),c,grP.x+(1.-sat)*.10));
- c*=1.-r2*grP.w; c=mix(c,vec3(l*.5+.25,.02,.02),clamp(hurt*r2*2.2,0.,.8)); c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); c+=(hh(gl_FragCoord.xy+fract(t)*61.)-.5)*.022;
+ c*=1.-r2*grP.w; c=mix(c,vec3(l*.5+.25,.02,.02),clamp(hurt*r2*2.2,0.,.8)); c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); c+=(hh(gl_FragCoord.xy+fract(t)*61.)-.5)*.012;
  gl_FragColor=vec4(c,1.); }`, Object.assign(pU('tC', 'tD', 'tB', 'tR', 'iP', 'P', 'iV', 'VP0', 'px', 'sunC', 't', 'hurt', 'mb', 'mbn', 'dust', 'grS', 'grM', 'grH', 'grP'), { exp_: PU.exp }), Object.assign({}, QUAL >= 1 ? { RAYS: 1, MB: QUAL >= 2 ? 11 : 7 } : {}, { SHARP: 1 }));
 const ppFXAA = fsMat(`varying vec2 vUv; uniform sampler2D tC; uniform vec2 px; void main(){ vec3 m=texture2D(tC,vUv).rgb,nw=texture2D(tC,vUv+vec2(-1.,-1.)*px).rgb,ne=texture2D(tC,vUv+vec2(1.,-1.)*px).rgb,sw=texture2D(tC,vUv+vec2(-1.,1.)*px).rgb,se=texture2D(tC,vUv+px).rgb; vec3 L=vec3(.299,.587,.114); float a=dot(nw,L),b=dot(ne,L),c=dot(sw,L),d=dot(se,L),e=dot(m,L); float mn=min(e,min(min(a,b),min(c,d))),mx=max(e,max(max(a,b),max(c,d))); vec2 dr=vec2(-((a+b)-(c+d)),(a+c)-(b+d)); float rd=max((a+b+c+d)*.03125,.0078); dr=clamp(dr/(min(abs(dr.x),abs(dr.y))+rd),-8.,8.)*px; vec3 A=.5*(texture2D(tC,vUv+dr*(-.1667)).rgb+texture2D(tC,vUv+dr*.1667).rgb); vec3 B=A*.5+.25*(texture2D(tC,vUv-dr*.5).rgb+texture2D(tC,vUv+dr*.5).rgb); float lb=dot(B,L); gl_FragColor=vec4(lb<mn||lb>mx?A:B,1.); }`, pU('tC', 'px'));
 const _m4 = new THREE.Matrix4();
@@ -93,7 +95,7 @@ function renderFrame(dt) {
   { const st = SHR * 2 / SHN * 4; const sx = Math.round(tx / st) * st, sz = Math.round(tz / st) * st; const gy = camPos.y > 45 || !inGrid(sx, sz) ? Math.round(shadowY(camPos.x, camPos.z)) : 0; sun.target.position.set(sx, gy, sz); sun.position.set(sx + sunLight.x * 200, gy + sunLight.y * 200, sz + sunLight.z * 200); sun.target.updateMatrixWorld(); }
   if (QUAL >= 2 || (shTick++ & 1) == 0) renderer.shadowMap.needsUpdate = true;
   camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
-  updateTerrain(); updateSea(); renderer.setRenderTarget(PP.rt); renderer.clear(); renderer.render(scene, camera);
+  updateTerrain(); updateFlora(); updateSea(); renderer.setRenderTarget(PP.rt); renderer.clear(); renderer.render(scene, camera);
   const su = renderer.shadowMap.enabled, ac = renderer.autoClear; renderer.shadowMap.enabled = false; renderer.autoClear = false;
   PU.P.value.copy(camera.projectionMatrix); PU.iP.value.copy(camera.projectionMatrixInverse); PU.iV.value.copy(camera.matrixWorld); PU.V.value.copy(camera.matrixWorldInverse); PU.cam.value.copy(camPos); PU.t.value = time % 1000; PU.tD.value = PP.rt.depthTexture;
   if (PP.ao) { PU.px.value.set(1 / PP.w, 1 / PP.h); FSQ.draw(ppAO, PP.ao); PU.tC.value = PP.ao.texture; PU.dir.value.set(2 / PP.w, 0); FSQ.draw(ppBlur, PP.ao2); PU.tC.value = PP.ao2.texture; PU.dir.value.set(0, 2 / PP.h); FSQ.draw(ppBlur, PP.ao); PU.tAO.value = PP.ao.texture; }
@@ -114,7 +116,7 @@ const perf = { acc: 0, n: 0, slow: 0, fps: 60 };
 function perfTick(rawDt) {
   if (rawDt > 0.5 || document.hidden) return; perf.acc += rawDt; perf.n++;
   if (perf.acc < 1.5) return; const fps = perf.fps = perf.n / perf.acc; perf.acc = 0; perf.n = 0;
-  if (window.__noDyn) return;
+  if (window.__noDyn) return; if (FLORA.list[0].visible) floraLoad(fps);
   if (fps < 42 && dynScale > 0.56) { dynScale = Math.max(0.56, dynScale - (fps < 28 ? 0.18 : 0.08)); onResizeTargets(); }
   else if (fps > 57 && dynScale < 1) { dynScale = Math.min(1, dynScale + 0.04); onResizeTargets(); }
 }

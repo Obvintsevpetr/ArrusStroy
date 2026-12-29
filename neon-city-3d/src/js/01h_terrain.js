@@ -33,6 +33,8 @@ const TERR_U = { uTerr: { value: terrTex } };
 const TERR_GLSL = `uniform sampler2D uTerr; const vec3 TO=vec3(${TX0}.,${TZ0}.,${TSIZE}.); float terrT(vec2 p){ return texture2D(uTerr,((p-TO.xy)/${TC}.+.5)/${TN}.).r; }`;
 // ---------------- the land itself ----------------
 const RUNWAY = { x0: -640, x1: 235, z: 440, hw: 20 }, APRON = { x0: 40, z0: 340, x1: 235, z1: 412 };
+// what grows at a place: x cover, y tall red grass, z golden grass, w flowers
+const FLORA_T = `vec4 floraT(vec2 p){ float a=vnoise(p*.0135+7.),b=vnoise(p*.041+3.),c=vnoise(p*.13+11.); float r=smoothstep(.60,.70,a*.66+b*.34+(c-.5)*.12); float g=smoothstep(.53,.70,vnoise(p*.0085+21.)*.7+b*.3+(c-.5)*.2)*(1.-r); float w=smoothstep(.56,.72,vnoise(p*.027+51.)*.7+c*.3)*(1.-r); return vec4(.72+.28*smoothstep(.25,.6,b)+r*.2,r,g,w); }`;
 const TERRAIN_BODY = `{ vec2 p=vWP.xz; float D=distance(vWP,cameraPosition); float e=${TC}.; float hx=terrT(p+vec2(e,0.))-terrT(p-vec2(e,0.)),hz=terrT(p+vec2(0.,e))-terrT(p-vec2(0.,e)); vec3 N=normalize(vec3(-hx,2.*e,-hz)); float h=vWP.y;
  float pw=max(length(dFdx(p)),length(dFdy(p))); float big=fbmF(p*.011,pw*.011),mid=fbmF(p*.07,pw*.07),fine=fbmF(p*.6,pw*.6); vec3 rk=vWP*vec3(1.,1.,1.); float strat=fbmF(vec2(h*.09+mid*2.,big*3.),max(fwidth(h)*.09,pw*.05));
  // rock relief finer than the height map
@@ -40,8 +42,9 @@ const TERRAIN_BODY = `{ vec2 p=vWP.xz; float D=distance(vWP,cameraPosition); flo
  float sl=1.-N.y; vec3 an=abs(N); vec3 tw=pow(an,vec3(4.)); tw/=tw.x+tw.y+tw.z;
  #define TS(l,s) texture(uTA,vec3(p/s,l))
  vec4 g1=TS(6.,2.3),g2=texture(uTA,vec3(p.yx/13.+.3,6.)); vec3 grass=mix(g1.rgb*g1.rgb,g2.rgb*g2.rgb,.35+.5*smoothstep(20.,160.,D))*(.55+.95*big)*vec3(.92,.98,1.02); grass=mix(grass,grass*vec3(1.22,1.06,.66),smoothstep(.5,.72,mid)*.55);
+ { vec4 fl=floraT(p); float gl=dot(grass,vec3(.3,.6,.1)); float fk=1.-smoothstep(330.,370.,h); grass=mix(grass,grass*vec3(.80,.92,.62),.55*fk); grass=mix(grass,gl*vec3(2.0,1.42,.46),fl.z*.75*fk); grass=mix(grass,gl*vec3(1.75,.40,.20),fl.y*.80*fk*smoothstep(.72,.90,N.y)*smoothstep(260.,120.,h)*smoothstep(3.,8.,h+step(p.x,262.)*8.)); }
  vec4 so=TS(15.,3.1); vec3 forest=vec3(.018,.036,.016)*(.6+1.1*mid); grass=mix(grass,forest,smoothstep(.46,.6,fbm2(p*.0062+3.))*smoothstep(2.5,14.,h)*smoothstep(330.,220.,h)*.8);
- vec4 rA=texture(uTA,vec3(vWP.zy/7.,10.)),rB=texture(uTA,vec3(vWP.xy/7.,10.)),rC=texture(uTA,vec3(p/7.,10.)); vec4 rr=rA*tw.x+rB*tw.z+rC*tw.y; rr.rgb=mix(vec3(dot(rr.rgb,vec3(.34))),rr.rgb,.15); vec3 rock=rr.rgb*rr.rgb*mix(vec3(.40,.41,.42),vec3(.25,.265,.29),strat)*(.75+.7*strat);
+ vec4 rA=texture(uTA,vec3(vWP.zy/7.,10.)),rB=texture(uTA,vec3(vWP.xy/7.,10.)),rC=texture(uTA,vec3(p/7.,10.)); vec4 rr=rA*tw.x+rB*tw.z+rC*tw.y; rr.rgb=mix(vec3(dot(rr.rgb,vec3(.34))),rr.rgb,.15); vec3 rock=rr.rgb*rr.rgb*mix(vec3(.40,.41,.42),vec3(.25,.265,.29),strat)*(.75+.7*strat); { float wr=smoothstep(.36,.66,vnoise(p*.0011+4.)*.75+big*.25); rock*=mix(vec3(1.),mix(vec3(1.62,1.02,.66),vec3(1.30,.92,.70),strat),wr*.85*smoothstep(520.,260.,h)); }
  vec3 moss=vec3(.058,.092,.030)*(.6+.9*fine); rock=mix(rock,moss,smoothstep(.68,.28,sl+mid*.25)*smoothstep(420.,160.,h)*.85);
  vec3 c=mix(grass,rock,smoothstep(.16,.34,sl+(mid-.5)*.18)); float ro=.94;
  vec4 sa=TS(7.,2.4); float beach=smoothstep(3.2,1.1,h+(mid-.5)*2.)*step(-30.,h)*smoothstep(.3,.15,sl)*smoothstep(268.,300.,p.x); c=mix(c,sa.rgb*sa.rgb*(.8+.4*big),beach); float wet=smoothstep(.5,-.5,h)*step(280.,p.x); c*=1.-.5*wet; ro=mix(ro,.3,wet);
@@ -69,7 +72,7 @@ const TERRAIN_BODY = `{ vec2 p=vWP.xz; float D=distance(vWP,cameraPosition); flo
 #endif
  }`;
 const terrMat = (() => { const m = new THREE.MeshStandardMaterial({ roughness: 1 }); m.userData.uniforms = TERR_U; m.defines = Object.assign(m.defines || {}, QUAL >= 1 ? { MSH: QUAL >= 2 ? 14 : 9 } : {});
-  return patchStd(m, { id: 'terrain', detail: false, vpars: `uniform sampler2D uTerr;`, fpars: TERR_GLSL, body: TERRAIN_BODY,
+  return patchStd(m, { id: 'terrain', matte: true, detail: false, vpars: `uniform sampler2D uTerr;`, fpars: TERR_GLSL + FLORA_T, body: TERRAIN_BODY,
     vmain: `{ vec3 w=(modelMatrix*vec4(position,1.)).xyz; ivec2 ip=ivec2(floor((w.xz-vec2(${TX0}.,${TZ0}.))/${TC}.+.5)); transformed.y=texelFetch(uTerr,clamp(ip,ivec2(0),ivec2(${TN - 1})),0).r-position.y; }` }); })();
 const TCH = 64, terrChunks = [];
 {

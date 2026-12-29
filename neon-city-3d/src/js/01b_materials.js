@@ -129,7 +129,7 @@ ${o.holes ? HOLE_GLSL : ''}
  float up=clamp(wN.y,0.,1.); float w=uWet*smoothstep(.2,.8,g_sky)*(.35+.65*up); diffuseColor.rgb*=1.-.38*w; g_rough=mix(g_rough,g_rough*.42,w); }
 normal=normalize(normal+(viewMatrix*vec4(g_n,0.)).xyz);
 roughnessFactor=clamp(g_rough,.03,1.); metalnessFactor=g_metal;`);
-    f = f.replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=g_sky*g_ao*mix(vec3(1.34,1.12,.88),vec3(1.),uNight); reflectedLight.indirectSpecular*=g_ao*mix(1.,g_sky,.85);`);
+    f = f.replace('#include <aomap_fragment>', `${o.matte ? 'reflectedLight.directSpecular*=mix(.10,1.,smoothstep(.72,.5,g_rough)); reflectedLight.indirectSpecular*=mix(.25,1.,smoothstep(.72,.5,g_rough));' : ''} reflectedLight.indirectDiffuse*=g_sky*g_ao*mix(vec3(1.34,1.12,.88),vec3(1.),uNight); reflectedLight.indirectSpecular*=g_ao*mix(1.,g_sky,.85);`);
     f = f.replace('#include <fog_fragment>', '').replace('#include <tonemapping_fragment>', '').replace('#include <clipping_planes_fragment>', o.fclip || '');
     sh.fragmentShader = f;
     if (o.after) o.after(sh);

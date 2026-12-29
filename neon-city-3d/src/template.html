@@ -106,6 +106,7 @@ canvas{display:block}
 #tBoom{right:206px;bottom:100px;background:rgba(200,90,20,.6)}
 #tCam{right:132px;bottom:100px}
 #tBrake{right:132px;bottom:26px;font-size:20px}
+#tUp{right:132px;bottom:100px;background:rgba(30,150,170,.6);border-color:#8ff0ff}#tDn{right:132px;bottom:26px;background:rgba(30,90,130,.6);border-color:#8fd0ff}#touch.hov #tCam{right:206px;bottom:100px}
 #tHorn{right:206px;bottom:26px;font-size:20px}
 #tAct{right:110px;bottom:186px;width:auto;min-width:64px;height:50px;border-radius:25px;padding:0 16px;font-size:16px;background:rgba(120,40,160,.6);border-color:#e0a0ff;white-space:nowrap}
 #tFish{right:26px;bottom:220px;width:auto;min-width:64px;height:50px;border-radius:25px;padding:0 14px;font-size:16px;background:rgba(30,100,160,.6);white-space:nowrap}
@@ -151,6 +152,7 @@ body.tch .keys{display:none}
 #app.small #tFire{right:14px;bottom:18px;transform-origin:100% 100%}
 #app.small #tJump,#app.small #tBrake{right:92px;bottom:10px;transform-origin:100% 100%}
 #app.small #tReload,#app.small #tCam{right:92px;bottom:66px;transform-origin:100% 100%}
+#app.small #tUp{right:92px;bottom:66px;transform-origin:100% 100%}#app.small #tDn{right:92px;bottom:10px;transform-origin:100% 100%}#app.small #touch.hov #tCam{right:150px;bottom:66px;transform-origin:100% 100%}
 #app.small #tBoom{right:150px;bottom:66px;transform-origin:100% 100%}
 #app.small #tWeap{right:20px;bottom:104px;transform-origin:100% 100%}
 #app.small #tHorn{right:150px;bottom:10px;transform-origin:100% 100%}
@@ -198,14 +200,14 @@ body.tch .keys{display:none}
 
 <div id="start" class="screen">
   <h1>НЕОН-СИТИ<span>3D</span></h1>
-  <p>Один большой открытый мир: сюжет, магазины, рыбалка, гонки, разрушаемые здания, самолёт и игра с друзьями — всё сразу. Макс Северов приезжает в Неон-Сити искать пропавшего брата. Угоняй машины, сноси здания из гранатомёта и танка, отстреливайся от банд, смотри на летающие машины в Сити-Бэй, заходи в магазины, рыбачь на пирсе, отдыхай в клубе «Неон» — и выясни, что случилось с Лёхой.</p>
+  <p>Один большой открытый мир: сюжет, магазины, рыбалка, гонки, разрушаемые здания, самолёт и игра с друзьями — всё сразу. Макс Северов приезжает в Неон-Сити искать пропавшего брата. Угоняй машины, сноси здания из гранатомёта и танка, отстреливайся от банд, летай на аэромобиле, заходи в магазины, рыбачь на пирсе, отдыхай в клубе «Неон» — и выясни, что случилось с Лёхой.</p>
   <div class="keys">
     <b>WASD</b><span>ходьба / езда</span><b>Мышь</b><span>обзор, ЛКМ — огонь, ПКМ — прицел</span>
     <b>Shift</b><span>бег</span><b>Пробел</b><span>прыжок / ручник</span>
     <b>E</b><span>действие (сесть, говорить, купить)</span><b>F</b><span>рыбалка</span>
     <b>1–9 / колесо</b><span>выбор оружия</span><b>Q</b><span>убрать / достать оружие</span>
     <b>R</b><span>перезарядка</span><b>M</b><span>карта (тап — метка)</span>
-    <b>V</b><span>вид в машине</span><b>G</b><span>подрыв зарядов</span><b>X</b><span>поесть из рюкзака</span><b>Самолёт</b><span>мышь — курс, W/S — тяга, Shift — форсаж, ПКМ — ракета</span><b>Esc</b><span>пауза</span>
+    <b>V</b><span>вид в машине</span><b>G</b><span>подрыв зарядов</span><b>X</b><span>поесть из рюкзака</span><b>Самолёт</b><span>мышь — курс, W/S — тяга, Shift — форсаж, ПКМ — ракета</span><b>Аэромобиль</b><span>W/S/A/D — лететь, Пробел — выше, C — ниже, Shift — форсаж</span><b>Esc</b><span>пауза</span>
   </div>
   <div><button class="btn" id="bNew">▶ ИГРАТЬ</button><button class="btn mpb" id="bMP">🌐 С ДРУЗЬЯМИ</button></div>
   <div><button id="bFresh" class="hide" style="background:none;border:0;color:#cbd;text-decoration:underline;font-size:13px;padding:6px;cursor:pointer">Начать заново</button></div>
@@ -252,6 +254,8 @@ body.tch .keys{display:none}
   <div id="wpick" class="hide"></div>
   <div id="tCam" class="tb hide">👁</div>
   <div id="tBrake" class="tb hide">⛔</div>
+  <div id="tUp" class="tb hide">▲</div>
+  <div id="tDn" class="tb hide">▼</div>
   <div id="tHorn" class="tb hide">📯</div>
   <div id="tChat" class="tb hide">💬</div>
   <div id="tMap" class="tb">🗺</div>

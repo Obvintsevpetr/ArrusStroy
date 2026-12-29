@@ -155,7 +155,7 @@ function upsertRemote(id, s) {
   const key = s.car ? s.car.ty + ':' + s.car.col : '';
   if (key !== r.carKey) {
     if (r.car) { r.car.removed = true; scene.remove(r.car.m.g); cars = cars.filter(c => c !== r.car); r.car = null; }
-    if (s.car) { const c = newCar(s.car.x, s.car.z, s.car.a, 'remote', s.car.col, s.car.ty); c.remoteId = id; c.locked = true; r.car = c; setDriverVisible(c, false); }
+    if (s.car) { const c = newCar(s.car.x, s.car.z, s.car.a, 'remote', s.car.col, s.car.ty == 'hover' ? 'sport' : s.car.ty); if (s.car.ty == 'hover') { equipHover(c, id.length); c.driver = 'remote'; } c.remoteId = id; c.locked = true; r.car = c; setDriverVisible(c, false); }
     r.carKey = key; r.m.g.visible = !s.car;
   }
   if (r.car && s.car) { const c = r.car; c.tx = s.car.x; c.tz = s.car.z; c.ta = s.car.a; c.v = s.car.v; c.steer = s.car.st; c.braking = s.car.b; if (Array.isArray(s.car.j) && s.car.j.every(isFinite)) c.tj = s.car.j; if (s.car.wr && !c.wreck) { c.wreck = true; c.m.paint.material = burnt; c.m.glass.visible = false; explode(c.x, c.z, false); } }
@@ -173,7 +173,7 @@ function updateRemotes(dt) {
   for (const r of [...remotes.values()]) {
     if (now - r.seen > 15000 && (NET.mode == 'room' || (NET.host && !NET.conns.has(r.id)))) { removeRemote(r.id); continue; }
     if (r.car) {
-      const c = r.car; c.x = smooth(c.x, c.tx, 12, dt); c.z = smooth(c.z, c.tz, 12, dt); c.a += angDiff(c.ta, c.a) * Math.min(1, dt * 12); c.wheelRot += c.v * dt / 0.36; if (c.tj) { if (c.jp === undefined) jetReset(c); const [y, p, l, th, ab, air] = c.tj; c.y = smooth(c.y, y, 12, dt); c.jp = smooth(c.jp, p, 10, dt); c.jr = smooth(c.jr, l, 10, dt); c.thr = th; c.ab = ab; c.air = !!air; c.gearK = smooth(c.gearK, air && c.v > 90 ? 0 : 1, 3, dt); }
+      const c = r.car; c.x = smooth(c.x, c.tx, 12, dt); c.z = smooth(c.z, c.tz, 12, dt); c.a += angDiff(c.ta, c.a) * Math.min(1, dt * 12); c.wheelRot += c.v * dt / 0.36; if (c.tj && c.hov) { const [y, p, l, , ab, air] = c.tj; c.y = smooth(c.y, y, 12, dt); c.pitch = smooth(c.pitch, p, 10, dt); c.roll = smooth(c.roll, l, 10, dt); c.hov.boost = ab; c.air = !!air; } else if (c.tj) { if (c.jp === undefined) jetReset(c); const [y, p, l, th, ab, air] = c.tj; c.y = smooth(c.y, y, 12, dt); c.jp = smooth(c.jp, p, 10, dt); c.jr = smooth(c.jr, l, 10, dt); c.thr = th; c.ab = ab; c.air = !!air; c.gearK = smooth(c.gearK, air && c.v > 90 ? 0 : 1, 3, dt); }
       r.x = c.x; r.z = c.z; r.m.g.visible = false; syncCar(c, dt);
       r.tag.position.set(c.x, (c.y || 0) + (c.m.jet ? 6 : 2.4), c.z); r.tag.visible = d2(c.x, c.z, player.x, player.z) < 120;
       continue;
@@ -223,7 +223,7 @@ function netTick(dt) {
   NET.sendT -= dt; if (NET.sendT > 0) return; NET.sendT = 1 / 12;
   const c = player.car, k = curW();
   netSend({ t: 'st', n: NET.name, x: +player.x.toFixed(2), z: +player.z.toFixed(2), y: +player.y.toFixed(2), a: +player.a.toFixed(3), p: +player.pitch.toFixed(2), s: +player.speed.toFixed(1), w: k || '', hp: Math.round(player.hp), dead: player.dead ? 1 : 0, k: NET.kills,
-    car: c ? { ty: c.type, col: c.col, x: +c.x.toFixed(2), z: +c.z.toFixed(2), a: +c.a.toFixed(3), v: +c.v.toFixed(1), st: +c.steer.toFixed(2), b: c.braking ? 1 : 0, wr: c.wreck ? 1 : 0, j: isJet(c) ? [p1(c.y), +c.jp.toFixed(2), +c.jr.toFixed(2), +c.thr.toFixed(1), +c.ab.toFixed(1), c.air ? 1 : 0] : 0 } : 0 });
+    car: c ? { ty: c.hov ? 'hover' : c.type, col: c.col, x: +c.x.toFixed(2), z: +c.z.toFixed(2), a: +c.a.toFixed(3), v: +c.v.toFixed(1), st: +c.steer.toFixed(2), b: c.braking ? 1 : 0, wr: c.wreck ? 1 : 0, j: isJet(c) ? [p1(c.y), +c.jp.toFixed(2), +c.jr.toFixed(2), +c.thr.toFixed(1), +c.ab.toFixed(1), c.air ? 1 : 0] : c.hov ? [p1(c.y), +c.pitch.toFixed(2), +c.roll.toFixed(2), 0, +(c.hov.boost || 0).toFixed(1), c.air ? 1 : 0] : 0 } : 0 });
 }
 // ---------------- chat / feed / scoreboard ----------------
 function addChat(who, msg, col) { NET.chat.push({ who, msg: String(msg).slice(0, 140), col, t: performance.now() }); if (NET.chat.length > 8) NET.chat.shift(); renderChat(); }

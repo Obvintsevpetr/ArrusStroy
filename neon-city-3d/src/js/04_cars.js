@@ -176,7 +176,7 @@ const wheelGeoL = (() => { const b = new Batch(), c = new THREE.CylinderGeometry
 function removeCar(c) { if (c.m.driver) disposePerson(c.m.driver); scene.remove(c.m.g); c.m.g.traverse(o => { if (o.isMesh && o.geometry !== wheelGeo && o.geometry !== wheelGeoL && o.geometry !== plateGeo && o.geometry !== CSHADOW && !o.geometry.shared) o.geometry.dispose(); }); c.removed = true; }
 function carLod(c) { const near = d2(c.x, c.z, camPos.x, camPos.z) < (QUAL >= 2 ? 34 : QUAL ? 18 : 9); if (near != c.m.near) { c.m.near = near; const g = carGeo(c.m.lodK + (near ? '' : '_l')); c.m.paint.geometry = g; c.m.glass.geometry = carGlassGeo(c.m.lodK + (near ? '' : '_l')); for (const w of c.m.wheels) w.geometry = near ? wheelGeo : wheelGeoL; c.m.hl.geometry = carGeo(c.m.lodK + '_h' + (near ? '' : '_l')); c.m.tl.geometry = carGeo(c.m.lodK + '_t' + (near ? '' : '_l')); } }
 function syncCar(c, dt) {
-  if (c.m.jet) { syncJet(c, dt); return; }
+  if (c.m.jet) { syncJet(c, dt); return; } if (c.hov) { syncHover(c, dt); return; }
   if (!c.m.turret && c.m.lodK) carLod(c);
   const gy = cg(c.x, c.z) == 5 ? hg(c.x, c.z) * .8 : inGrid(c.x, c.z) && c.x < 276 ? groundH(c.x, c.z) : floorAt(c.x, c.z, (c.y || 0) + 1); c.y = c.y === undefined ? gy : dt > 0 ? smooth(c.y, gy, 9, dt) : c.y; if (c.vyk) { c.hop = (c.hop || 0) + c.vyk * dt; c.vyk -= 12 * dt; if (c.hop <= 0) { c.hop = 0; c.vyk = 0; } }
   c.m.g.position.set(c.x, c.y + (c.hop || 0), c.z); if (c.m.turret) stepTank(c, dt); c.m.g.rotation.y = -c.a;

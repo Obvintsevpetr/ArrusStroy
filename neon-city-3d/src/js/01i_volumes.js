@@ -34,7 +34,7 @@ ${GLSL_WORLD} ${DEPTH_GLSL} uniform mat4 iV,shM; uniform vec3 cam,sunL; uniform 
 float unp(vec4 v){ return dot(v,vec4(255./256./16777216.,255./256./65536.,255./256./256.,255./256.)); }
 float vis(vec3 p){ vec4 s=shM*vec4(p,1.); s.xyz/=s.w; if(s.x>0.&&s.x<1.&&s.y>0.&&s.y<1.&&s.z<1.) return step(s.z-.0006,unp(texture2D(tShadow,s.xy))); return roofH(p.xz)>p.y?0.:1.; }
 void main(){ vec3 pv=vpos(vUv); float d=texture2D(tD,vUv).r; vec3 w=(iV*vec4(pv,1.)).xyz; vec3 rd=w-cam; float tm=length(rd); rd/=tm; if(d>=1.) tm=1e4; float R=min(tm,110.); float jit=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+t*.618);
- float mu=dot(rd,uSun); float ph=.0796*(1.-.5)/pow(1.5-1.41*mu,1.5)*4.+.05; vec3 L=vec3(0.); float pr=0.; for(int i=0;i<SS;i++){ float u=(float(i)+jit)/float(SS); float x=R*u*u; float s=2.*u*R/float(SS); vec3 p=cam+rd*x; float dn=dens*exp(-max(p.y,0.)*.028)*(.6+.8*vnoise(p.xz*.13+vec2(uTime*.25,p.y*.2))); if(shOn>.01) L+=sunL*vis(p)*ph*dn*s*shOn;
+ float mu=dot(rd,uSun); float ph=min(.0796*(1.-.5)/pow(1.5-1.41*mu,1.5)*4.,.75)+.05; vec3 L=vec3(0.); float pr=0.; for(int i=0;i<SS;i++){ float u=(float(i)+jit)/float(SS); float x=R*u*u; float s=2.*u*R/float(SS); vec3 p=cam+rd*x; float dn=dens*exp(-max(p.y,0.)*.028)*(.6+.8*vnoise(p.xz*.13+vec2(uTime*.25,p.y*.2))); if(shOn>.01) L+=sunL*vis(p)*ph*dn*s*shOn;
   #ifdef LAMPS
   for(int k=0;k<NL;k++){ vec3 q=lp[k].xyz-p; float r2=dot(q,q); if(r2<lp[k].w) L+=lc[k]*dn*s*.030/(r2*.35+.5)*smoothstep(lp[k].w,0.,r2); }
   #endif

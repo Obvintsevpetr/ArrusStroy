@@ -1,7 +1,7 @@
 // ============================================================
 // FUEL: every car burns petrol; pumps at two stations, a canister for an emergency; the whole arsenal in one panel
 // ============================================================
-const usesFuel = c => c && c.type != 'jet' && c.type != 'tank';
+const usesFuel = c => c && !c.hov && c.type != 'jet' && c.type != 'tank';
 const nearPump = (x, z, r = 5.5) => FUEL_ST.find(s => !s.S.dead && !s.S.col && s.pumps.some(p => d2(p[0], p[1], x, z) < r)) || null;
 function stepFuel(dt, thr) { // returns the throttle the engine can still give
   const c = player.car; if (!usesFuel(c)) return thr; if (c.fuel === undefined) c.fuel = 80; if (NET.active && c.fuel < 12) c.lowT = c.lowT || 0;
