@@ -25,6 +25,9 @@ const GROUND_BODY = `{ vec2 p=vWP.xz; vec2 dx=dFdx(p),dy=dFdy(p); vec2 tuv=p/6.;
   #define RD(o) (floor(texture2D(uTile,(it+o+.5)/vec2(${W}.,${H}.)).r*255.+.5)==1.)
   if(RD(vec2(-1,0))) cd=min(cd,f.x); if(RD(vec2(1,0))) cd=min(cd,6.-f.x); if(RD(vec2(0,-1))) cd=min(cd,f.y); if(RD(vec2(0,1))) cd=min(cd,6.-f.y); float cb=smoothstep(.30+px,.30-px,cd); vec4 ca=TA(3.,p,1.); float jn=LN(fract((abs(f.x-3.)>abs(f.y-3.)?p.y:p.x))-.5,.008+px*.5); gran=cb; col=mix(col,ca.rgb*ca.rgb*1.35*(1.-.5*jn),cb); q=mix(q,TN(3.,p,1.),cb); 
   float gum=smoothstep(.05,.03,length(fract(p*1.3)-h22(floor(p*1.3))*.8-.1))*step(.7,h21(floor(p*1.3)+7.)); col*=1.-.35*gum; col*=1.-.25*smoothstep(.55,.75,fbm2(p*.45+30.)); }
+ if(!side&&ty!=5.&&ty!=4.&&ty!=6.){ vec3 ms=mix(vec3(.030,.060,.012),vec3(.085,.105,.022),mid); float cr=smoothstep(.028,.0,abs(vnoise(p*.55+9.)-.5))*step(.38,vnoise(p*.11+20.)); // moss in the cracks, moss carpets, fallen leaves
+  float mo=(ty==1.?cr*.8+smoothstep(.66,.80,big+mid*.18)*.35:ty==7.?0.:smoothstep(.50,.74,big*.8+mid*.42)*.75+cr*.5)*(1.-paint*.7); col=mix(col,ms*(.6+.8*a.g),clamp(mo,0.,.88)); 
+  vec2 lc=p*3.1,li=floor(lc); float lr=h21(li+3.); vec2 lp=fract(lc)-.5-(h22(li)-.5)*.6; float an=lr*40.; lp=mat2(cos(an),-sin(an),sin(an),cos(an))*lp; float lf=smoothstep(.0,-.06,length(lp*vec2(1.,2.1))-.17)*step(ty==7.?.62:.74,lr+.35*(vnoise(p*.17+50.)-.35))*smoothstep(60.,20.,distance(vWP,cameraPosition)); vec3 lcol=mix(vec3(.50,.21,.030),vec3(.42,.060,.020),step(.5,h21(li+8.))); col=mix(col,mix(lcol,vec3(.55,.36,.06),step(.8,h21(li+15.))),lf*.92); if(lf>.5) q.z=.8; }
  if(ty!=1.&&ty!=5.&&ty!=4.&&ty!=6.) g_rough=q.z; if(!side) g_ao=q.a; vec2 nn=(q.xy*2.-1.)*(1.-paint*.5); float far=smoothstep(25.,90.,distance(vWP,cameraPosition)); nn*=1.-.7*far;
  float pu=side?0.:puddle(p)*smoothstep(.25,.7,g_sky)*((ty==1.||ty==2.||ty==8.||ty==3.)?1.:ty==7.?.35:0.); col*=1.-.55*pu; g_rough=mix(g_rough,.05,pu); nn*=1.-pu; diffuseColor.rgb=col; g_n=vec3(nn.x,0.,nn.y); if(side) g_n=vec3(0.); }`;
 const groundMat = (() => { const m = new THREE.MeshStandardMaterial({ roughness: 0.9 }); m.userData.uniforms = { uTile: { value: tileTex } }; return patchStd(m, { id: 'ground', detail: false, fpars: 'uniform sampler2D uTile;', body: GROUND_BODY }); })();
@@ -109,7 +112,7 @@ function leafCard(L, x, y, z, s, nx, ny, nz, col, w) { // randomly oriented quad
 }
 function limb(x0, y0, z0, x1, y1, z1, r0, r1, seg = 6) { const l = Math.hypot(x1 - x0, y1 - y0, z1 - z0), g = new THREE.CylinderGeometry(r1, r0, l, seg, 1, true); g.translate(0, l / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0).normalize())); g.translate(x0, y0, z0); withMid(pB, M_BARK, () => pB.add(g, 0xffffff)); }
 function tree(x, z, s = 1, palm) {
-  treeList.push({ x, z, s });
+  treeList.push({ x, z, s, palm: !!palm });
   if (palm) {
     const lx = R(-.9, .9), lz = R(-.9, .9), H = 6.4 * s; let a = [x, 0, z]; for (let i = 1; i <= 6; i++) { const t = i / 6, b = [x + lx * t * t, H * t, z + lz * t * t]; limb(...a, ...b, .21 - .015 * i, .205 - .017 * i, 9); a = b; }
     for (let i = 0; i < 17; i++) { const an = i * 2.399, up = 1 - i / 17 * 1.5, L = 2.7 * s * R(.85, 1.1), c = lin(pick([0x4e7a2c, 0x5c8432, 0x44702a])), dx = Math.cos(an), dz = Math.sin(an), N = 5; const P = []; for (let k = 0; k <= N; k++) { const t = k / N; P.push([a[0] + dx * L * t * (1 - .12 * t), a[1] + up * L * .5 * t - L * .85 * t * t, a[2] + dz * L * t * (1 - .12 * t)]); }
@@ -117,9 +120,6 @@ function tree(x, z, s = 1, palm) {
   } else {
     const H = 2.3 * s, tx = R(-.15, .15), tz = R(-.15, .15); limb(x, 0, z, x + tx, H, z + tz, .19 * s, .14 * s, 8); const tips = [], base = lin(pick([0x44682a, 0x527634, 0x3c5e28, 0x5e7a30, 0x4a7030]));
     const nb = 5; for (let i = 0; i < nb; i++) { const a = i / nb * 6.28 + R(0, .8), r = R(.9, 1.5) * s, y = H + R(1.1, 2.3) * s, ex = x + Math.cos(a) * r, ez = z + Math.sin(a) * r; limb(x + tx, H - .15, z + tz, ex, y, ez, .085 * s, .035 * s, 5); tips.push([ex, y, ez, R(.95, 1.35) * s]); } tips.push([x + tx, H + 2.7 * s, z + tz, 1.35 * s]); limb(x + tx, H, z + tz, x + tx, H + 2.5 * s, z + tz, .11 * s, .04 * s, 5);
-    const cs = seed; // the number of leaves depends on the quality level, the city must not
-    const n = QUAL >= 2 ? 26 : QUAL == 1 ? 17 : 10, sz = QUAL >= 2 ? .46 : .62; for (const [cx, cy, cz, r] of tips) for (let k = 0; k < n; k++) { const u = Math.random() * 2 - 1, a = Math.random() * 6.28, q = Math.sqrt(1 - u * u), rr = r * Math.pow(Math.random(), .4), dx = q * Math.cos(a), dy = u * .8, dz = q * Math.sin(a); const px = cx + dx * rr, py = cy + dy * rr, pz = cz + dz * rr; let nx = px - x, ny = (py - H - 1.2 * s) * 1.1 + .4, nz = pz - z; const l = Math.hypot(nx, ny, nz) || 1; const sh = .5 + .5 * rr / r, v = .8 + .4 * Math.random(); leafCard(leafB, px, py, pz, sz * s * (.8 + .5 * Math.random()), nx / l, ny / l, nz / l, [base[0] * sh * v, base[1] * sh * v, base[2] * sh * v], .5 + .5 * rr / r); }
-    seed = cs;
     withMid(pB, M_SOIL, () => pB.box(x, .02, z, 1.3, .06, 1.3, 0xffffff)); metalB.box(x, .05, z - .68, 1.45, .06, .06, 0x33363a); metalB.box(x, .05, z + .68, 1.45, .06, .06, 0x33363a); metalB.box(x - .68, .05, z, .06, .06, 1.45, 0x33363a); metalB.box(x + .68, .05, z, .06, .06, 1.45, 0x33363a);
   }
   addPole(x, z, 0.24 * s);
@@ -409,15 +409,6 @@ function foliage(L, tex) {
   const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; o.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: .42, side: THREE.DoubleSide }); o.matrixAutoUpdate = false; scene.add(o);
 }
 foliage(leafB, leafTex); foliage(frondB, frondTex);
-// grass tufts in the parks
-if (QUAL >= 1) {
-  const bl = []; for (let i = 0; i < 6; i++) { const a = i * 1.05, w = .014, h = .19 + .15 * ih(i, 1, 1), dx = Math.cos(a), dz = Math.sin(a), ox = (ih(i, 2, 3) - .5) * .16, oz = (ih(i, 4, 3) - .5) * .16, b = .09; bl.push([ox - dz * w, 0, oz + dx * w], [ox + dz * w, 0, oz - dx * w], [ox + dx * b, h, oz + dz * b]); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(bl.flat(), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(bl.map(() => [0, 1, 0]).flat(), 3)); g.setAttribute('wnd', new THREE.Float32BufferAttribute(bl.map(v => v[1] * 5), 1));
-  const spots = []; for (let bx = 0; bx < 5; bx++) for (let by = 0; by < 5; by++) if (blocks[bx][by].type == 'park') spots.push([bx * 60 + 18, by * 60 + 18, Math.min(bx * 60 + 54, 270), by * 60 + 54]);
-  const N = [0, 5000, 16000, 30000][QUAL], im = new THREE.InstancedMesh(g, patchStd(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .8 }), { id: 'grass', detail: false, vpars: WIND, vmain: WINDM, fpars: 'uniform vec3 uAmb;', body: `{ normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz); float h=clamp(vOP.y*6.,0.,1.); diffuseColor.rgb=mix(vec3(.030,.055,.012),mix(vec3(.17,.26,.05),vec3(.42,.30,.08),smoothstep(.55,.8,vnoise(vWP.xz*.09+4.))),h)*(.6+.8*vnoise(vWP.xz*.5)); g_ao=.45+.55*h; vec3 V=normalize(vWP-cameraPosition); totalEmissiveRadiance+=diffuseColor.rgb*uAmb*h*pow(max(0.,dot(V,uSun)),2.)*g_far; }` }), N);
-  let c = 0; for (let i = 0; i < N; i++) { const s = spots[i % spots.length], x = R(s[0], s[2]), z = R(s[1], s[3]), cx = Math.floor(x / 60) * 60 + 36, cz = Math.floor(z / 60) * 60 + 36; if (Math.abs(x - cx) < 1.25 || Math.abs(z - cz) < 1.25 || Math.abs(d2(x, z, cx, cz) - 9.6) < 1.3 || d2(x, z, cx, cz) < 4.6) continue; const k = R(.7, 1.6); im.setMatrixAt(c++, new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(0, 6.28)), new THREE.Vector3(k, k * R(.8, 1.3), k))); }
-  im.count = c; im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
-}
 for (let z = 0; z < WZ; z++) for (let x = 0; x < WX; x++) { const h = hg(x + .5, z + .5), c = cg(x + .5, z + .5); if (c == 1 && h >= 4 && h < 60) roofData[z * WX + x] = h; }
 roofFill(CLUB.x0, CLUB.z0, CLUB.x1, CLUB.z1, 9); for (const k in SHOPS) roofFill(SHOPS[k].x0, SHOPS[k].z0, SHOPS[k].x1, SHOPS[k].z1, 4.7);
 RNG = Math.random;

@@ -128,6 +128,7 @@ const FACADE_BODY = `
   else { wc*=tint*1.15; float j=max(EDGE(cx,.02),max(EDGE(cx-4.,.02),EDGE(ly-3.48,.02))); wc*=1.-.55*j; float fin=BOX(vec4(.12,.0,.34,3.5)); wc=mix(wc,wc*.55,fin*.0); }
   // weather streaks and dirt
   float str=fbm2(vec2(L*2.3,H*.16)+seed); wc*=mix(1.,.62+.5*str,.75*(kind<.5?.35:1.)); wc*=mix(.62,1.,smoothstep(0.,1.6,H)); if(par) wc*=.85;
+  { float mo=smoothstep(.46,.72,fbm2(vec2(L*.35,H*.22)+seed*.3)*.9+.32*smoothstep(3.2,0.,H)+.10*smoothstep(.35,.0,ly)); wc=mix(wc,vec3(.055,.085,.022)*(.5+a.g),mo*(kind<.5?.45:.72)); rg=mix(rg,.9,mo*.6); met*=1.-mo; }
   float cov=BOX(w); vec3 E=vec3(0.);
   if(cov>.001){ vec3 V=normalize(vWP-cameraPosition); vec3 d=vec3(dot(V,T),V.y,max(.02,dot(V,-oN))); float dp=store?.24:kind<.5?.05:.17; vec2 p=pc+d.xy/d.z*dp*(1.-far); vec2 ov=max(w.xy-p,p-w.zw); float out_=max(ov.x,ov.y);
    vec2 id=vec2(cell+seed*7.,fl+seed*3.); float r1=h21(id),r2=h21(id+17.),r3=h21(id+41.),r4=h21(id+93.);
