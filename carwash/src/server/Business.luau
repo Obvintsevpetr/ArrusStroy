@@ -14,6 +14,7 @@ local Notify = require(script.Parent.Notify)
 local Cars = require(script.Parent.Cars)
 local Litter = require(script.Parent.Litter)
 local Rating = require(script.Parent.Rating)
+local ItemModels = require(Shared.ItemModels)
 
 local Business = {}
 
@@ -57,6 +58,7 @@ local function syncStaff(player: Player)
 		player:SetAttribute("Uniform", d.uniform)
 		player:SetAttribute("AdUntil", d.ad and d.ad.u or 0)
 		player:SetAttribute("Likes", d.likes)
+		player:SetAttribute("Auto", HttpService:JSONEncode(d.auto or {}))
 	end
 end
 Business.sync = syncStaff
@@ -275,6 +277,64 @@ function Business.restoreWalls(plot: any)
 	end
 end
 
+-- ---------------- автомойка-портал ----------------
+local function buildGantry(plot: any, k: number)
+	local bay = plot.bays:FindFirstChild("Bay" .. k)
+	if not bay or bay:FindFirstChild("Gantry") then
+		return
+	end
+	local g = ItemModels.gantry()
+	g:PivotTo(Plots.cfAt(plot, Config.bayX(k), Config.BAY_STOP_Z, 0, FLOOR))
+	g:SetAttribute("Z0", Config.BAY_Z0 + 3)
+	g:SetAttribute("Z1", Config.BAY_Z1 - 3)
+	g.Parent = bay
+	plot.folder:SetAttribute("Auto" .. k, true)
+end
+
+function Business.restoreAuto(plot: any)
+	local d = data(plot)
+	if not d or not d.auto then
+		return
+	end
+	for key in pairs(d.auto) do
+		local k = tonumber(key)
+		if k and k <= plot.bayCount then
+			buildGantry(plot, k)
+		end
+	end
+end
+
+local autoT: { [any]: { [number]: number } } = {}
+
+local function autoTick(plot: any, dt: number)
+	local d = data(plot)
+	if not d or not d.auto then
+		return
+	end
+	autoT[plot] = autoT[plot] or {}
+	for key in pairs(d.auto) do
+		local k = tonumber(key) :: number
+		local bay = plot.bays:FindFirstChild("Bay" .. k)
+		local g = bay and bay:FindFirstChild("Gantry")
+		if g then
+			local car = Cars.inBay(plot, k)
+			local on = car ~= nil and car.state == "wash"
+			if g:GetAttribute("On") ~= on then
+				g:SetAttribute("On", on)
+				g:SetAttribute("T0", workspace:GetServerTimeNow())
+			end
+			if on and car then
+				local t = (autoT[plot][k] or 0) + dt
+				if t >= Config.AUTOWASH_STEP then
+					t = 0
+					Cars.autoWashStep(car)
+				end
+				autoT[plot][k] = t
+			end
+		end
+	end
+end
+
 -- ---------------- доход офлайн ----------------
 local function offline(player: Player, plot: any)
 	local d = Data.get(player)
@@ -436,6 +496,25 @@ local function act(player: Player, action: string, a: any, b: any): (boolean, st
 		syncStaff(player)
 		Rating.update(plot)
 		return true, "🧱 Стена построена"
+	elseif action == "autowash" then
+		local k = tonumber(a)
+		if not k or k < 1 or k > plot.bayCount then
+			return false, nil
+		end
+		d.auto = d.auto or {}
+		if d.auto[tostring(k)] then
+			return false, "Здесь уже есть автомойка"
+		end
+		if d.level < Config.AUTOWASH_LEVEL then
+			return false, ("🔒 Откроется на %d уровне"):format(Config.AUTOWASH_LEVEL)
+		end
+		if not Data.spend(player, Config.AUTOWASH_PRICE) then
+			return false, "Не хватает денег"
+		end
+		d.auto[tostring(k)] = true
+		buildGantry(plot, k)
+		syncStaff(player)
+		return true, ("🤖 Автомойка в боксе %d готова! Машины моются сами"):format(k)
 	elseif action == "uniform" then
 		local u = Business.UNIFORMS[a]
 		if not u or d.level < u.Level then
@@ -521,6 +600,7 @@ end
 -- ---------------- жизненный цикл ----------------
 function Business.onClaim(player: Player, plot: any)
 	Business.restoreWalls(plot)
+	Business.restoreAuto(plot)
 	rebuildWorkers(plot)
 	offline(player, plot)
 	syncStaff(player)
@@ -541,6 +621,7 @@ function Business.onLeave(player: Player)
 		end
 		workers[plot] = nil
 		likedBy[plot] = nil
+		autoT[plot] = nil
 		task.defer(setGuestPrompts, plot)
 	end
 end
@@ -658,6 +739,7 @@ function Business.start()
 			for _, plot in ipairs(Plots.list) do
 				if plot.owner then
 					tick(plot, dt)
+					autoTick(plot, dt)
 				end
 			end
 		end

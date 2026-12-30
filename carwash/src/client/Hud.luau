@@ -192,7 +192,7 @@ workspace:GetAttributeChangedSignal("Temp"):Connect(updTemp)
 updTemp()
 
 -- ---------------- кнопки ----------------
-local left = UI.frame(gui, UDim2.new(0, 90, 0, 360), UDim2.new(0, 14, 0.5, -170), C.white, 1)
+local left = UI.frame(gui, UDim2.new(0, 90, 0, 290), UDim2.new(0, 14, 0.5, -210), C.white, 1)
 UI.list(left, 8)
 
 local questPanel: Frame

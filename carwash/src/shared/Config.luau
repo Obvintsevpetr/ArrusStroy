@@ -110,6 +110,10 @@ Config.Items = {
 	shampoo_box = { Cat = "supply", Name = "Шампунь ×40", Desc = "40 моек с пеной.", Price = 45, Supply = "Shampoo", Amount = 40, Level = 1 },
 	wax_box = { Cat = "supply", Name = "Воск ×20", Desc = "20 покрытий воском.", Price = 60, Supply = "Wax", Amount = 20, Level = 3 },
 
+	ac_small = { Cat = "climate", Name = "Кондиционер «Бриз»", Desc = "Охлаждает или греет участок радиусом 14.", Price = 350, Size = Vector2.new(2.5, 2), Radius = 14, Power = 8, Level = 2 },
+	ac_big = { Cat = "climate", Name = "Кондиционер «Айсберг»", Desc = "Мощнее: радиус 22, сильнее меняет температуру.", Price = 1200, Size = Vector2.new(3.2, 2), Radius = 22, Power = 13, Level = 5 },
+	ac_pro = { Cat = "climate", Name = "Климат-станция «Арктика»", Desc = "Радиус 32, держит любую погоду.", Price = 4000, Size = Vector2.new(4, 2), Radius = 32, Power = 20, Level = 8 },
+
 	manager_desk = { Cat = "staff", Name = "Стенд менеджера", Desc = "Нужен, чтобы нанять менеджера.", Price = 500, Size = Vector2.new(4, 3), Level = 4 },
 }
 
@@ -118,6 +122,7 @@ Config.ItemOrder = {
 	"water", "foam", "rags", "wax",
 	"bench", "plant", "bin", "palm", "lamp", "coffee", "vending", "neon", "fountain",
 	"water_box", "shampoo_box", "wax_box",
+	"ac_small", "ac_big", "ac_pro",
 	"manager_desk",
 }
 
@@ -187,6 +192,16 @@ Config.Ads = {
 -- Сохранение офлайн
 Config.OFFLINE_MAX_H = 8
 Config.OFFLINE_RATE = 0.25 -- доля обычного дохода в час без игрока
+
+-- ---------------- погода и температура ----------------
+Config.TEMP_MIN_OK = 18 -- клиентам комфортно от 18 до 28 °C
+Config.TEMP_MAX_OK = 28
+Config.AC_MIN, Config.AC_MAX = 14, 30 -- на что можно настроить кондиционер
+
+-- ---------------- автомойка-портал ----------------
+Config.AUTOWASH_PRICE = 25000
+Config.AUTOWASH_LEVEL = 8
+Config.AUTOWASH_STEP = 0.45 -- секунд на пятно
 
 -- шагов обучения (после них открываются квесты)
 Config.TUT_STEPS = 8

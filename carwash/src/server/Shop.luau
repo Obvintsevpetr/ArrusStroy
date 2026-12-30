@@ -10,6 +10,7 @@ local Lang = require(Shared.Lang)
 local Plots = require(script.Parent.Plots)
 local Data = require(script.Parent.Data)
 local Notify = require(script.Parent.Notify)
+local Climate = require(script.Parent.Climate)
 
 local Shop = {}
 
@@ -216,6 +217,7 @@ function Shop.attachItem(plot: any, m: Model)
 	if not root then
 		return
 	end
+	Climate.attach(plot, m)
 	local it = Config.Items[m:GetAttribute("Id")]
 	local p = prompt(root, "Move", Lang.t("Переставить", plot.owner), Lang.t(it and it.Name or "", plot.owner), 0.9, Enum.KeyCode.R)
 	p.MaxActivationDistance = 8
@@ -319,7 +321,11 @@ function Shop.restore(player: Player, plot: any)
 			local ok = Plots.canPlace(plot, rec.i, rec.x, rec.z, rec.r, nil)
 			if ok then
 				table.insert(keep, rec)
-				Shop.attachItem(plot, Plots.spawnItem(plot, rec.i, rec.x, rec.z, rec.r))
+				local m = Plots.spawnItem(plot, rec.i, rec.x, rec.z, rec.r)
+				if rec.s then
+					m:SetAttribute("Set", rec.s)
+				end
+				Shop.attachItem(plot, m)
 			else
 				table.insert(d.pending, rec.i) -- место занято — вернём коробкой
 			end

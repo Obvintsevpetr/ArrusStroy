@@ -21,6 +21,7 @@ local ICONS = {
 	water = "💦", foam = "🫧", rags = "🧽", wax = "✨",
 	bench = "🪑", plant = "🪴", palm = "🌴", bin = "🗑️", lamp = "💡", coffee = "☕", vending = "🥤", neon = "🌟", fountain = "⛲",
 	water_box = "💧", shampoo_box = "🧴", wax_box = "🕯️", manager_desk = "📋",
+	ac_small = "❄️", ac_big = "🌬️", ac_pro = "🧊",
 	washer = "🧽", cashier = "💰", cleaner = "🧹", guard = "🛡️", manager = "📋",
 }
 
@@ -170,10 +171,10 @@ local shopCat = "equip"
 Pages.shop = function()
 	local top = UI.frame(content, UDim2.new(1, 0, 0, 40), nil, C.white, 1)
 	UI.list(top, 8, true)
-	local cats = { { "equip", "🔧 Оборудование" }, { "decor", "🌴 Декор" }, { "supply", "📦 Запасы" }, { "staff", "📋 Стенды" } }
+	local cats = { { "equip", "🔧 Оборудование" }, { "decor", "🌴 Декор" }, { "supply", "📦 Запасы" }, { "climate", "❄️ Климат" }, { "staff", "📋 Стенды" } }
 	for _, c in ipairs(cats) do
 		local on = shopCat == c[1]
-		UI.button(top, c[2], UDim2.fromOffset(150, 36), nil, on and C.sky or C.grey, on and C.blue or Color3.fromRGB(120, 135, 160), function()
+		UI.button(top, c[2], UDim2.fromOffset(120, 36), nil, on and C.sky or C.grey, on and C.blue or Color3.fromRGB(120, 135, 160), function()
 			shopCat = c[1]
 			Tablet.show("shop")
 		end)
@@ -218,6 +219,29 @@ Pages.bays = function()
 			UI.text(f, "🔒\nсначала предыдущий", UDim2.new(1, -8, 0, 56), UDim2.fromOffset(4, 40), C.grey)
 		end
 	end
+	-- автомойка-портал
+	local auto = json("Auto", {})
+	local aRow = UI.frame(s, UDim2.new(1, -10, 0, 52), nil, C.white, 0.1)
+	aRow.LayoutOrder = 1
+	UI.corner(aRow, 12)
+	local aT = UI.text(aRow, ("🤖 Автомойка-портал — %s"):format(UI.money(Config.AUTOWASH_PRICE)), UDim2.new(0, 250, 1, -12), UDim2.fromOffset(10, 6), C.ink)
+	aT.TextXAlignment = Enum.TextXAlignment.Left
+	if lvl() < Config.AUTOWASH_LEVEL then
+		UI.text(aRow, ("🔒 Уровень %d"):format(Config.AUTOWASH_LEVEL), UDim2.fromOffset(200, 30), UDim2.new(1, -212, 0, 11), C.grey)
+	else
+		local x = 266
+		for k = 1, bays do
+			local has = auto[tostring(k)]
+			UI.button(aRow, has and ("✅ %d"):format(k) or ("Бокс %d"):format(k), UDim2.fromOffset(64, 38), UDim2.fromOffset(x, 7), has and C.green or C.sky, has and Color3.fromRGB(30, 160, 90) or C.blue, function()
+				if not has and biz("autowash", k) then
+					Tablet.show("bays")
+				end
+			end)
+			x += 70
+		end
+	end
+	local aTip = UI.text(s, "Автомойка сама моет машины в боксе — оборудование не нужно.", UDim2.new(1, -10, 0, 22), nil, Color3.fromRGB(70, 95, 130), UI.FONT2)
+	aTip.LayoutOrder = 1
 	header(s, "🧱 Стены между боксами", 2)
 	local walls = json("Walls", {})
 	for sIdx = 1, bays + 1 do
@@ -561,7 +585,7 @@ player:GetAttributeChangedSignal("Money"):Connect(updMoney)
 updMoney()
 
 -- живое обновление открытой страницы
-for _, attr in ipairs({ "Stock", "Staff", "Reviews", "Level", "Bays" }) do
+for _, attr in ipairs({ "Stock", "Staff", "Reviews", "Level", "Bays", "Auto", "Walls" }) do
 	player:GetAttributeChangedSignal(attr):Connect(function()
 		if Tablet.isOpen and not busy and (current == "prices" or current == "staff" or current == "stats" or current == "bays") then
 			local sc = content:FindFirstChildOfClass("ScrollingFrame")

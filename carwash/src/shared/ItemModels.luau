@@ -279,6 +279,115 @@ builders.manager_desk = function(m)
 end
 
 -- Обычная коробка доставки
+-- Кондиционеры: напольный блок с решёткой вентилятора, дисплеем температуры и потоком воздуха.
+-- Дисплей — деталь "Display" (SurfaceGui с текстом), поток — частицы "Air" в детали "Vent".
+local function airCon(m: Model, w: number, h: number, body: Color3, accent: Color3)
+	P(m, Vector3.new(w, 0.3, 1.8), CFrame.new(0, 0.15, 0), C.dark, M.Metal)
+	P(m, Vector3.new(w, h, 1.6), CFrame.new(0, 0.3 + h / 2, 0), body, M.SmoothPlastic)
+	P(m, Vector3.new(w + 0.05, 0.18, 1.65), CFrame.new(0, 0.3 + h - 0.09, 0), accent, M.SmoothPlastic)
+	-- решётка вентилятора спереди
+	local fanY = 0.3 + h * 0.42
+	local r = math.min(w, h) * 0.34
+	cylZ(m, 0.1, r * 2 + 0.2, CFrame.new(0, fanY, -0.82), C.dark, M.Metal)
+	cylZ(m, 0.12, r * 2, CFrame.new(0, fanY, -0.84), C.black, M.SmoothPlastic)
+	for i = 0, 3 do
+		P(m, Vector3.new(r * 1.8, 0.18, 0.05), CFrame.new(0, fanY, -0.88) * CFrame.Angles(0, 0, math.rad(i * 45)), C.steel, M.Metal)
+	end
+	cylZ(m, 0.14, 0.4, CFrame.new(0, fanY, -0.9), accent, M.SmoothPlastic)
+	-- жалюзи сверху (отсюда идёт воздух)
+	local vent = P(m, Vector3.new(w * 0.8, 0.1, 1.2), CFrame.new(0, 0.3 + h + 0.02, 0), C.dark, M.Metal, { Name = "Vent" })
+	for i = -2, 2 do
+		P(m, Vector3.new(w * 0.8, 0.06, 0.08), CFrame.new(0, 0.3 + h + 0.08, i * 0.22), C.steel, M.Metal)
+	end
+	local att = Instance.new("Attachment")
+	att.Name = "AirAtt"
+	att.Position = Vector3.new(0, 0.2, 0)
+	att.Parent = vent
+	local e = Instance.new("ParticleEmitter")
+	e.Name = "Air"
+	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	e.Color = ColorSequence.new(Color3.fromRGB(170, 220, 255))
+	e.Transparency = NumberSequence.new(0.75, 1)
+	e.Size = NumberSequence.new(0.6, 2.2)
+	e.Lifetime = NumberRange.new(1, 1.6)
+	e.Speed = NumberRange.new(3, 5)
+	e.SpreadAngle = Vector2.new(25, 25)
+	e.EmissionDirection = Enum.NormalId.Top
+	e.Rate = 6
+	e.LightEmission = 0.3
+	e.Parent = att
+	-- дисплей
+	local disp = P(m, Vector3.new(w * 0.5, 0.5, 0.05), CFrame.new(0, 0.3 + h * 0.86, -0.82), C.black, M.SmoothPlastic, { Name = "Display" })
+	local t = Parts.text(disp, Enum.NormalId.Front, "22°", Color3.fromRGB(120, 240, 255))
+	t.Name = "DisplayText"
+	P(m, Vector3.new(0.12, 0.12, 0.05), CFrame.new(w * 0.36, 0.3 + h * 0.86, -0.82), Color3.fromRGB(80, 255, 120), M.Neon)
+end
+
+builders.ac_small = function(m)
+	airCon(m, 2.2, 2.4, C.white, C.teal)
+end
+
+builders.ac_big = function(m)
+	airCon(m, 3, 3.4, C.white, C.blue)
+end
+
+builders.ac_pro = function(m)
+	airCon(m, 3.6, 4.2, Color3.fromRGB(50, 55, 66), Color3.fromRGB(255, 190, 60))
+end
+
+-- Автомойка-портал: рама над машиной со щётками-валами и дугой форсунок.
+-- Деталь "Frame" двигается вдоль бокса; щётки — "Roller" (крутятся у клиента).
+function ItemModels.gantry(): Model
+	local m, root = new("Gantry")
+	root.Size = Vector3.new(1, 1, 1)
+	local base = Instance.new("Model")
+	base.Name = "Frame"
+	base.Parent = m
+	local fr = Parts.root(base, "FrameRoot", Vector3.new(1, 1, 1))
+	fr.CFrame = CFrame.new(0, 0, 0)
+	local w = 9.6 -- ноги портала проходят между машиной и оборудованием бокса
+	for _, x in ipairs({ -w / 2, w / 2 }) do
+		P(base, Vector3.new(0.6, 10, 2.2), CFrame.new(x, 5, 0), Color3.fromRGB(30, 120, 220), M.SmoothPlastic)
+		P(base, Vector3.new(0.7, 0.6, 2.6), CFrame.new(x, 0.3, 0), C.dark, M.Metal)
+		P(base, Vector3.new(0.15, 9, 0.3), CFrame.new(x - math.sign(x) * 0.36, 5, -1.15), Color3.fromRGB(120, 240, 255), M.Neon)
+	end
+	P(base, Vector3.new(w + 1, 1.4, 2.4), CFrame.new(0, 10.4, 0), Color3.fromRGB(30, 120, 220), M.SmoothPlastic)
+	local sign = P(base, Vector3.new(7, 1, 0.1), CFrame.new(0, 10.4, -1.25), C.white, M.SmoothPlastic)
+	Parts.text(sign, Enum.NormalId.Front, "AUTO WASH", Color3.fromRGB(30, 120, 220))
+	-- верхняя щётка и боковые
+	cylX(base, w - 1.4, 1.6, CFrame.new(0, 8.6, 0), Color3.fromRGB(40, 150, 240), M.Fabric, { Name = "Roller" })
+	for _, x in ipairs({ -w / 2 + 1.1, w / 2 - 1.1 }) do
+		cylY(base, 7.2, 1.2, CFrame.new(x, 4.4, 0.4), Color3.fromRGB(255, 70, 150), M.Fabric, { Name = "Roller" })
+	end
+	-- дуга форсунок
+	for i = 0, 6 do
+		local a = math.rad(-90 + i * 30)
+		P(base, Vector3.new(0.3, 0.3, 0.3), CFrame.new(math.sin(a) * (w / 2 - 0.8), 5 + math.cos(a) * 4.6, -1), C.steel, M.Metal)
+	end
+	local att = Instance.new("Attachment")
+	att.Position = Vector3.new(0, 9.6, -1)
+	att.Parent = fr
+	local e = Instance.new("ParticleEmitter")
+	e.Name = "Spray"
+	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	e.Color = ColorSequence.new(Color3.fromRGB(220, 240, 255))
+	e.Transparency = NumberSequence.new(0.4, 1)
+	e.Size = NumberSequence.new(1, 3)
+	e.Lifetime = NumberRange.new(0.5, 0.8)
+	e.Speed = NumberRange.new(10, 14)
+	e.SpreadAngle = Vector2.new(60, 10)
+	e.EmissionDirection = Enum.NormalId.Bottom
+	e.Rate = 0
+	e.Parent = att
+	-- рельсы по бокам
+	for _, x in ipairs({ -w / 2, w / 2 }) do
+		P(m, Vector3.new(0.5, 0.2, 24), CFrame.new(x, 0.1, 0), C.steel, M.DiamondPlate, { CanCollide = false })
+	end
+	root.CFrame = CFrame.new()
+	m.PrimaryPart = root
+	return m
+end
+
 function ItemModels.box(title: string, supply: boolean?): Model
 	local m, root = new("Box")
 	root.Size = Vector3.new(2.6, 2.2, 2.6)

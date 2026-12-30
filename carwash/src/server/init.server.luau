@@ -18,6 +18,7 @@ local Shop = require(script.Shop)
 local Litter = require(script.Litter)
 local Progress = require(script.Progress)
 local Business = require(script.Business)
+local Climate = require(script.Climate)
 
 Npc.setupGroups()
 World.start()
@@ -144,8 +145,11 @@ Rating.start()
 Litter.start()
 Progress.start()
 Business.start()
+Climate.start()
+Cars.tempOk = Climate.carOk
 
 World.onNewDay = function(day)
+	Climate.newDay(day)
 	Business.newDay(day)
 	for _, p in ipairs(Players:GetPlayers()) do
 		Progress.ensureDaily(p)

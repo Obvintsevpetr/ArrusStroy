@@ -431,6 +431,9 @@ function Plots.bayReady(plot: Plot, k: number): boolean
 	if k > plot.bayCount then
 		return false
 	end
+	if plot.folder:GetAttribute("Auto" .. k) then
+		return true
+	end
 	local e = Plots.bayEquip(plot, k)
 	return e.water == true and e.foam == true and e.rags == true
 end
@@ -447,7 +450,7 @@ function Plots.clear(plot: Plot)
 	plot.claim.Enabled = true
 	plot.folder:SetAttribute("Owner", nil)
 	for name in pairs(plot.folder:GetAttributes()) do
-		if string.sub(name, 1, 1) == "H" then
+		if string.sub(name, 1, 1) == "H" or string.sub(name, 1, 4) == "Auto" then
 			plot.folder:SetAttribute(name, nil)
 		end
 	end
