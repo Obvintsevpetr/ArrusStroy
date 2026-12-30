@@ -52,7 +52,7 @@ export type Car = {
 	payWait: number?,
 }
 
-type PlotState = { queue: { Car }, bays: { [number]: Car }, pay: { Car }, nextSpawn: number }
+type PlotState = { queue: { Car }, bays: { [number]: Car }, pay: { Car }, ready: number, need: number }
 
 local cars: { [string]: Car } = {}
 local states: { [any]: PlotState } = {}
@@ -75,7 +75,7 @@ Cars.tempOk = nil :: ((any, number) -> boolean)?
 local function stateOf(plot: any): PlotState
 	local s = states[plot]
 	if not s then
-		s = { queue = {}, bays = {}, pay = {}, nextSpawn = os.clock() + 4 }
+		s = { queue = {}, bays = {}, pay = {}, ready = 1, need = 1 } -- первый клиент приезжает сразу
 		states[plot] = s
 	end
 	return s
@@ -872,22 +872,27 @@ end
 
 -- ---------------- главный цикл ----------------
 local function spawnInterval(plot: any): number
-	local rating = plot.folder:GetAttribute("Rating") or 3
 	local ready = 0
 	for k = 1, plot.bayCount do
 		if Plots.bayReady(plot, k) then
 			ready += 1
 		end
 	end
-	if ready == 0 then
+	-- в очереди не больше машин, чем готовых боксов
+	if ready == 0 or #stateOf(plot).queue >= math.min(ready, Config.QUEUE_MAX) then
 		return math.huge
 	end
-	local f = (0.55 + rating * 0.18) * (1 + 0.45 * (ready - 1))
+	-- больше боксов, работников и выше рейтинг — больше клиентов
+	local staff = 0
+	if Cars.hasStaff then
+		for _, id in ipairs(Config.StaffOrder) do
+			staff += Cars.hasStaff(plot, id)
+		end
+	end
+	local rating = plot.folder:GetAttribute("Rating") or 3
+	local f = (1 + Config.CLIENT_PER_BAY * (ready - 1)) * (1 + Config.CLIENT_PER_STAFF * staff) * (0.7 + rating * 0.1)
 	if Cars.adBoost then
 		f *= Cars.adBoost(plot)
-	end
-	if workspace:GetAttribute("Night") then
-		f *= 0.5
 	end
 	-- дорогие цены отпугивают
 	local d = data(plot)
@@ -895,7 +900,7 @@ local function spawnInterval(plot: any): number
 		local ratio = d.prices.wash / Config.Services.wash.Normal
 		f *= math.clamp(1.6 - ratio * 0.6, 0.25, 1.3)
 	end
-	return 15 / f
+	return (workspace:GetAttribute("Night") and Config.CLIENT_NIGHT or Config.CLIENT_DAY) / f
 end
 
 function Cars.start()
@@ -921,18 +926,16 @@ function Cars.start()
 	task.spawn(function()
 		while true do
 			local dt = task.wait(0.5)
-			local now = os.clock()
 			for _, plot in ipairs(Plots.list) do
 				if plot.owner then
 					local st = stateOf(plot)
-					if now >= st.nextSpawn then
-						local iv = spawnInterval(plot)
-						if iv < math.huge then
-							spawn(plot)
-							st.nextSpawn = now + iv * (0.75 + math.random() * 0.5)
-						else
-							st.nextSpawn = now + 2
-						end
+					-- копим время до следующего клиента; день, боксы и работники меняют скорость сразу
+					local iv = spawnInterval(plot)
+					st.ready += dt / iv
+					if iv < math.huge and st.ready >= st.need then
+						st.ready = 0
+						st.need = 0.85 + math.random() * 0.3
+						spawn(plot)
 					end
 					assignBays(plot)
 				end

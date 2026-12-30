@@ -192,6 +192,11 @@ Config.RUNAWAY_SPEED = 38
 Config.RUNAWAY_CHANCE = 0.1
 Config.WAX_CHANCE = 0.45 -- доля клиентов, которые просят воск (если есть станция)
 Config.QUEUE_MAX = #Config.QUEUE
+-- как часто приезжают клиенты (секунд между машинами при одном боксе без работников)
+Config.CLIENT_DAY = 150
+Config.CLIENT_NIGHT = 180
+Config.CLIENT_PER_BAY = 0.8 -- +80% клиентов за каждый следующий готовый бокс
+Config.CLIENT_PER_STAFF = 0.15 -- +15% за каждого работника
 
 -- ---------------- время ----------------
 Config.DAY_LENGTH = 12 * 60 -- игровые сутки в секундах
