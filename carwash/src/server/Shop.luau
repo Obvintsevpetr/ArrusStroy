@@ -1,0 +1,474 @@
+-- Покупки из планшета, коробки доставки, перенос коробок и распаковка там, где поставил.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
+local Shared = ReplicatedStorage.Shared
+local Config = require(Shared.Config)
+local ItemModels = require(Shared.ItemModels)
+local Remotes = require(Shared.Remotes)
+local Lang = require(Shared.Lang)
+local Plots = require(script.Parent.Plots)
+local Data = require(script.Parent.Data)
+local Notify = require(script.Parent.Notify)
+
+local Shop = {}
+
+local FLOOR = Plots.FLOOR
+local carrying: { [Player]: Model } = {}
+
+-- события для туториала и квестов
+Shop.hooks = {
+	bought = nil :: ((Player, string) -> ())?,
+	picked = nil :: ((Player, string) -> ())?,
+	dropped = nil :: ((Player, string, number) -> ())?,
+	unpacked = nil :: ((Player, string, number) -> ())?,
+	bay = nil :: ((Player, number) -> ())?,
+}
+Shop.onBays = nil :: ((any) -> ())?
+
+local function plotOf(player: Player): any
+	return Plots.byOwner[player]
+end
+
+local function syncStock(player: Player)
+	local d = Data.get(player)
+	if d then
+		player:SetAttribute("Stock", HttpService:JSONEncode(d.stock))
+		player:SetAttribute("Prices", HttpService:JSONEncode(d.prices))
+		player:SetAttribute("Bays", d.bays)
+		player:SetAttribute("Pending", #d.pending)
+	end
+end
+Shop.sync = syncStock
+
+-- ---------------- коробки ----------------
+local function prompt(parent: Instance, name: string, action: string, object: string, hold: number, key: Enum.KeyCode?): ProximityPrompt
+	local p = Instance.new("ProximityPrompt")
+	p.Name = name
+	p.ActionText = action
+	p.ObjectText = object
+	p.HoldDuration = hold
+	p.MaxActivationDistance = 9
+	p.RequiresLineOfSight = false
+	if key then
+		p.KeyboardKeyCode = key
+	end
+	p.Parent = parent
+	return p
+end
+
+local function setBoxPhysics(box: Model, carried: boolean)
+	for _, d in ipairs(box:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = not carried and d == box.PrimaryPart
+			d.CanCollide = not carried and d.Name == "Body"
+			d.Massless = carried
+			d.CanQuery = not carried
+		end
+	end
+	for _, pr in ipairs(box:GetDescendants()) do
+		if pr:IsA("ProximityPrompt") then
+			pr.Enabled = not carried and (pr.Name ~= "Unpack" or box:GetAttribute("Placed") == true or box:GetAttribute("Supply") == true)
+		end
+	end
+end
+
+local function weldInside(box: Model)
+	local root = box.PrimaryPart :: BasePart
+	for _, d in ipairs(box:GetDescendants()) do
+		if d:IsA("BasePart") and d ~= root and not d:FindFirstChild("BoxWeld") then
+			local w = Instance.new("WeldConstraint")
+			w.Name = "BoxWeld"
+			w.Part0 = root
+			w.Part1 = d
+			w.Parent = d
+			d.Anchored = false
+		end
+	end
+end
+
+local deliveryCount: { [any]: number } = {}
+
+function Shop.createBox(plot: any, id: string): Model
+	local it = Config.Items[id]
+	local owner = plot.owner
+	local box = ItemModels.box(Lang.t(it and it.Name or id, owner), it and it.Supply ~= nil)
+	box:SetAttribute("Item", id)
+	box:SetAttribute("Supply", it and it.Supply ~= nil or false)
+	weldInside(box)
+	local n = (deliveryCount[plot] or 0) % 9
+	deliveryCount[plot] = n + 1
+	local dv = Config.DELIVERY
+	local x = dv.X - 3.4 + (n % 3) * 3.4
+	local z = dv.Z - 3.4 + math.floor(n / 3) * 3.4
+	box:PivotTo(Plots.cfAt(plot, x, z, 0, FLOOR + 1.1 + 6))
+	box.Parent = plot.boxes
+	-- коробка мягко «падает» на площадку
+	task.spawn(function()
+		for k = 1, 12 do
+			box:PivotTo(Plots.cfAt(plot, x, z, 0, FLOOR + 1.1 + 6 * (1 - k / 12) ^ 2))
+			task.wait(0.03)
+		end
+	end)
+	local root = box.PrimaryPart :: BasePart
+	prompt(root, "Take", Lang.t("Взять коробку", owner), Lang.t(it and it.Name or id, owner), 0.2, Enum.KeyCode.E)
+	prompt(root, "Unpack", Lang.t("Распаковать", owner), Lang.t(it and it.Name or id, owner), 0.6, Enum.KeyCode.F)
+	setBoxPhysics(box, false)
+	return box
+end
+
+local function carry(player: Player, box: Model)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root or carrying[player] then
+		return
+	end
+	carrying[player] = box
+	box:SetAttribute("Carrier", player.UserId)
+	box:SetAttribute("Placed", false)
+	setBoxPhysics(box, true)
+	local r = box.PrimaryPart :: BasePart
+	r.CFrame = root.CFrame * CFrame.new(0, 0.4, -2.4)
+	local w = Instance.new("WeldConstraint")
+	w.Name = "CarryWeld"
+	w.Part0 = root
+	w.Part1 = r
+	w.Parent = r
+	player:SetAttribute("Carrying", box:GetAttribute("Item"))
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.WalkSpeed = 14
+	end
+end
+
+local function release(player: Player): Model?
+	local box = carrying[player]
+	carrying[player] = nil
+	player:SetAttribute("Carrying", nil)
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.WalkSpeed = 16
+	end
+	if box then
+		local w = box.PrimaryPart and box.PrimaryPart:FindFirstChild("CarryWeld")
+		if w then
+			w:Destroy()
+		end
+		box:SetAttribute("Carrier", nil)
+	end
+	return box
+end
+
+-- поставить коробку перед собой
+local function drop(player: Player)
+	local box = carrying[player]
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not box or not root then
+		return
+	end
+	local plot = Plots.at(root.Position)
+	local own = plotOf(player)
+	if not plot or (plot ~= own and not plot.helpers[player]) then
+		Notify.send(player, "Поставь коробку на своём участке", "bad")
+		return
+	end
+	local look = root.CFrame.LookVector
+	local pos = root.Position + Vector3.new(look.X, 0, look.Z).Unit * 3.6
+	local l = Plots.toLocal(plot, pos)
+	local x = math.floor(l.X * 2 + 0.5) / 2
+	local z = math.floor(l.Z * 2 + 0.5) / 2
+	-- поворот предмета: лицом к игроку
+	local ll = plot.cf:VectorToObjectSpace(look)
+	local yaw = math.atan2(-ll.X, -ll.Z) + math.pi
+	local rot = math.floor(yaw / (math.pi / 2) + 0.5) % 4
+	release(player)
+	box:SetAttribute("Placed", true)
+	box:SetAttribute("X", x)
+	box:SetAttribute("Z", z)
+	box:SetAttribute("R", rot)
+	setBoxPhysics(box, false)
+	box:PivotTo(Plots.cfAt(plot, x, z, rot, FLOOR + 1.1))
+	box.Parent = plot.boxes
+	local id = box:GetAttribute("Item")
+	-- подсказка, можно ли тут распаковать
+	if Config.Items[id] and not Config.Items[id].Supply then
+		local ok, why = Plots.canPlace(plot, id, x, z, rot, nil)
+		if not ok and why then
+			Notify.send(player, "⚠ " .. Lang.t(why, player), "bad")
+		end
+	end
+	if Shop.hooks.dropped then
+		Shop.hooks.dropped(player, id, Plots.bayAt(plot, x, z))
+	end
+end
+
+local function removePending(d: any, id: string)
+	for i, p in ipairs(d.pending) do
+		if p == id then
+			table.remove(d.pending, i)
+			return
+		end
+	end
+end
+
+-- Предмету — кнопка «Переставить» (взять обратно в коробку)
+function Shop.attachItem(plot: any, m: Model)
+	local root = m.PrimaryPart
+	if not root then
+		return
+	end
+	local it = Config.Items[m:GetAttribute("Id")]
+	local p = prompt(root, "Move", Lang.t("Переставить", plot.owner), Lang.t(it and it.Name or "", plot.owner), 0.9, Enum.KeyCode.R)
+	p.MaxActivationDistance = 8
+	p.Style = Enum.ProximityPromptStyle.Default
+	p.Triggered:Connect(function(player)
+		if player ~= plot.owner or carrying[player] or not m.Parent then
+			return
+		end
+		local d = Data.get(player)
+		local id, x, z = m:GetAttribute("Id"), m:GetAttribute("X"), m:GetAttribute("Z")
+		for i, rec in ipairs(d.items) do
+			if rec.i == id and rec.x == x and rec.z == z then
+				table.remove(d.items, i)
+				break
+			end
+		end
+		table.insert(d.pending, id)
+		m:Destroy()
+		local box = Shop.createBox(plot, id)
+		carry(player, box)
+		syncStock(player)
+		if Shop.onBays then
+			Shop.onBays(plot)
+		end
+	end)
+end
+
+local function unpack(player: Player, box: Model)
+	local plot = Plots.at(box:GetPivot().Position)
+	if not plot or not plot.owner or not Plots.canWork(plot, player) or carrying[player] then
+		return
+	end
+	local owner = plot.owner
+	local d = Data.get(owner)
+	local id = box:GetAttribute("Item")
+	local it = Config.Items[id]
+	if not d or not it then
+		return
+	end
+	if it.Supply then
+		d.stock[it.Supply] = (d.stock[it.Supply] or 0) + it.Amount
+		removePending(d, id)
+		box:Destroy()
+		Notify.send(player, ("📦 +%d: %s"):format(it.Amount, Lang.t(it.Name, player)), "good")
+		syncStock(owner)
+		return
+	end
+	local x, z, rot = box:GetAttribute("X"), box:GetAttribute("Z"), box:GetAttribute("R")
+	if not box:GetAttribute("Placed") or not x then
+		Notify.send(player, "Сначала отнеси коробку и поставь её на место", "bad")
+		return
+	end
+	local ok, why = Plots.canPlace(plot, id, x, z, rot, nil)
+	if not ok then
+		Notify.send(player, "⚠ " .. Lang.t(why or "Сюда нельзя", player), "bad")
+		return
+	end
+	box:Destroy()
+	removePending(d, id)
+	table.insert(d.items, { i = id, x = x, z = z, r = rot })
+	local m = Plots.spawnItem(plot, id, x, z, rot)
+	Shop.attachItem(plot, m)
+	-- эффект распаковки
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.Transparency = 1
+	p.Size = Vector3.one
+	p.CFrame = m:GetPivot() + Vector3.new(0, 1.5, 0)
+	p.Parent = workspace
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	e.Color = ColorSequence.new(Color3.fromRGB(120, 230, 255))
+	e.Size = NumberSequence.new(0.7, 0)
+	e.Speed = NumberRange.new(6, 10)
+	e.SpreadAngle = Vector2.new(180, 180)
+	e.Lifetime = NumberRange.new(0.5, 0.8)
+	e.Rate = 0
+	e.Parent = p
+	e:Emit(40)
+	game:GetService("Debris"):AddItem(p, 2)
+	syncStock(owner)
+	if Shop.onBays then
+		Shop.onBays(plot)
+	end
+	if Shop.hooks.unpacked then
+		Shop.hooks.unpacked(player, id, Plots.bayAt(plot, x, z))
+	end
+end
+
+-- ---------------- восстановление участка из сохранения ----------------
+function Shop.restore(player: Player, plot: any)
+	local d = Data.get(player)
+	plot.bayCount = math.clamp(d.bays, 1, Config.BAYS)
+	for k = 1, plot.bayCount do
+		Plots.buildBay(plot, k)
+	end
+	local keep = {}
+	for _, rec in ipairs(d.items) do
+		if Config.Items[rec.i] then
+			local ok = Plots.canPlace(plot, rec.i, rec.x, rec.z, rec.r, nil)
+			if ok then
+				table.insert(keep, rec)
+				Shop.attachItem(plot, Plots.spawnItem(plot, rec.i, rec.x, rec.z, rec.r))
+			else
+				table.insert(d.pending, rec.i) -- место занято — вернём коробкой
+			end
+		end
+	end
+	d.items = keep
+	deliveryCount[plot] = 0
+	for _, id in ipairs(d.pending) do
+		if Config.Items[id] then
+			Shop.createBox(plot, id)
+		end
+	end
+	syncStock(player)
+end
+
+-- ---------------- покупки ----------------
+local function buy(player: Player, action: string, a: any, b: any): (boolean, string?)
+	local plot = plotOf(player)
+	local d = Data.get(player)
+	if not plot or not d then
+		return false, "Сначала займи участок"
+	end
+	if action == "item" then
+		local it = Config.Items[a]
+		if not it then
+			return false, nil
+		end
+		if (d.level or 1) < (it.Level or 1) then
+			return false, ("🔒 Откроется на %d уровне"):format(it.Level)
+		end
+		if #d.pending >= 20 then
+			return false, "Сначала распакуй коробки на доставке"
+		end
+		if not Data.spend(player, it.Price) then
+			return false, "Не хватает денег"
+		end
+		table.insert(d.pending, a)
+		Shop.createBox(plot, a)
+		syncStock(player)
+		if Shop.hooks.bought then
+			Shop.hooks.bought(player, a)
+		end
+		return true, "📦 Куплено! Коробка приехала на площадку доставки"
+	elseif action == "bay" then
+		local nextBay = plot.bayCount + 1
+		if nextBay > Config.BAYS then
+			return false, "Все боксы уже куплены"
+		end
+		if a ~= nextBay then
+			return false, "Сначала купи предыдущий бокс"
+		end
+		if not Data.spend(player, Config.BAY_PRICES[nextBay]) then
+			return false, "Не хватает денег"
+		end
+		d.bays = nextBay
+		plot.bayCount = nextBay
+		Plots.buildBay(plot, nextBay)
+		syncStock(player)
+		if Shop.onBays then
+			Shop.onBays(plot)
+		end
+		if Shop.hooks.bay then
+			Shop.hooks.bay(player, nextBay)
+		end
+		return true, ("🏗 Бокс %d построен! Поставь в него оборудование"):format(nextBay)
+	elseif action == "tool" then
+		local nextLv = (d.tool or 1) + 1
+		local t = Config.Tools[nextLv]
+		if not t then
+			return false, "У тебя лучший инструмент"
+		end
+		if not Data.spend(player, t.Price) then
+			return false, "Не хватает денег"
+		end
+		d.tool = nextLv
+		player:SetAttribute("Tool", nextLv)
+		return true, "🔧 Инструмент улучшен: " .. Lang.t(t.Name, player)
+	elseif action == "price" then
+		local s = Config.Services[a]
+		if not s or type(b) ~= "number" then
+			return false, nil
+		end
+		d.prices[a] = math.clamp(math.floor(b), s.Min, s.Max)
+		syncStock(player)
+		return true, nil
+	end
+	return false, nil
+end
+
+function Shop.start()
+	Remotes.func("Shop").OnServerInvoke = function(player, action, a, b)
+		if type(action) ~= "string" then
+			return false, nil
+		end
+		local ok, msg = buy(player, action, a, b)
+		return ok, msg and Lang.t(msg, player) or nil
+	end
+	Remotes.event("Carry").OnServerEvent:Connect(function(player, action)
+		if action == "drop" then
+			drop(player)
+		end
+	end)
+	-- кнопки коробок
+	game:GetService("ProximityPromptService").PromptTriggered:Connect(function(pr, player)
+		local box = pr:FindFirstAncestorOfClass("Model")
+		if not box or box.Name ~= "Box" then
+			return
+		end
+		local plot = Plots.at(box:GetPivot().Position)
+		if not plot or not Plots.canWork(plot, player) then
+			Notify.send(player, "Это не твоя коробка", "bad")
+			return
+		end
+		if pr.Name == "Take" then
+			if carrying[player] then
+				Notify.send(player, "Ты уже несёшь коробку", "bad")
+				return
+			end
+			carry(player, box)
+			if Shop.hooks.picked then
+				Shop.hooks.picked(player, box:GetAttribute("Item"))
+			end
+		elseif pr.Name == "Unpack" then
+			unpack(player, box)
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(p)
+		local box = release(p)
+		if box then
+			box:Destroy()
+		end
+	end)
+end
+
+function Shop.carrying(player: Player): Model?
+	return carrying[player]
+end
+
+-- снять коробку с рук (например, при смерти) — вернуть на доставку
+function Shop.dropToDelivery(player: Player)
+	local box = release(player)
+	local plot = plotOf(player)
+	if box then
+		local id = box:GetAttribute("Item")
+		box:Destroy()
+		if plot and id then
+			Shop.createBox(plot, id)
+		end
+	end
+end
+
+return Shop

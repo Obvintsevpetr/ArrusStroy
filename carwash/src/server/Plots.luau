@@ -1,0 +1,540 @@
+-- Участки мойки: площадка, разметка, офис с кассой, боксы, вывеска хозяина.
+-- Игрок сам выбирает свободный участок (табличка «Занять участок»).
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage.Shared
+local Config = require(Shared.Config)
+local Parts = require(Shared.Parts)
+local ItemModels = require(Shared.ItemModels)
+local Lang = require(Shared.Lang)
+local P = Parts.P
+
+local Plots = {}
+
+local M = Enum.Material
+Plots.FLOOR = 0.5 -- верх площадки участка
+local FLOOR = Plots.FLOOR
+
+local CONCRETE = Color3.fromRGB(196, 198, 202)
+local LANE = Color3.fromRGB(72, 76, 84)
+local TEAL = Color3.fromRGB(30, 190, 200)
+local WHITE = Color3.fromRGB(245, 247, 250)
+local BAYFLOOR = Color3.fromRGB(120, 150, 175)
+
+export type Plot = {
+	index: number,
+	cf: CFrame,
+	owner: Player?,
+	folder: Folder,
+	base: Model,
+	bays: Folder,
+	items: Folder,
+	boxes: Folder,
+	cars: Folder,
+	npcs: Folder,
+	litter: Folder,
+	walls: Folder,
+	bayCount: number,
+	sign: TextLabel,
+	stars: TextLabel,
+	claim: ProximityPrompt,
+	register: BasePart,
+	payPrompt: ProximityPrompt,
+	helpers: { [Player]: boolean },
+}
+
+Plots.list = {} :: { Plot }
+Plots.byOwner = {} :: { [Player]: Plot }
+Plots.onClaim = nil :: ((Player, Plot) -> ())?
+Plots.canClaim = nil :: ((Player) -> boolean)?
+
+-- ---------------- координаты ----------------
+function Plots.toWorld(plot: Plot, x: number, z: number, y: number?): Vector3
+	return (plot.cf * CFrame.new(x, y or FLOOR, z)).Position
+end
+
+function Plots.cfAt(plot: Plot, x: number, z: number, rot: number?, y: number?): CFrame
+	return plot.cf * CFrame.new(x, y or FLOOR, z) * CFrame.Angles(0, (rot or 0) * math.pi / 2, 0)
+end
+
+function Plots.toLocal(plot: Plot, pos: Vector3): Vector3
+	return plot.cf:PointToObjectSpace(pos)
+end
+
+function Plots.at(pos: Vector3): Plot?
+	for _, plot in ipairs(Plots.list) do
+		local l = Plots.toLocal(plot, pos)
+		if l.X > -Config.PLOT_W / 2 and l.X < Config.PLOT_W / 2 and l.Z > -2 and l.Z < Config.PLOT_D then
+			return plot
+		end
+	end
+	return nil
+end
+
+-- Может ли игрок работать на этом участке (хозяин или помощник с разрешением)
+function Plots.canWork(plot: Plot, player: Player): boolean
+	return plot.owner == player or plot.helpers[player] == true
+end
+
+-- ---------------- постройка участка ----------------
+local function rect(parent: Instance, x0: number, z0: number, x1: number, z1: number, y: number, h: number, color: Color3, mat: Enum.Material, extra: any?): Part
+	local cf = CFrame.new((x0 + x1) / 2, y + h / 2, (z0 + z1) / 2)
+	return P(parent, Vector3.new(x1 - x0, h, z1 - z0), cf, color, mat, extra)
+end
+
+local function arrow(parent: Instance, x: number, z: number, yaw: number)
+	local cf = CFrame.new(x, FLOOR + 0.02, z) * CFrame.Angles(0, yaw, 0)
+	P(parent, Vector3.new(0.7, 0.05, 4), cf, WHITE, M.SmoothPlastic, { CanCollide = false })
+	Parts.wedge(parent, Vector3.new(0.05, 2, 2), cf * CFrame.new(0.9, 0, -2.6) * CFrame.Angles(0, 0, math.rad(90)) * CFrame.Angles(math.rad(180), 0, 0), WHITE, M.SmoothPlastic, { CanCollide = false })
+	Parts.wedge(parent, Vector3.new(0.05, 2, 2), cf * CFrame.new(-0.9, 0, -2.6) * CFrame.Angles(0, 0, math.rad(-90)) * CFrame.Angles(math.rad(180), 0, 0), WHITE, M.SmoothPlastic, { CanCollide = false })
+end
+
+local function arch(parent: Instance, x: number, z: number, text: string, color: Color3)
+	for side = -1, 1, 2 do
+		P(parent, Vector3.new(0.8, 10, 0.8), CFrame.new(x + side * 6, FLOOR + 5, z), WHITE, M.SmoothPlastic)
+	end
+	local board = P(parent, Vector3.new(13, 2.2, 0.5), CFrame.new(x, FLOOR + 10.6, z), color, M.SmoothPlastic)
+	Parts.text(board, Enum.NormalId.Front, text, WHITE)
+	Parts.text(board, Enum.NormalId.Back, text, WHITE)
+end
+
+-- Офис с кассой (окно кассы смотрит в -X, к месту оплаты)
+local function office(parent: Instance): (BasePart, BasePart)
+	local x0, z0, x1, z1 = table.unpack(Config.OFFICE)
+	local h = 11
+	local m = Instance.new("Model")
+	m.Name = "Office"
+	m.Parent = parent
+	rect(m, x0, z0, x1, z1, FLOOR, 0.3, Color3.fromRGB(230, 232, 236), M.Marble)
+	-- стены: задняя, правая, передняя (к дороге) — с окнами, левая (касса) — с окном выдачи
+	rect(m, x0, z1 - 0.6, x1, z1, FLOOR, h, WHITE, M.SmoothPlastic, { Name = "Wall" })
+	rect(m, x1 - 0.6, z0, x1, z1, FLOOR, h, WHITE, M.SmoothPlastic, { Name = "Wall" })
+	rect(m, x0, z0, x1, z0 + 0.6, FLOOR, 3, TEAL, M.SmoothPlastic, { Name = "Wall" })
+	rect(m, x0, z0, x1, z0 + 0.6, FLOOR + 3, 6, Color3.fromRGB(170, 220, 255), M.Glass, { Transparency = 0.45, Name = "Window" })
+	rect(m, x0, z0, x1, z0 + 0.6, FLOOR + 9, 2, WHITE, M.SmoothPlastic, { Name = "Wall" })
+	-- левая стена с дверью и окном кассы
+	rect(m, x0, z0, x0 + 0.6, 9, FLOOR, h, WHITE, M.SmoothPlastic, { Name = "Wall" })
+	rect(m, x0, 9, x0 + 0.6, 17, FLOOR, 3.4, TEAL, M.SmoothPlastic, { Name = "Wall" })
+	rect(m, x0, 9, x0 + 0.6, 17, FLOOR + 8, 3, WHITE, M.SmoothPlastic, { Name = "Wall" })
+	rect(m, x0, 17, x0 + 0.6, 18, FLOOR, h, WHITE, M.SmoothPlastic, { Name = "Wall" })
+	rect(m, x0, 21.4, x0 + 0.6, z1, FLOOR, h, WHITE, M.SmoothPlastic, { Name = "Wall" })
+	rect(m, x0, 18, x0 + 0.6, 21.4, FLOOR + 8, 3, WHITE, M.SmoothPlastic, { Name = "Wall" }) -- над дверью
+	-- стойка кассы и козырёк
+	rect(m, x0 - 1.6, 9.2, x0 + 2.4, 16.8, FLOOR, 3.4, Color3.fromRGB(40, 110, 200), M.SmoothPlastic, { Name = "Counter" })
+	rect(m, x0 - 1.8, 9, x0 + 2.6, 17, FLOOR + 3.4, 0.25, WHITE, M.Marble)
+	Parts.wedge(m, Vector3.new(8.4, 1.2, 3.2), CFrame.new(x0 - 1.4, FLOOR + 11.6, 13) * CFrame.Angles(0, math.rad(-90), 0), Color3.fromRGB(255, 205, 60), M.SmoothPlastic)
+	-- касса
+	local reg = Instance.new("Model")
+	reg.Name = "Register"
+	reg.Parent = m
+	local regBase = P(reg, Vector3.new(1.6, 0.9, 1.4), CFrame.new(x0 + 0.2, FLOOR + 4.1, 13), Color3.fromRGB(45, 48, 56), M.SmoothPlastic, { Name = "RegisterBody" })
+	P(reg, Vector3.new(0.15, 0.9, 1.2), CFrame.new(x0 - 0.3, FLOOR + 4.9, 13) * CFrame.Angles(0, 0, math.rad(-20)), Color3.fromRGB(60, 220, 255), M.Neon)
+	P(reg, Vector3.new(1, 0.15, 1), CFrame.new(x0 + 0.5, FLOOR + 4.6, 13), Color3.fromRGB(200, 200, 205), M.Metal)
+	-- крыша и вывеска
+	rect(m, x0 - 0.5, z0 - 0.5, x1 + 0.5, z1 + 0.5, FLOOR + h, 0.8, Color3.fromRGB(240, 240, 245), M.Concrete)
+	local sign = P(m, Vector3.new(16, 3.2, 0.5), CFrame.new((x0 + x1) / 2, FLOOR + h + 2.4, z0 + 0.4), Color3.fromRGB(20, 120, 210), M.SmoothPlastic)
+	Parts.text(sign, Enum.NormalId.Front, "💧 CAR WASH", WHITE)
+	P(m, Vector3.new(16.3, 0.2, 0.6), CFrame.new((x0 + x1) / 2, FLOOR + h + 0.75, z0 + 0.4), Color3.fromRGB(80, 255, 240), M.Neon)
+	-- внутри: стол и стеллаж
+	rect(m, x1 - 6, z1 - 4, x1 - 1, z1 - 1.2, FLOOR, 2.6, Color3.fromRGB(150, 100, 60), M.WoodPlanks)
+	rect(m, x1 - 3, z0 + 1, x1 - 0.8, z0 + 7, FLOOR, 6, Color3.fromRGB(170, 175, 185), M.Metal)
+	local light = Instance.new("PointLight")
+	light.Range = 20
+	light.Brightness = 1.2
+	light.Color = Color3.fromRGB(255, 240, 210)
+	light.Parent = P(m, Vector3.new(4, 0.2, 4), CFrame.new((x0 + x1) / 2, FLOOR + h - 0.2, (z0 + z1) / 2), Color3.fromRGB(255, 250, 235), M.Neon)
+	-- место оплаты
+	local pay = P(m, Vector3.new(4, 0.06, 4), CFrame.new(Config.PAY_SPOT.X, FLOOR + 0.03, Config.PAY_SPOT.Z), Color3.fromRGB(60, 200, 110), M.Neon, { Transparency = 0.5, CanCollide = false, Name = "PaySpot" })
+	return regBase, pay
+end
+
+-- Бокс k: пол, слив, навес на столбах, номер
+function Plots.buildBay(plot: Plot, k: number)
+	local name = "Bay" .. k
+	if plot.bays:FindFirstChild(name) then
+		return
+	end
+	local m = Instance.new("Model")
+	m.Name = name
+	m:SetAttribute("Bay", k)
+	local x = Config.bayX(k)
+	local hw = Config.BAY_W / 2
+	local z0, z1 = Config.BAY_Z0, Config.BAY_Z1
+	-- пол бокса и разметка полосы машины
+	local floorPart = rect(m, x - hw, z0, x + hw, z1, FLOOR - 0.02, 0.1, BAYFLOOR, M.SmoothPlastic, { Name = "BayFloor" })
+	floorPart.CFrame = plot.cf * floorPart.CFrame
+	for side = -1, 1, 2 do
+		rect(m, x + side * Config.CAR_HALF_W - 0.15, z0 + 0.4, x + side * Config.CAR_HALF_W + 0.15, z1 - 0.4, FLOOR, 0.1, Color3.fromRGB(255, 210, 50), M.SmoothPlastic, { CanCollide = false })
+		-- зона для оборудования (светлая)
+		rect(m, x + side * (Config.CAR_HALF_W + 0.4) - (side > 0 and 0 or 3.8), z0 + 0.6, x + side * (Config.CAR_HALF_W + 0.4) + (side > 0 and 3.8 or 0), z1 - 0.6, FLOOR, 0.09, Color3.fromRGB(150, 205, 225), M.SmoothPlastic, { CanCollide = false, Name = "EquipZone", Transparency = 0.15 })
+	end
+	rect(m, x - 1.2, z0 + 8, x + 1.2, z1 - 8, FLOOR, 0.1, Color3.fromRGB(60, 64, 72), M.DiamondPlate, { CanCollide = false })
+	-- столбы и навес
+	for _, sx in ipairs({ -hw + 0.5, hw - 0.5 }) do
+		for _, sz in ipairs({ z0 + 0.5, z1 - 0.5 }) do
+			rect(m, x + sx - 0.5, sz - 0.5, x + sx + 0.5, sz + 0.5, FLOOR, 13, WHITE, M.SmoothPlastic, { Name = "Post" })
+		end
+	end
+	local roof = rect(m, x - hw - 0.2, z0 - 0.6, x + hw + 0.2, z1 + 0.6, FLOOR + 13, 0.7, Color3.fromRGB(235, 240, 245), M.SmoothPlastic, { Name = "BayRoof" })
+	rect(m, x - hw - 0.2, z0 - 0.7, x + hw + 0.2, z0 - 0.4, FLOOR + 12.4, 1.4, TEAL, M.SmoothPlastic)
+	local light = Instance.new("SurfaceLight")
+	light.Face = Enum.NormalId.Bottom
+	light.Range = 18
+	light.Brightness = 1.6
+	light.Angle = 120
+	light.Color = Color3.fromRGB(235, 245, 255)
+	light.Parent = roof
+	local num = rect(m, x - 3, z0 - 0.75, x + 3, z0 - 0.55, FLOOR + 10.1, 2, Color3.fromRGB(20, 120, 210), M.SmoothPlastic)
+	Parts.text(num, Enum.NormalId.Front, Lang.t("БОКС", plot.owner) .. " " .. k, WHITE)
+	-- всё, кроме пола (он уже на месте), переносим в мир участка
+	for _, d in ipairs(m:GetChildren()) do
+		if d:IsA("BasePart") and d ~= floorPart then
+			d.CFrame = plot.cf * d.CFrame
+		end
+	end
+	m.Parent = plot.bays
+end
+
+-- Общая площадка участка (без боксов)
+local function buildBase(plot: Plot)
+	local m = Instance.new("Model")
+	m.Name = "Base"
+	local hw, d = Config.PLOT_W / 2, Config.PLOT_D
+	-- площадка, газон по краям, бордюр
+	rect(m, -hw, 0, hw, d, 0, FLOOR, CONCRETE, M.Concrete, { Name = "Ground" })
+	rect(m, -hw - 4, d, hw + 4, d + 6, 0, FLOOR + 0.3, Color3.fromRGB(110, 190, 90), M.Grass)
+	for side = -1, 1, 2 do
+		rect(m, side > 0 and hw or -hw - 4, 0, side > 0 and hw + 4 or -hw, d, 0, FLOOR + 0.3, Color3.fromRGB(110, 190, 90), M.Grass)
+	end
+	-- полосы машин
+	local function lane(x0, z0, x1, z1)
+		rect(m, x0, z0, x1, z1, FLOOR - 0.02, 0.06, LANE, M.Asphalt, { CanCollide = false })
+	end
+	lane(Config.ENTRY_X - 5.5, -6, Config.ENTRY_X + 5.5, Config.FRONT_Z + 4)
+	lane(Config.ENTRY_X - 5.5, Config.FRONT_Z - 4, Config.LINK_X + 5.5, Config.FRONT_Z + 4)
+	lane(Config.LINK_X - 5.5, Config.FRONT_Z - 4, Config.LINK_X + 5.5, Config.BACK_Z + 4)
+	lane(Config.bayX(1) - 5, Config.BACK_Z - 4, Config.EXIT_X + 5.5, Config.BACK_Z + 4)
+	lane(Config.EXIT_X - 5.5, -6, Config.EXIT_X + 5.5, Config.BACK_Z + 4)
+	-- съезды через тротуар
+	for _, x in ipairs({ Config.ENTRY_X, Config.EXIT_X }) do
+		rect(m, x - 5.5, -Config.SIDEWALK - 0.1, x + 5.5, 0, 0, 0.58, LANE, M.Asphalt)
+	end
+	-- стрелки
+	for z = 4, 30, 13 do
+		arrow(m, Config.ENTRY_X, z, math.pi)
+	end
+	arrow(m, -40, Config.FRONT_Z, -math.pi / 2)
+	arrow(m, 30, Config.BACK_Z, -math.pi / 2)
+	for z = 60, 8, -16 do
+		arrow(m, Config.EXIT_X, z, 0)
+	end
+	arch(m, Config.ENTRY_X, 1, Lang.t("ВЪЕЗД"), Color3.fromRGB(40, 170, 90))
+	arch(m, Config.EXIT_X, 1, Lang.t("ВЫЕЗД"), Color3.fromRGB(220, 70, 60))
+	-- зона ожидания
+	local w = Config.WAIT_SPOT
+	rect(m, w.X - 9, w.Z - 6, w.X + 9, w.Z + 6, FLOOR, 0.08, Color3.fromRGB(235, 225, 205), M.Slate, { CanCollide = false })
+	local ws = P(m, Vector3.new(6, 1.4, 0.3), CFrame.new(w.X, FLOOR + 3, w.Z + 6.2), Color3.fromRGB(20, 120, 210))
+	Parts.text(ws, Enum.NormalId.Front, Lang.t("Зона ожидания"), WHITE)
+	P(m, Vector3.new(0.3, 3, 0.3), CFrame.new(w.X, FLOOR + 1.2, w.Z + 6.2), WHITE)
+	-- площадка доставки
+	local dv = Config.DELIVERY
+	rect(m, dv.X - 6, dv.Z - 6, dv.X + 6, dv.Z + 6, FLOOR, 0.08, Color3.fromRGB(255, 205, 60), M.SmoothPlastic, { CanCollide = false })
+	rect(m, dv.X - 5.4, dv.Z - 5.4, dv.X + 5.4, dv.Z + 5.4, FLOOR, 0.1, Color3.fromRGB(60, 62, 68), M.Asphalt, { CanCollide = false })
+	local ds = P(m, Vector3.new(7, 1.6, 0.3), CFrame.new(dv.X, FLOOR + 3.6, dv.Z - 6.3), Color3.fromRGB(255, 160, 40))
+	Parts.text(ds, Enum.NormalId.Front, Lang.t("📦 Доставка"), WHITE)
+	P(m, Vector3.new(0.3, 3.6, 0.3), CFrame.new(dv.X, FLOOR + 1.5, dv.Z - 6.3), WHITE)
+	-- вывеска хозяина у дороги
+	local pylon = P(m, Vector3.new(1.4, 18, 1.4), CFrame.new(-30, FLOOR + 9, 1.5), WHITE, M.SmoothPlastic, { Name = "Pylon" })
+	local board = P(m, Vector3.new(16, 6, 1), CFrame.new(-30, FLOOR + 18, 1.5), Color3.fromRGB(20, 120, 210), M.SmoothPlastic, { Name = "OwnerBoard" })
+	P(m, Vector3.new(16.4, 0.3, 1.2), CFrame.new(-30, FLOOR + 21.1, 1.5), Color3.fromRGB(80, 255, 240), M.Neon)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 30
+	gui.Parent = board
+	local back = gui:Clone()
+	back.Face = Enum.NormalId.Back
+	local function labels(g: SurfaceGui): (TextLabel, TextLabel)
+		local a = Instance.new("TextLabel")
+		a.BackgroundTransparency = 1
+		a.Size = UDim2.fromScale(1, 0.62)
+		a.TextScaled = true
+		a.Font = Enum.Font.FredokaOne
+		a.TextColor3 = WHITE
+		a.Text = Lang.t("Свободный участок")
+		a.Parent = g
+		local b = a:Clone()
+		b.Position = UDim2.fromScale(0, 0.6)
+		b.Size = UDim2.fromScale(1, 0.38)
+		b.TextColor3 = Color3.fromRGB(255, 215, 80)
+		b.Text = ""
+		b.Parent = g
+		return a, b
+	end
+	local s1, st1 = labels(gui)
+	back.Parent = board
+	local s2, st2 = labels(back)
+	plot.sign, plot.stars = s1, st1
+	plot.sign:GetPropertyChangedSignal("Text"):Connect(function()
+		s2.Text = s1.Text
+	end)
+	plot.stars:GetPropertyChangedSignal("Text"):Connect(function()
+		st2.Text = st1.Text
+	end)
+	-- кнопка «Занять участок»
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "Claim"
+	prompt.ActionText = Lang.t("Занять участок")
+	prompt.ObjectText = Lang.t("Свободная мойка")
+	prompt.HoldDuration = 0.4
+	prompt.MaxActivationDistance = 14
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = pylon
+	plot.claim = prompt
+	-- офис
+	local reg, pay = office(m)
+	plot.register = reg
+	local payPrompt = Instance.new("ProximityPrompt")
+	payPrompt.Name = "Pay"
+	payPrompt.ActionText = Lang.t("Принять оплату")
+	payPrompt.ObjectText = Lang.t("Касса")
+	payPrompt.HoldDuration = 0.35
+	payPrompt.MaxActivationDistance = 12
+	payPrompt.RequiresLineOfSight = false
+	payPrompt.Enabled = false
+	payPrompt.Parent = reg
+	plot.payPrompt = payPrompt
+	local _ = pay
+	-- деревья по краю
+	for k = 0, 3 do
+		local palm = ItemModels.build("palm")
+		palm:PivotTo(CFrame.new(-hw + 3, FLOOR, 10 + k * 26))
+		palm.Parent = m
+		local palm2 = ItemModels.build("palm")
+		palm2:PivotTo(CFrame.new(hw - 3, FLOOR, 90 - k * 8))
+		palm2.Parent = m
+	end
+	-- всё — в мировые координаты участка
+	m.WorldPivot = CFrame.new()
+	m:PivotTo(plot.cf)
+	m.Parent = plot.folder
+	plot.base = m
+end
+
+function Plots.setSign(plot: Plot, name: string?, stars: number?)
+	if name then
+		plot.sign.Text = name
+	else
+		plot.sign.Text = Lang.t("Свободный участок")
+	end
+	if stars then
+		local full = math.floor(stars + 0.25)
+		plot.stars.Text = string.rep("★", full) .. string.rep("☆", 5 - full) .. string.format("  %.1f", stars)
+	else
+		plot.stars.Text = ""
+	end
+end
+
+-- ---------------- расстановка предметов ----------------
+-- занятое предметом место (локальный прямоугольник)
+function Plots.footprint(id: string, x: number, z: number, rot: number): { number }
+	local it = Config.Items[id]
+	local s = it and it.Size or Vector2.new(2, 2)
+	local sx, sz = s.X, s.Y
+	if rot % 2 == 1 then
+		sx, sz = sz, sx
+	end
+	return { x - sx / 2, z - sz / 2, x + sx / 2, z + sz / 2 }
+end
+
+local function overlap(a: { number }, b: { number }): boolean
+	return a[1] < b[3] and a[3] > b[1] and a[2] < b[4] and a[4] > b[2]
+end
+
+-- В каком боксе стоит точка (0 — не в боксе)
+function Plots.bayAt(plot: Plot, x: number, z: number): number
+	for k = 1, plot.bayCount do
+		local bx = Config.bayX(k)
+		if math.abs(x - bx) < Config.BAY_W / 2 and z > Config.BAY_Z0 and z < Config.BAY_Z1 then
+			return k
+		end
+	end
+	return 0
+end
+
+-- Можно ли поставить предмет. Возвращает ok и причину.
+function Plots.canPlace(plot: Plot, id: string, x: number, z: number, rot: number, ignore: Model?): (boolean, string?)
+	local fp = Plots.footprint(id, x, z, rot)
+	local hw = Config.PLOT_W / 2 - 1.5
+	if fp[1] < -hw or fp[3] > hw or fp[2] < 1 or fp[4] > Config.PLOT_D - 1 then
+		return false, "Слишком близко к краю участка"
+	end
+	for _, r in ipairs(Config.driveZones(plot.bayCount)) do
+		if overlap(fp, r) then
+			return false, "Здесь ездят машины — поставь сбоку"
+		end
+	end
+	-- столбы по углам и линии стен боксов
+	for k = 1, Config.BAYS + 1 do
+		local wx = Config.bayX(1) - Config.BAY_W / 2 + (k - 1) * Config.BAY_W
+		if overlap(fp, { wx - 1, Config.BAY_Z0 - 0.5, wx + 1, Config.BAY_Z0 + 1.5 }) or overlap(fp, { wx - 1, Config.BAY_Z1 - 1.5, wx + 1, Config.BAY_Z1 + 0.5 }) then
+			return false, "Мешает столб бокса"
+		end
+		if overlap(fp, { wx - 0.4, Config.BAY_Z0, wx + 0.4, Config.BAY_Z1 }) then
+			return false, "Здесь проходит стена бокса"
+		end
+	end
+	for _, other in ipairs(plot.items:GetChildren()) do
+		if other ~= ignore then
+			local oid, ox, oz, orot = other:GetAttribute("Id"), other:GetAttribute("X"), other:GetAttribute("Z"), other:GetAttribute("R")
+			if oid and overlap(fp, Plots.footprint(oid, ox, oz, orot)) then
+				return false, "Мешает другой предмет"
+			end
+		end
+	end
+	local it = Config.Items[id]
+	if it and it.Bay and Plots.bayAt(plot, x, z) == 0 then
+		return false, "Это оборудование ставится в бокс (сбоку от машины)"
+	end
+	return true, nil
+end
+
+-- Поставить модель предмета на участок
+function Plots.spawnItem(plot: Plot, id: string, x: number, z: number, rot: number): Model
+	local m = ItemModels.build(id)
+	m:SetAttribute("Id", id)
+	m:SetAttribute("X", x)
+	m:SetAttribute("Z", z)
+	m:SetAttribute("R", rot)
+	m:SetAttribute("Bay", Plots.bayAt(plot, x, z))
+	m:PivotTo(Plots.cfAt(plot, x, z, rot))
+	for _, d in ipairs(m:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.CollisionGroup = "Props"
+		end
+	end
+	m.Parent = plot.items
+	return m
+end
+
+-- Набор оборудования бокса: { water = true, foam = true, ... }
+function Plots.bayEquip(plot: Plot, k: number): { [string]: boolean }
+	local set = {}
+	for _, it in ipairs(plot.items:GetChildren()) do
+		if it:GetAttribute("Bay") == k then
+			set[it:GetAttribute("Id")] = true
+		end
+	end
+	return set
+end
+
+function Plots.bayReady(plot: Plot, k: number): boolean
+	if k > plot.bayCount then
+		return false
+	end
+	local e = Plots.bayEquip(plot, k)
+	return e.water == true and e.foam == true and e.rags == true
+end
+
+-- ---------------- хозяин ----------------
+function Plots.clear(plot: Plot)
+	for _, f in ipairs({ plot.bays, plot.items, plot.boxes, plot.cars, plot.npcs, plot.litter, plot.walls }) do
+		f:ClearAllChildren()
+	end
+	plot.bayCount = 0
+	plot.owner = nil
+	table.clear(plot.helpers)
+	plot.payPrompt.Enabled = false
+	plot.claim.Enabled = true
+	plot.folder:SetAttribute("Owner", nil)
+	for name in pairs(plot.folder:GetAttributes()) do
+		if string.sub(name, 1, 1) == "H" then
+			plot.folder:SetAttribute(name, nil)
+		end
+	end
+	Plots.setSign(plot, nil, nil)
+end
+
+function Plots.release(player: Player)
+	local plot = Plots.byOwner[player]
+	if plot then
+		Plots.byOwner[player] = nil
+		Plots.clear(plot)
+	end
+	for _, p in ipairs(Plots.list) do
+		p.helpers[player] = nil
+	end
+	player:SetAttribute("Plot", nil)
+end
+
+function Plots.claimFor(player: Player, plot: Plot): boolean
+	if plot.owner or Plots.byOwner[player] then
+		return false
+	end
+	plot.owner = player
+	Plots.byOwner[player] = plot
+	plot.claim.Enabled = false
+	plot.folder:SetAttribute("Owner", player.UserId)
+	player:SetAttribute("Plot", plot.index)
+	Plots.setSign(plot, (Lang.t("Мойка %s", player)):format(player.DisplayName), 3)
+	if Plots.onClaim then
+		Plots.onClaim(player, plot)
+	end
+	return true
+end
+
+function Plots.home(player: Player)
+	local plot = Plots.byOwner[player]
+	local character = player.Character
+	if plot and character then
+		character:PivotTo(Plots.cfAt(plot, Config.SPAWN.X, Config.SPAWN.Z, 2, FLOOR + 3))
+	end
+end
+
+function Plots.start()
+	local root = Instance.new("Folder")
+	root.Name = "Plots"
+	root.Parent = workspace
+	for i = 1, Config.PLOTS do
+		local folder = Instance.new("Folder")
+		folder.Name = "Plot" .. i
+		folder:SetAttribute("Index", i)
+		folder.Parent = root
+		local function sub(n: string): Folder
+			local f = Instance.new("Folder")
+			f.Name = n
+			f.Parent = folder
+			return f
+		end
+		local plot: Plot = {
+			index = i,
+			cf = Config.plotCF(i),
+			owner = nil,
+			folder = folder,
+			base = nil :: any,
+			bays = sub("Bays"),
+			items = sub("Items"),
+			boxes = sub("Boxes"),
+			cars = sub("Cars"),
+			npcs = sub("Npcs"),
+			litter = sub("Litter"),
+			walls = sub("Walls"),
+			bayCount = 0,
+			sign = nil :: any,
+			stars = nil :: any,
+			claim = nil :: any,
+			register = nil :: any,
+			payPrompt = nil :: any,
+			helpers = {},
+		}
+		buildBase(plot)
+		table.insert(Plots.list, plot)
+		plot.claim.Triggered:Connect(function(player)
+			if Plots.canClaim and not Plots.canClaim(player) then
+				return
+			end
+			Plots.claimFor(player, plot)
+		end)
+	end
+end
+
+return Plots

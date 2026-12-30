@@ -1,0 +1,188 @@
+-- Машины у клиента: плавное движение по маршруту, полоска терпения, значки этапов,
+-- подсветка беглецов и пена на пойманных.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Shared = ReplicatedStorage.Shared
+local Path = require(Shared.Path)
+local UI = require(script.Parent.UI)
+local C = UI.C
+
+local CarView = {}
+
+local player = Players.LocalPlayer
+
+type Info = { model: Model, pts: { Vector3 }?, t0: number, spd: number, len: number, gui: BillboardGui, bar: Frame, fill: Frame, face: TextLabel, tag: TextLabel, hl: Highlight? }
+local cars: { [Model]: Info } = {}
+CarView.cars = cars
+
+local function makeGui(m: Model): (BillboardGui, Frame, Frame, TextLabel, TextLabel)
+	local root = m.PrimaryPart :: BasePart
+	local g = Instance.new("BillboardGui")
+	g.Name = "CarGui"
+	g.Size = UDim2.fromOffset(150, 64)
+	g.StudsOffset = Vector3.new(0, 7.5, 0)
+	g.MaxDistance = 120
+	g.Adornee = root
+	g.AlwaysOnTop = false
+	local tag = UI.text(g, "", UDim2.new(1, 0, 0, 28), nil, C.white)
+	local st = Instance.new("UIStroke")
+	st.Thickness = 2.5
+	st.Color = C.deep
+	st.Parent = tag
+	local bar = UI.frame(g, UDim2.new(0.8, 0, 0, 14), UDim2.new(0.1, 0, 0, 34), Color3.fromRGB(30, 40, 60), 0.2)
+	UI.corner(bar, 7)
+	UI.stroke(bar, C.white, 2, 0.1)
+	local fill = UI.frame(bar, UDim2.fromScale(1, 1), nil, C.green)
+	UI.corner(fill, 7)
+	local face = UI.text(g, "🙂", UDim2.fromOffset(26, 26), UDim2.new(0.1, -30, 0, 28), C.white)
+	g.Parent = root
+	return g, bar, fill, face, tag
+end
+
+local function decode(info: Info)
+	local raw = info.model:GetAttribute("Path")
+	if type(raw) == "string" then
+		info.pts = Path.decode(raw)
+		info.len = Path.length(info.pts)
+		info.t0 = info.model:GetAttribute("T0") or 0
+		info.spd = info.model:GetAttribute("Spd") or 20
+	else
+		info.pts = nil
+	end
+end
+
+local function foamBlob(m: Model)
+	local root = m.PrimaryPart
+	if not root then
+		return
+	end
+	for _ = 1, 9 do
+		local p = Instance.new("Part")
+		p.Shape = Enum.PartType.Ball
+		p.Size = Vector3.one * (1.6 + math.random() * 1.6)
+		p.Color = Color3.fromRGB(250, 252, 255)
+		p.Material = Enum.Material.SmoothPlastic
+		p.Anchored = false
+		p.CanCollide = false
+		p.Massless = true
+		p.CFrame = root.CFrame * CFrame.new(math.random(-25, 25) / 10, 2 + math.random() * 2, math.random(-40, 40) / 10)
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = root
+		w.Part1 = p
+		w.Parent = p
+		p.Parent = m
+	end
+end
+
+local function update(info: Info)
+	local m = info.model
+	local state = m:GetAttribute("State")
+	local pat = m:GetAttribute("Pat") or 1
+	local waiting = state == "queue" or state == "toBay" or state == "bay" or state == "arriving" or (state == "wash" and (m:GetAttribute("Stage") or 1) == 1)
+	info.bar.Visible = waiting
+	info.face.Visible = waiting
+	info.fill.Size = UDim2.fromScale(math.clamp(pat, 0, 1), 1)
+	info.fill.BackgroundColor3 = pat > 0.5 and C.green or pat > 0.25 and C.gold or C.red
+	info.face.Text = pat > 0.6 and "🙂" or pat > 0.3 and "😐" or "😠"
+	local stage = m:GetAttribute("Stage")
+	if state == "runaway" then
+		info.tag.Text = ("🚨 $%d"):format(m:GetAttribute("Runaway") or 0)
+		info.tag.TextColor3 = C.red
+		info.gui.AlwaysOnTop = true
+		info.gui.MaxDistance = 400
+		if not info.hl then
+			local h = Instance.new("Highlight")
+			h.FillColor = C.red
+			h.FillTransparency = 0.6
+			h.OutlineColor = C.gold
+			h.Parent = m
+			info.hl = h
+		end
+	elseif state == "caught" then
+		info.tag.Text = "🫧 Пойман!"
+		info.tag.TextColor3 = C.aqua
+		if info.hl then
+			info.hl.FillColor = C.white
+		end
+	elseif m:GetAttribute("NoSupply") then
+		info.tag.Text = "⚠ Нет запасов"
+		info.tag.TextColor3 = C.gold
+	elseif state == "wash" and stage then
+		local total = m:GetAttribute("Wax") and 6 or 5
+		info.tag.Text = ("🧽 %d/%d"):format(math.min(stage, total), total)
+		info.tag.TextColor3 = C.aqua
+	elseif state == "done" or state == "paying" then
+		info.tag.Text = "✨"
+		info.tag.TextColor3 = C.gold
+	elseif state == "angry" then
+		info.tag.Text = "😠"
+	else
+		info.tag.Text = m:GetAttribute("Wax") and "✨ Воск" or ""
+		info.tag.TextColor3 = C.gold
+	end
+end
+
+local function track(m: Instance)
+	if not m:IsA("Model") or cars[m] then
+		return
+	end
+	if not m.PrimaryPart then
+		m:GetPropertyChangedSignal("PrimaryPart"):Wait()
+	end
+	local g, bar, fill, face, tag = makeGui(m)
+	local info: Info = { model = m, pts = nil, t0 = 0, spd = 1, len = 0, gui = g, bar = bar, fill = fill, face = face, tag = tag, hl = nil }
+	cars[m] = info
+	decode(info)
+	m:GetAttributeChangedSignal("Path"):Connect(function()
+		decode(info)
+	end)
+	m.AttributeChanged:Connect(function(name)
+		if name == "Caught" then
+			foamBlob(m)
+		end
+		update(info)
+	end)
+	update(info)
+	m.AncestryChanged:Connect(function()
+		if not m.Parent then
+			cars[m] = nil
+		end
+	end)
+end
+
+-- Где машина сейчас на этом клиенте
+function CarView.cframe(m: Model): CFrame
+	return m:GetPivot()
+end
+
+function CarView.start()
+	local plots = workspace:WaitForChild("Plots")
+	local function hookPlot(plot: Instance)
+		local folder = plot:WaitForChild("Cars", 10)
+		if folder then
+			for _, c in ipairs(folder:GetChildren()) do
+				task.spawn(track, c)
+			end
+			folder.ChildAdded:Connect(function(c)
+				task.spawn(track, c)
+			end)
+		end
+	end
+	for _, p in ipairs(plots:GetChildren()) do
+		task.spawn(hookPlot, p)
+	end
+	plots.ChildAdded:Connect(hookPlot)
+	RunService.RenderStepped:Connect(function()
+		local now = workspace:GetServerTimeNow()
+		for m, info in pairs(cars) do
+			if info.pts and m.Parent then
+				local dist = math.min((now - info.t0) * info.spd, info.len)
+				m:PivotTo(Path.frame(info.pts, dist, 2.5))
+			end
+		end
+	end)
+	local _ = player
+end
+
+return CarView
