@@ -11,6 +11,7 @@ local Remotes = require(Shared.Remotes)
 local UI = require(script.Parent.UI)
 local Sfx = require(script.Parent.Sfx)
 local Hud = require(script.Parent.Hud)
+local Grime = require(script.Parent.Grime)
 local C = UI.C
 
 local WashView = {}
@@ -52,11 +53,24 @@ local CYL = Enum.PartType.Cylinder
 local SKIN = Color3.fromRGB(240, 196, 160)
 local GLOVE = Color3.fromRGB(40, 170, 220)
 
+local function egg(parent: Instance, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material?): Part
+	local p = vp(parent, size, cf, color, mat)
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Sphere
+	mesh.Parent = p
+	return p
+end
+
 -- рука в перчатке
 local function hand(m: Model, cf: CFrame)
-	vp(m, Vector3.new(0.55, 0.5, 0.75), cf, GLOVE, M.SmoothPlastic)
-	vp(m, Vector3.new(0.5, 0.5, 1.6), cf * CFrame.new(0.05, -0.1, 1.05), SKIN, M.SmoothPlastic)
-	vp(m, Vector3.new(0.62, 0.56, 0.3), cf * CFrame.new(0, 0, 0.35), Color3.fromRGB(255, 255, 255), M.SmoothPlastic)
+	-- ладонь, пальцы, манжета и рукав из округлых деталей
+	egg(m, Vector3.new(0.62, 0.52, 0.85), cf, GLOVE)
+	for i = 0, 3 do
+		egg(m, Vector3.new(0.2, 0.34, 0.26), cf * CFrame.new(-0.3, 0.12, -0.28 + i * 0.18), GLOVE)
+	end
+	egg(m, Vector3.new(0.22, 0.22, 0.46), cf * CFrame.new(0.26, 0.22, -0.2) * CFrame.Angles(0, math.rad(-20), 0), GLOVE)
+	vp(m, Vector3.new(0.28, 0.6, 0.6), cf * CFrame.new(0, 0, 0.42) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(255, 255, 255), M.SmoothPlastic, CYL)
+	vp(m, Vector3.new(1.1, 0.36, 0.36), cf * CFrame.new(0.04, -0.06, 0.98) * CFrame.Angles(0, math.rad(87), math.rad(3)), SKIN, M.SmoothPlastic, CYL)
 end
 
 local TOOL_TINT = {
@@ -77,7 +91,15 @@ local function buildTool(kind: string, level: number): (Model, Attachment?)
 	if kind == "hose" or kind == "foam" then
 		-- пистолет-мойка: рукоять, корпус, курок, длинная трубка-копьё
 		local body = vp(m, Vector3.new(0.5, 0.62, 1.5), base, tint, M.SmoothPlastic)
-		vp(m, Vector3.new(0.42, 1.1, 0.5), base * CFrame.new(0, -0.62, 0.42) * CFrame.Angles(math.rad(-14), 0, 0), Color3.fromRGB(35, 40, 50), M.SmoothPlastic)
+		vp(m, Vector3.new(1.1, 0.46, 0.46), base * CFrame.new(0, -0.62, 0.42) * CFrame.Angles(math.rad(-14), 0, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(35, 40, 50), M.SmoothPlastic, CYL)
+		-- скруглённые торцы корпуса, манометр, винты, гибкий шланг
+		egg(m, Vector3.new(0.5, 0.62, 0.5), base * CFrame.new(0, 0, 0.75), tint)
+		egg(m, Vector3.new(0.5, 0.62, 0.7), base * CFrame.new(0, 0, -0.75), tint)
+		vp(m, Vector3.new(0.12, 0.42, 0.42), base * CFrame.new(-0.27, 0.05, 0.25), Color3.fromRGB(240, 244, 248), M.SmoothPlastic, CYL)
+		vp(m, Vector3.new(0.03, 0.2, 0.03), base * CFrame.new(-0.34, 0.1, 0.25) * CFrame.Angles(math.rad(35), 0, 0), Color3.fromRGB(220, 50, 50), M.SmoothPlastic)
+		for i = 0, 7 do
+			vp(m, Vector3.new(0.42, 0.3, 0.3), base * CFrame.new(0, -1.15 - i * 0.12, 0.65 + i * 0.3) * CFrame.Angles(math.rad(-22 + i * 2), math.rad(90), 0), i % 2 == 0 and Color3.fromRGB(28, 30, 36) or Color3.fromRGB(48, 52, 60), M.Rubber, CYL)
+		end
 		vp(m, Vector3.new(0.14, 0.42, 0.18), base * CFrame.new(0, -0.42, -0.05) * CFrame.Angles(math.rad(-20), 0, 0), Color3.fromRGB(230, 230, 235), M.Metal)
 		vp(m, Vector3.new(0.52, 0.1, 1.2), base * CFrame.new(0, 0.33, 0), Color3.fromRGB(255, 255, 255), M.SmoothPlastic)
 		vp(m, Vector3.new(0.56, 0.08, 0.5), base * CFrame.new(0, 0.12, 0.2), Color3.fromRGB(20, 20, 25), M.SmoothPlastic)
@@ -167,7 +189,7 @@ local beam = Instance.new("Beam")
 beam.Attachment1 = hitAtt
 beam.FaceCamera = true
 beam.Segments = 12
-beam.Texture = "rbxasset://textures/particles/smoke_main.dds"
+beam.Texture = ""
 beam.TextureMode = Enum.TextureMode.Stretch
 beam.TextureSpeed = 3
 beam.LightEmission = 0.4
@@ -194,8 +216,8 @@ mist.Parent = hitAtt
 local function setFx(kind: string)
 	if kind == "hose" then
 		beam.Color = ColorSequence.new(Color3.fromRGB(200, 235, 255), Color3.fromRGB(140, 200, 255))
-		beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 0.55) })
-		beam.Width0, beam.Width1 = 0.18, 1.1
+		beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 0.62) })
+		beam.Width0, beam.Width1 = 0.1, 0.6
 		splash.Color = ColorSequence.new(Color3.fromRGB(190, 230, 255))
 		splash.Size = NumberSequence.new(0.35, 0)
 		splash.Rate = 90
@@ -206,7 +228,7 @@ local function setFx(kind: string)
 	elseif kind == "foam" then
 		beam.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255))
 		beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(1, 0.3) })
-		beam.Width0, beam.Width1 = 0.35, 1.6
+		beam.Width0, beam.Width1 = 0.16, 0.95
 		splash.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255))
 		splash.Size = NumberSequence.new(0.6, 0.2)
 		splash.Rate = 50
@@ -291,8 +313,11 @@ local nozzle: Attachment? = nil
 local vmKind = ""
 local vmLevel = 0
 local swap = 0 -- анимация смены инструмента (0..1)
-local progress: { [BasePart]: number } = {}
-local sentAt: { [BasePart]: number } = {}
+local progress: { [number]: number } = {} -- клетка → сколько сделано на этом этапе
+local sentAt: { [number]: number } = {}
+local lastStage = 0
+local sendAt = 0
+local runAt = 0
 local lastCamCF = camera.CFrame
 local sway = CFrame.new()
 local t = 0
@@ -313,6 +338,11 @@ local function setFirstPerson(on: boolean)
 		return
 	end
 	inFP = on
+	-- глаза чуть выше, чтобы видеть крышу и капот
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		UI.tween(hum, 0.35, { CameraOffset = Vector3.new(0, on and Hud.settings.autoFP and 2.3 or 0, 0) })
+	end
 	if on and Hud.settings.autoFP then
 		player.CameraMode = Enum.CameraMode.LockFirstPerson
 	else
@@ -367,7 +397,7 @@ local function updatePanel(car: Model, stage: number, list: { any }, left: numbe
 		return
 	end
 	stageTitle.Text = ("Этап %d/%d · %s %s"):format(stage, #list, STAGE_ICON[s.Id] or "", s.Name)
-	stageHint.Text = ("%s · осталось пятен: %d"):format(s.Hint, left)
+	stageHint.Text = ("%s · готово %d%%"):format(s.Hint, left)
 	local n = 0
 	for _, d in ipairs(dots:GetChildren()) do
 		if d:IsA("Frame") then
@@ -396,8 +426,47 @@ local function updatePanel(car: Model, stage: number, list: { any }, left: numbe
 	local _ = car
 end
 
+local seeThrough: (Vector3?) -> ()
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
+
+-- предметы, которые стоят прямо перед камерой, становятся прозрачными и не мешают мыть
+local ghosted: { [Instance]: boolean } = {}
+function seeThrough(eye: Vector3?)
+	local plots = workspace:FindFirstChild("Plots")
+	local near: { [Instance]: boolean } = {}
+	if eye and plots then
+		for _, plot in ipairs(plots:GetChildren()) do
+			local items = plot:FindFirstChild("Items")
+			for _, m in ipairs(items and items:GetChildren() or {}) do
+				local d = (m :: Model):GetPivot().Position - eye
+				if Vector2.new(d.X, d.Z).Magnitude < 4.2 then
+					near[m] = true
+				end
+			end
+		end
+	end
+	for m in pairs(ghosted) do
+		if not near[m] then
+			ghosted[m] = nil
+			for _, p in ipairs(m:GetDescendants()) do
+				if p:IsA("BasePart") then
+					p.LocalTransparencyModifier = 0
+				end
+			end
+		end
+	end
+	for m in pairs(near) do
+		if not ghosted[m] then
+			ghosted[m] = true
+			for _, p in ipairs(m:GetDescendants()) do
+				if p:IsA("BasePart") then
+					p.LocalTransparencyModifier = 0.88
+				end
+			end
+		end
+	end
+end
 
 local function step(dt: number)
 	t += dt
@@ -408,10 +477,12 @@ local function step(dt: number)
 		activeCar = car
 		table.clear(progress)
 		table.clear(sentAt)
+		lastStage = 0
 	end
 	if not car or not root then
 		if viewmodel then
 			dropViewmodel()
+			seeThrough(nil)
 		end
 		stagePanel.Visible = false
 		cross.Visible = false
@@ -442,51 +513,89 @@ local function step(dt: number)
 		swap = 1
 		setFx(kind)
 	end
-	-- пятна текущего этапа
-	local spots = {}
-	local left = 0
-	for _, p in ipairs(car:GetChildren()) do
-		if p.Name == "Dirt" and p:IsA("BasePart") then
-			local done = (p:GetAttribute("S") or 0) >= stage
-			if not done then
-				left += 1
-				table.insert(spots, p)
-			end
+	-- клетки кузова, которые ещё не обработаны на этом этапе
+	local info = Grime.attach(car)
+	if not info then
+		return
+	end
+	if stage ~= lastStage then
+		lastStage = stage
+		table.clear(progress)
+		table.clear(sentAt)
+		if stage > 1 then
+			UI.play("coin")
 		end
 	end
-	updatePanel(car, stage, list, left)
+	local total, ready = #info.cells, 0
+	for i, c in ipairs(info.cells) do
+		if c.s >= stage or (progress[i] or 0) >= 1 then
+			ready += 1
+		end
+	end
+	local share = ready / math.max(1, total)
+	updatePanel(car, stage, list, math.min(99, math.floor(share / 0.92 * 100)))
+	-- остаток подсвечиваем, чтобы не искать
+	Grime.hint(info, stage, share > 0.68, t)
 	-- прицел
 	local camCF = camera.CFrame
 	rayParams.FilterDescendantsInstances = { car }
-	local hit = workspace:Raycast(camCF.Position, camCF.LookVector * (s.Reach + 2), rayParams)
+	local look = camCF.LookVector
+	local hit = workspace:Raycast(camCF.Position, look * (s.Reach + 5), rayParams)
 	local using = holding
 	local best = 0
+	local now = os.clock()
 	if using and hit then
-		local now = os.clock()
-		for _, p in ipairs(spots) do
-			local r = tool.Radius + math.max(p.Size.Y, p.Size.Z) / 2
-			if (p.Position - hit.Position).Magnitude <= r then
-				local pr = (progress[p] or 0) + dt * tool.Speed / s.Time
-				progress[p] = pr
-				-- пятно постепенно меняется на глазах
-				if pr < 1 then
-					p.LocalTransparencyModifier = math.min(0.5, pr * 0.5)
+		local rootCF = (car.PrimaryPart :: BasePart).CFrame
+		local radius = tool.Radius + 0.55
+		local touched, dirtiness = 0, 0
+		for i, c in ipairs(info.cells) do
+			if c.s < stage and (progress[i] or 0) < 1 then
+				local cf = rootCF * c.def.cf
+				local pos = cf.Position
+				-- рядом с точкой попадания либо прямо вдоль струи (крыша и капот под острым углом)
+				local near = (pos - hit.Position).Magnitude <= radius + c.def.d * 0.25
+				if not near then
+					local along = (pos - camCF.Position):Dot(look)
+					near = along > 0 and along < s.Reach + 5 and (camCF.Position + look * along - pos).Magnitude < radius * 0.7 and (pos - hit.Position).Magnitude < radius + 2.6
 				end
-				if pr >= 1 and (not sentAt[p] or now - sentAt[p] > 1.2) then
-					sentAt[p] = now
-					washEvent:FireServer(car:GetAttribute("Id"), p:GetAttribute("I"), stage)
+				if near and cf.LookVector:Dot(look) < 0.35 then
+					local pr = (progress[i] or 0) + dt * tool.Speed / (s.Time * 0.6)
+					progress[i] = pr
+					Grime.work(info, i, stage, pr)
+					best = math.max(best, math.min(pr, 1))
+					touched += 1
+					dirtiness += c.def.w
 				end
-				best = math.max(best, math.min(pr, 1))
 			end
 		end
-	end
-	for p in pairs(progress) do
-		if (p:GetAttribute("S") or 0) >= stage then
-			progress[p] = nil
-			sentAt[p] = nil
-			p.LocalTransparencyModifier = 0
+		-- вода и пена стекают вниз
+		if now > runAt and (kind == "hose" or kind == "foam" or kind == "brush") then
+			runAt = now + (kind == "hose" and 0.045 or 0.12)
+			local color = Color3.fromRGB(190, 220, 240)
+			if s.Id == "rinse" and touched > 0 then
+				color = Color3.fromRGB(104, 76, 46)
+			elseif s.Id ~= "rinse" and (touched > 0 or kind ~= "hose") then
+				color = Color3.fromRGB(244, 248, 255)
+			end
+			Grime.run(info, hit.Position, hit.Normal, color)
+			local _ = dirtiness
 		end
 	end
+	-- готовые клетки отправляем пачкой; что сервер не принял — уйдёт ещё раз само
+	if now > sendAt then
+		sendAt = now + 0.12
+		local batch = {}
+		for i, pr in pairs(progress) do
+			if pr >= 1 and info.cells[i].s < stage and (not sentAt[i] or now - sentAt[i] > 0.7) and #batch < 60 then
+				sentAt[i] = now
+				table.insert(batch, i)
+			end
+		end
+		if #batch > 0 then
+			washEvent:FireServer(car:GetAttribute("Id"), stage, batch)
+		end
+	end
+	seeThrough(camCF.Position)
 	-- кольцо прогресса
 	ringStroke.Transparency = best > 0 and 0 or 0.6
 	ringGrad.Color = ColorSequence.new({
@@ -496,7 +605,7 @@ local function step(dt: number)
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
 	})
 	ringGrad.Rotation = -90
-	crossDot.BackgroundColor3 = hit and (#spots > 0) and C.aqua or C.white
+	crossDot.BackgroundColor3 = hit and C.aqua or C.white
 	-- движение инструмента: покачивание, отдача, круговые движения щётки
 	local delta = lastCamCF:ToObjectSpace(camCF)
 	lastCamCF = camCF

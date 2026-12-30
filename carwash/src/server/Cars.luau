@@ -43,6 +43,8 @@ export type Car = {
 	path: { Vector3 }?,
 	t0: number,
 	spd: number,
+	v0: number,
+	v1: number,
 	npc: Model?,
 	washers: { [Player]: boolean },
 	runaway: boolean,
@@ -91,7 +93,7 @@ end
 -- Текущее положение машины (по маршруту или по модели)
 function Cars.cframe(car: Car): CFrame
 	if car.moving and car.path then
-		local dist = (workspace:GetServerTimeNow() - car.t0) * car.spd
+		local dist = Path.dist(workspace:GetServerTimeNow() - car.t0, Path.length(car.path), car.spd, car.v0, car.v1)
 		return Path.frame(car.path, dist, 2.5)
 	end
 	return car.model:GetPivot()
@@ -105,8 +107,8 @@ local function stopAt(car: Car, cf: CFrame)
 	car.model:PivotTo(cf)
 end
 
--- Ехать по точкам мира. done() — по приезду.
-local function drive(car: Car, points: { Vector3 }, speed: number, done: (() -> ())?)
+-- Ехать по точкам мира. done() — по приезду. v0/v1 — скорость в начале и в конце (0 — трогаемся / останавливаемся).
+local function drive(car: Car, points: { Vector3 }, speed: number, done: (() -> ())?, v0: number?, v1: number?)
 	local start = Cars.cframe(car).Position
 	local pts = { Vector3.new(start.X, points[1].Y, start.Z) }
 	for _, p in ipairs(points) do
@@ -119,11 +121,11 @@ local function drive(car: Car, points: { Vector3 }, speed: number, done: (() -> 
 	car.path = pts
 	car.t0 = workspace:GetServerTimeNow()
 	car.spd = speed
+	car.v0, car.v1 = v0 or 0, v1 or 0
 	car.moving = true
-	car.model:SetAttribute("Spd", speed)
-	car.model:SetAttribute("T0", car.t0)
-	car.model:SetAttribute("Path", Path.encode(pts))
-	task.delay(len / speed, function()
+	-- всё одной строкой: по отдельности атрибуты приходят клиенту не разом, и машина «прыгала»
+	car.model:SetAttribute("Path", ("%.3f|%g|%g|%g|"):format(car.t0, speed, car.v0, car.v1) .. Path.encode(pts))
+	task.delay(Path.time(len, speed, car.v0, car.v1), function()
 		if car.moveToken ~= token or not car.model.Parent then
 			return
 		end
@@ -221,14 +223,17 @@ local function exitRoute(car: Car, fast: boolean?, done: (() -> ())?)
 	else
 		pts = localPts(plot, { { Config.ENTRY_X, Config.FRONT_Z }, { Config.LINK_X, Config.FRONT_Z }, { Config.LINK_X, Config.BACK_Z }, { Config.EXIT_X, Config.BACK_Z }, { Config.EXIT_X, 4 }, { Config.EXIT_X + 10, Config.LANE_Z } })
 	end
-	drive(car, pts, fast and Config.RUNAWAY_SPEED or Config.CAR_SPEED, function()
-		drive(car, { W(plot, 360, Config.LANE_Z) }, fast and Config.RUNAWAY_SPEED + 10 or Config.ROAD_SPEED, function()
+	local v = fast and Config.RUNAWAY_SPEED or Config.CAR_SPEED
+	local vr = fast and Config.RUNAWAY_SPEED + 10 or Config.ROAD_SPEED
+	local _, xEnd = Config.laneRange(plot.index)
+	drive(car, pts, v, function()
+		drive(car, { W(plot, xEnd, Config.LANE_Z) }, vr, function()
 			if done then
 				done()
 			end
 			despawn(car)
-		end)
-	end)
+		end, v, vr)
+	end, 0, v)
 end
 
 local function freeBay(car: Car)
@@ -309,7 +314,8 @@ local function spawn(plot: any)
 	m:SetAttribute("State", "queue")
 	Npc.setGroup(m, "Cars")
 	-- старт далеко на дороге
-	local startCF = CFrame.lookAt(W(plot, -330, Config.LANE_Z), W(plot, 0, Config.LANE_Z))
+	local xStart = Config.laneRange(plot.index)
+	local startCF = CFrame.lookAt(W(plot, xStart, Config.LANE_Z), W(plot, 0, Config.LANE_Z))
 	m:PivotTo(startCF)
 	m.Parent = plot.cars
 	-- есть ли станция воска хотя бы в одном боксе
@@ -335,7 +341,7 @@ local function spawn(plot: any)
 		stages = stageList(wax),
 		stage = 0,
 		spotDone = {},
-		spotCount = class.Spots,
+		spotCount = #CarModels.cells(class.Id),
 		pat = patMax,
 		patMax = patMax,
 		waited = 0,
@@ -345,6 +351,8 @@ local function spawn(plot: any)
 		path = nil,
 		t0 = 0,
 		spd = 0,
+		v0 = 0,
+		v1 = 0,
 		npc = nil,
 		washers = {},
 		runaway = false,
@@ -357,7 +365,7 @@ local function spawn(plot: any)
 	car.slot = #st.queue
 	local q = Config.QUEUE[car.slot]
 	drive(car, { W(plot, Config.ENTRY_X - 12, Config.LANE_Z) }, Config.ROAD_SPEED, function()
-		drive(car, localPts(plot, { { Config.ENTRY_X, 0 }, { q.X, q.Z } }), Config.CAR_SPEED, function()
+		drive(car, localPts(plot, { { Config.ENTRY_X, -4 }, { q.X, q.Z } }), Config.CAR_SPEED, function()
 			car.state = "queue"
 			-- очередь могла сдвинуться, пока ехали
 			local now = table.find(st.queue, car)
@@ -365,64 +373,52 @@ local function spawn(plot: any)
 				car.slot = 0
 				Cars.advanceQueue(plot)
 			end
-		end)
-	end)
+		end, 18, 0)
+	end, Config.ROAD_SPEED, 18)
 end
 
 -- ---------------- бокс и мойка ----------------
-local function styleSpot(part: BasePart, stageId: string?)
-	-- как выглядит пятно после этапа
-	if stageId == nil then
-		part.Color = CarModels.DIRT
-		part.Material = Enum.Material.Sand
-		part.Transparency = 0
-	elseif stageId == "rinse" then
-		part.Color = Color3.fromRGB(86, 64, 42)
-		part.Material = Enum.Material.SmoothPlastic
-		part.Reflectance = 0.25
-	elseif stageId == "foam" then
-		part.Color = Color3.fromRGB(250, 252, 255)
-		part.Material = Enum.Material.SmoothPlastic
-		part.Reflectance = 0
-		part.Size = Vector3.new(0.35, part.Size.Y * 1.15, part.Size.Z * 1.15)
-	elseif stageId == "brush" then
-		part.Color = Color3.fromRGB(225, 232, 240)
-		part.Transparency = 0.15
-	elseif stageId == "rinse2" then
-		part.Color = Color3.fromRGB(190, 225, 255)
-		part.Transparency = 0.7
-		part.Reflectance = 0.4
-		part.Size = Vector3.new(0.08, part.Size.Y, part.Size.Z)
-	elseif stageId == "dry" then
-		part.Transparency = 1
-	elseif stageId == "waxready" then
-		part.Color = Color3.fromRGB(255, 215, 90)
-		part.Material = Enum.Material.Neon
-		part.Transparency = 0.65
-	elseif stageId == "wax" then
-		part.Transparency = 1
-	end
-end
-
-local function spots(car: Car): { BasePart }
-	local out = {}
-	for _, d in ipairs(car.model:GetChildren()) do
-		if d.Name == "Dirt" and d:IsA("BasePart") then
-			table.insert(out, d)
-		end
-	end
-	return out
-end
-
 local function setStage(car: Car, i: number)
 	car.stage = i
 	car.model:SetAttribute("Stage", i)
-	local s = car.stages[i]
-	if s and s.Id == "wax" then
-		for _, p in ipairs(spots(car)) do
-			styleSpot(p, "waxready")
+end
+
+-- состояние всех клеток одной строкой: символ клетки = последний пройденный этап
+local function syncCells(car: Car)
+	local t = table.create(car.spotCount)
+	for i = 1, car.spotCount do
+		t[i] = tostring(car.spotDone[i] or 0)
+	end
+	car.model:SetAttribute("Cells", table.concat(t))
+end
+
+-- закрыть этап: остатки (меньше 8%) дочищаются сами, поэтому застрять нельзя
+local DONE_PART = 0.92
+local finishWash: (Car, Player?) -> ()
+local function checkStage(car: Car, by: Player?): boolean
+	local stage = car.stage
+	local n = 0
+	for i = 1, car.spotCount do
+		if (car.spotDone[i] or 0) >= stage then
+			n += 1
 		end
 	end
+	if n < math.ceil(car.spotCount * DONE_PART) then
+		return false
+	end
+	for i = 1, car.spotCount do
+		car.spotDone[i] = math.max(car.spotDone[i] or 0, stage)
+	end
+	syncCells(car)
+	if by and Cars.hooks.stageDone then
+		Cars.hooks.stageDone(by, car)
+	end
+	if stage >= #car.stages then
+		finishWash(car, by)
+	else
+		setStage(car, stage + 1)
+	end
+	return true
 end
 
 -- запасы на одну мойку
@@ -521,7 +517,9 @@ local function toPay(car: Car)
 	local st = stateOf(plot)
 	car.state = "paying"
 	car.model:SetAttribute("State", "paying")
-	local runaway = math.random() < Config.RUNAWAY_CHANCE * (car.waited > 40 and 1.7 or 1)
+	-- пока идёт обучение, никто не сбегает
+	local learning = plot.owner and (plot.owner:GetAttribute("Tut") or 0) < Config.TUT_STEPS
+	local runaway = not learning and math.random() < Config.RUNAWAY_CHANCE * (car.waited > 40 and 1.7 or 1)
 	if not car.npc then
 		-- без водителя — оплата сразу
 		table.insert(st.pay, car)
@@ -588,14 +586,14 @@ local function toPay(car: Car)
 	Cars.updatePay(plot)
 end
 
-local function finishWash(car: Car, by: Player?)
+function finishWash(car: Car, by: Player?)
 	car.state = "done"
 	car.model:SetAttribute("State", "done")
 	car.model:SetAttribute("Stage", #car.stages + 1)
 	local body = car.model:FindFirstChild("Body") :: BasePart?
 	for _, d in ipairs(car.model:GetChildren()) do
 		if d:IsA("BasePart") and d:GetAttribute("Paint") then
-			d.Reflectance = car.wax and 0.35 or 0.2
+			d.Reflectance = car.wax and 0.18 or 0.08
 		end
 	end
 	if body then
@@ -629,93 +627,58 @@ local function finishWash(car: Car, by: Player?)
 	toPay(car)
 end
 
--- игрок домыл пятно spot на этапе stage
-function Cars.spot(player: Player, car: Car, spot: number, stage: number): boolean
-	if car.state ~= "wash" or car.stage ~= stage then
+-- игрок обработал клетки list на этапе stage (клиент шлёт пачками несколько раз в секунду)
+function Cars.clean(player: Player, car: Car, stage: number, list: { any }): boolean
+	if car.state ~= "wash" or car.stage ~= stage or not Plots.canWork(car.plot, player) then
 		return false
 	end
-	local plot = car.plot
-	if not Plots.canWork(plot, player) then
-		return false
-	end
-	if spot < 1 or spot > car.spotCount or (car.spotDone[spot] or 0) >= stage then
-		return false
-	end
-	local s = car.stages[stage]
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local part: BasePart? = nil
-	for _, p in ipairs(spots(car)) do
-		if p:GetAttribute("I") == spot then
-			part = p
-		end
-	end
-	if not root or not part or (root.Position - part.Position).Magnitude > s.Reach + 10 then
+	if not root or (root.Position - car.model:GetPivot().Position).Magnitude > 34 then
 		return false
 	end
-	-- не быстрее, чем позволяет инструмент
-	local tool = Config.Tools[Data.get(player) and Data.get(player).tool or 1] or Config.Tools[1]
-	local minGap = s.Time / tool.Speed * 0.35
+	-- «копилка» скорости: не быстрее, чем позволяет инструмент; что не влезло — клиент пришлёт ещё раз
+	local d = Data.get(player)
+	local tool = Config.Tools[d and d.tool or 1] or Config.Tools[1]
 	local now = os.clock()
-	-- «копилка» скорости: широкая струя может домыть несколько пятен сразу, но не быстрее инструмента
-	local b = math.min(6, (budget[player] or 3) + (now - (lastSpot[player] or 0)) / minGap)
+	local b = math.min(70, (budget[player] or 40) + (now - (lastSpot[player] or 0)) * 45 * tool.Speed)
 	lastSpot[player] = now
-	if b < 1 then
-		budget[player] = b
-		return false
-	end
-	budget[player] = b - 1
-	car.spotDone[spot] = stage
-	car.started = true
-	car.washers[player] = true
-	styleSpot(part, s.Id)
-	part:SetAttribute("S", stage)
-	-- все пятна этапа готовы?
-	for i = 1, car.spotCount do
-		if (car.spotDone[i] or 0) < stage then
-			return true
+	local changed = false
+	for i = 1, math.min(#list, 60) do
+		local c = list[i]
+		if b >= 1 and type(c) == "number" and c % 1 == 0 and c >= 1 and c <= car.spotCount and (car.spotDone[c] or 0) < stage then
+			b -= 1
+			car.spotDone[c] = stage
+			changed = true
 		end
 	end
-	if Cars.hooks.stageDone then
-		Cars.hooks.stageDone(player, car)
+	budget[player] = b
+	if changed then
+		car.started = true
+		car.washers[player] = true
+		if not checkStage(car, player) then
+			syncCells(car)
+		end
 	end
-	if stage >= #car.stages then
-		finishWash(car, player)
-	else
-		setStage(car, stage + 1)
-	end
-	return true
+	return changed
 end
 
--- Мойщик (персонал): моет пятна сам с заданной скоростью
+-- Мойщик или портал: за шаг обрабатывает кусок кузова подряд
 function Cars.autoWashStep(car: Car): boolean
 	if car.state ~= "wash" then
 		return false
 	end
-	local stage = car.stage
+	local left = math.ceil(car.spotCount / car.class.Spots)
 	for i = 1, car.spotCount do
-		if (car.spotDone[i] or 0) < stage then
-			car.spotDone[i] = stage
-			car.started = true
-			for _, p in ipairs(spots(car)) do
-				if p:GetAttribute("I") == i then
-					styleSpot(p, car.stages[stage].Id)
-					p:SetAttribute("S", stage)
-				end
-			end
-			for k = 1, car.spotCount do
-				if (car.spotDone[k] or 0) < stage then
-					return true
-				end
-			end
-			if stage >= #car.stages then
-				finishWash(car, nil)
-			else
-				setStage(car, stage + 1)
-			end
-			return true
+		if left > 0 and (car.spotDone[i] or 0) < car.stage then
+			car.spotDone[i] = car.stage
+			left -= 1
 		end
 	end
-	return false
+	car.started = true
+	if not checkStage(car, nil) then
+		syncCells(car)
+	end
+	return true
 end
 
 -- ---------------- касса ----------------
@@ -808,6 +771,8 @@ function Cars.pay(player: Player?, plot: any): boolean
 	-- водитель идёт к машине и уезжает
 	car.state = "leaving"
 	local function go()
+		car.model:SetAttribute("State", "leaving")
+		task.wait(0.9) -- моргнул фарами, посигналил — и поехал
 		freeBay(car)
 		exitRoute(car)
 	end
@@ -934,13 +899,13 @@ local function spawnInterval(plot: any): number
 end
 
 function Cars.start()
-	Remotes.event("Wash").OnServerEvent:Connect(function(player, id, spot, stage)
-		if type(id) ~= "string" or type(spot) ~= "number" or type(stage) ~= "number" then
+	Remotes.event("Wash").OnServerEvent:Connect(function(player, id, stage, list)
+		if type(id) ~= "string" or type(stage) ~= "number" or type(list) ~= "table" then
 			return
 		end
 		local car = cars[id]
 		if car then
-			Cars.spot(player, car, math.floor(spot), math.floor(stage))
+			Cars.clean(player, car, math.floor(stage), list)
 		end
 	end)
 	Remotes.event("Foam").OnServerEvent:Connect(function(player, id, hit)

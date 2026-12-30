@@ -20,7 +20,7 @@ local DARK = Color3.fromRGB(40, 42, 48)
 local GLASS = Color3.fromRGB(120, 180, 220)
 local METAL = Color3.fromRGB(190, 195, 205)
 
-City.CROSS_X = 430 -- где поперечные улицы (по обе стороны)
+City.CROSS_X = 206 -- где поперечные улицы (по обе стороны)
 City.CROSS_HALF = 16
 local lights: { { red: BasePart, yellow: BasePart, green: BasePart, axis: number } } = {}
 
@@ -59,12 +59,32 @@ end
 
 local function tree(parent: Instance, pos: Vector3, s: number)
 	local m = model(parent, "Tree")
-	Parts.cylY(m, 6 * s, 1.2 * s, CFrame.new(pos + Vector3.new(0, 3 * s, 0)), Color3.fromRGB(125, 90, 60), M.Wood)
-	local g = { Color3.fromRGB(70, 170, 80), Color3.fromRGB(90, 190, 95), Color3.fromRGB(60, 150, 70) }
-	Parts.ball(m, 7 * s, CFrame.new(pos + Vector3.new(0, 8 * s, 0)), g[1], M.Grass)
-	Parts.ball(m, 5 * s, CFrame.new(pos + Vector3.new(2 * s, 9.5 * s, 1 * s)), g[2], M.Grass)
-	Parts.ball(m, 5 * s, CFrame.new(pos + Vector3.new(-2 * s, 7 * s, -1.2 * s)), g[3], M.Grass)
+	local rng = Random.new(math.floor(pos.X * 7 + pos.Z * 13))
+	local bark = Color3.fromRGB(118, 84, 56)
+	local at = CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, 6), 0)
+	-- корни, изогнутый ствол, ветки
+	for k = 0, 3 do
+		Parts.egg(m, Vector3.new(0.7, 0.7, 1.9) * s, at * CFrame.Angles(0, k * math.pi / 2 + 0.4, 0) * CFrame.new(0, 0.15 * s, -0.75 * s), bark, M.Wood, { CanCollide = false })
+	end
+	Parts.cylY(m, 3.4 * s, 1.25 * s, at * CFrame.new(0, 1.7 * s, 0), bark, M.Wood)
+	Parts.cylY(m, 3 * s, 1 * s, at * CFrame.new(0.12 * s, 4.6 * s, 0) * CFrame.Angles(0, 0, math.rad(-5)), bark, M.Wood)
+	for k = 0, 2 do
+		local b = at * CFrame.new(0.2 * s, 5.2 * s, 0) * CFrame.Angles(0, k * 2.1, 0) * CFrame.Angles(math.rad(48), 0, 0)
+		Parts.cylY(m, 2.8 * s, 0.5 * s, b * CFrame.new(0, 1.2 * s, 0), bark, M.Wood, { CanCollide = false })
+	end
+	-- крона из нескольких «облаков» листвы разных оттенков
+	local g = { Color3.fromRGB(66, 158, 74), Color3.fromRGB(88, 186, 92), Color3.fromRGB(54, 138, 66), Color3.fromRGB(112, 202, 104) }
+	local function leaf(x: number, y: number, z: number, d: number, i: number)
+		Parts.egg(m, Vector3.new(d, d * 0.78, d) * s, at * CFrame.new(x * s, y * s, z * s), g[i], M.Grass, { CanCollide = false })
+	end
+	leaf(0, 8, 0, 6.2, 1)
+	leaf(0.3, 10.2, 0.2, 4.4, 2)
+	for k = 0, 4 do
+		local a = k / 5 * math.pi * 2 + rng:NextNumber(0, 0.5)
+		leaf(math.cos(a) * 2.7, 7.4 + (k % 2) * 1.3, math.sin(a) * 2.7, rng:NextNumber(3.3, 4.2), k % 4 + 1)
+	end
 end
+City.tree = tree
 
 local function flowerBed(parent: Instance, cf: CFrame, w: number, d: number)
 	local m = model(parent, "Flowers")
@@ -168,11 +188,11 @@ local function shop(parent: Instance, cf: CFrame, s: ShopSpec)
 	end
 	P(m, Vector3.new(w, 0.8, 0.3), cf * CFrame.new(0, 10.1, -4.3), s.awning, M.Fabric)
 	-- вывеска с подсветкой
-	local sw = math.min(w - 4, 30)
-	local board = P(m, Vector3.new(sw, 4.6, 0.6), cf * CFrame.new(0, 15.2, -0.5), s.signColor or DARK, M.SmoothPlastic, { Name = "ShopSign" })
+	local sw = math.min(w - 12, 19)
+	local board = Parts.plate(m, Vector3.new(sw, 2.7, 0.5), cf * CFrame.new(0, 14.2, -0.5), s.signColor or DARK, M.SmoothPlastic, 1.2, { Name = "ShopSign" })
 	sign(board, s.name, WHITE)
-	P(m, Vector3.new(sw + 0.6, 0.3, 0.5), cf * CFrame.new(0, 17.65, -0.55), s.awning, M.Neon, { Name = "NightGlow" })
-	P(m, Vector3.new(sw + 0.6, 0.3, 0.5), cf * CFrame.new(0, 12.75, -0.55), s.awning, M.Neon, { Name = "NightGlow" })
+	P(m, Vector3.new(sw + 0.6, 0.3, 0.5), cf * CFrame.new(0, 15.85, -0.55), s.awning, M.Neon, { Name = "NightGlow" })
+	P(m, Vector3.new(sw + 0.6, 0.3, 0.5), cf * CFrame.new(0, 12.6, -0.55), s.awning, M.Neon, { Name = "NightGlow" })
 	-- окна второго этажа сбоку и сзади
 	for i = 0, math.floor(w / 8) - 1 do
 		P(m, Vector3.new(3.4, 3.4, 0.3), body * CFrame.new(-w / 2 + 4 + i * 8, h - 3, d / 2 + 0.1), GLASS, M.Glass)
@@ -264,7 +284,7 @@ local function gasStation(parent: Instance, cf: CFrame)
 	P(m, Vector3.new(48, 2.4, 26), cf * CFrame.new(0, 17.4, 19), WHITE, M.SmoothPlastic)
 	P(m, Vector3.new(48.4, 1.2, 26.4), cf * CFrame.new(0, 16, 19), Color3.fromRGB(230, 50, 50), M.SmoothPlastic)
 	P(m, Vector3.new(44, 0.2, 22), cf * CFrame.new(0, 16.25, 19), Color3.fromRGB(255, 250, 230), M.Neon, { Name = "NightGlow" })
-	local board = P(m, Vector3.new(22, 3, 0.4), cf * CFrame.new(0, 17.4, 5.8), Color3.fromRGB(230, 50, 50), M.SmoothPlastic)
+	local board = P(m, Vector3.new(15, 2, 0.4), cf * CFrame.new(0, 17.4, 5.8), Color3.fromRGB(230, 50, 50), M.SmoothPlastic)
 	sign(board, "⛽ ЗАПРАВКА «КАПЛЯ»", WHITE)
 	-- колонки
 	for _, x in ipairs({ -10, 10 }) do
@@ -279,8 +299,8 @@ local function gasStation(parent: Instance, cf: CFrame)
 	-- магазинчик сзади
 	shop(m, cf * CFrame.new(0, 0, 34), { name = "Магазин 24/7", w = 36, d = 14, h = 14, wall = Color3.fromRGB(250, 250, 250), awning = Color3.fromRGB(230, 50, 50), signColor = Color3.fromRGB(230, 50, 50) })
 	-- высокая стела с ценами
-	P(m, Vector3.new(2, 24, 2), cf * CFrame.new(31, 12.4, 4), METAL, M.Metal)
-	local st = P(m, Vector3.new(8, 10, 1.2), cf * CFrame.new(31, 26, 4), Color3.fromRGB(230, 50, 50), M.SmoothPlastic)
+	Parts.cylY(m, 9, 0.7, cf * CFrame.new(31, 4.9, 4), METAL, M.Metal)
+	local st = Parts.plate(m, Vector3.new(4.6, 5.4, 0.7), cf * CFrame.new(31, 10.5, 4), Color3.fromRGB(230, 50, 50), M.SmoothPlastic, 0.7)
 	sign(st, "⛽\nАИ-95  $2\nАИ-98  $3", WHITE)
 	-- машина у колонки
 	local car = CarModels.build("hatch", Color3.fromRGB(80, 160, 230), 0)
@@ -304,7 +324,7 @@ local function showroom(parent: Instance, cf: CFrame)
 	for i = 0, 8 do
 		P(m, Vector3.new(0.6, h, 0.8), body * CFrame.new(-w / 2 + i * w / 8, h / 2 + 0.6, -d / 2), Color3.fromRGB(40, 42, 48), M.Metal)
 	end
-	local board = P(m, Vector3.new(34, 5, 0.6), body * CFrame.new(0, h + 5, -d / 2 + 1), Color3.fromRGB(20, 22, 28), M.SmoothPlastic)
+	local board = P(m, Vector3.new(20, 2.8, 0.6), body * CFrame.new(0, h + 1.7, -d / 2 - 1.2), Color3.fromRGB(20, 22, 28), M.SmoothPlastic)
 	sign(board, "🚘 АВТОСАЛОН «ТУРБО»", Color3.fromRGB(80, 220, 255))
 	local cars = { { "sport", Color3.fromRGB(230, 40, 50), -18 }, { "suv", Color3.fromRGB(30, 30, 34), 0 }, { "limo", Color3.fromRGB(250, 250, 250), 18 } }
 	for _, c in ipairs(cars) do
@@ -352,17 +372,17 @@ local function park(parent: Instance, cf: CFrame, w: number, d: number)
 	P(m, Vector3.new(0.4, 0.4, 6.4), pg * CFrame.new(4.5, 7, 0), Color3.fromRGB(230, 60, 80), M.Metal)
 	P(m, Vector3.new(1.6, 0.3, 1), pg * CFrame.new(4.5, 1.8, -1.4), Color3.fromRGB(150, 105, 70), M.Wood)
 	P(m, Vector3.new(1.6, 0.3, 1), pg * CFrame.new(4.5, 1.8, 1.4), Color3.fromRGB(150, 105, 70), M.Wood)
-	local board = P(m, Vector3.new(14, 3, 0.5), cf * CFrame.new(0, 6, 1.5), Color3.fromRGB(60, 150, 80), M.SmoothPlastic)
+	local board = P(m, Vector3.new(9, 1.7, 0.4), cf * CFrame.new(0, 4.4, 1.5), Color3.fromRGB(60, 150, 80), M.SmoothPlastic)
 	sign(board, "🌳 Парк «Солнечный»", WHITE)
-	P(m, Vector3.new(0.5, 5, 0.5), cf * CFrame.new(-6.5, 2.5, 1.5), Color3.fromRGB(150, 105, 70), M.Wood)
-	P(m, Vector3.new(0.5, 5, 0.5), cf * CFrame.new(6.5, 2.5, 1.5), Color3.fromRGB(150, 105, 70), M.Wood)
+	P(m, Vector3.new(0.5, 5, 0.5), cf * CFrame.new(-4, 2.5, 1.5), Color3.fromRGB(150, 105, 70), M.Wood)
+	P(m, Vector3.new(0.5, 5, 0.5), cf * CFrame.new(4, 2.5, 1.5), Color3.fromRGB(150, 105, 70), M.Wood)
 end
 
 -- ---------------- сборка ----------------
 local function crossStreet(f: Instance, xc: number)
 	local rh, sw = Config.ROAD_HALF, Config.SIDEWALK
 	local ch = City.CROSS_HALF
-	local len = 640
+	local len = 290 -- половина острова: две улицы стыкуются посередине
 	P(f, Vector3.new(ch * 2, 0.4, len), CFrame.new(xc, 0.05, 0), ASPHALT, M.Asphalt, { Name = "Road" })
 	P(f, Vector3.new(0.35, 0.42, len), CFrame.new(xc - 0.35, 0.06, 0), Color3.fromRGB(255, 205, 60), M.SmoothPlastic, { CanCollide = false })
 	P(f, Vector3.new(0.35, 0.42, len), CFrame.new(xc + 0.35, 0.06, 0), Color3.fromRGB(255, 205, 60), M.SmoothPlastic, { CanCollide = false })
@@ -433,7 +453,7 @@ local function parked(f: Instance, xc: number, seed: number)
 	for sx = -1, 1, 2 do
 		for sz = -1, 1, 2 do
 			local z = Config.ROAD_HALF + Config.SIDEWALK + 24
-			while z < 300 do
+			while z < 112 do
 				if rng:NextNumber() < 0.5 then
 					local car = CarModels.build(classes[rng:NextInteger(1, 4)], CarModels.COLORS[rng:NextInteger(1, #CarModels.COLORS)], 0, true)
 					car:PivotTo(CFrame.new(xc + sx * (City.CROSS_HALF - 4.2), 0.25, sz * z) * CFrame.Angles(0, sz > 0 and 0 or math.pi, 0))
@@ -452,13 +472,13 @@ local function streetDetails(f: Instance)
 	local iron = Color3.fromRGB(48, 50, 56)
 	local rng = Random.new(77)
 	local cx, ch = City.CROSS_X, City.CROSS_HALF
-	for x = -380, 380, 95 do
+	for x = -285, 285, 95 do
 		local z = (x / 95) % 2 == 0 and 8 or -8
 		Parts.cylY(f, 0.06, 3.4, CFrame.new(x + 20, 0.27, z), iron, M.DiamondPlate, table.clone(soft))
 		Parts.cylY(f, 0.08, 2.6, CFrame.new(x + 20, 0.27, z), Color3.fromRGB(70, 73, 80), M.DiamondPlate, table.clone(soft))
 		P(f, Vector3.new(rng:NextNumber(8, 16), 0.04, rng:NextNumber(4, 7)), CFrame.new(x - 14, 0.26, -z), Color3.fromRGB(50, 52, 57), M.Asphalt, table.clone(soft))
 	end
-	for x = -400, 400, 80 do
+	for x = -320, 320, 80 do
 		for side = -1, 1, 2 do
 			P(f, Vector3.new(3.4, 0.06, 1.1), CFrame.new(x + 12, 0.27, side * (rh - 1.3)), iron, M.Metal, table.clone(soft))
 			for k = -2, 2 do
@@ -466,9 +486,9 @@ local function streetDetails(f: Instance)
 			end
 		end
 	end
-	for x = -400, 400, 10 do
+	for x = -370, 370, 10 do
 		for side = -1, 1, 2 do
-			if Config.sidewalkFree(x, side, 0) then
+			if math.abs(math.abs(x) - cx) > ch + sw and Config.sidewalkFree(x, side, 0) then
 				P(f, Vector3.new(0.12, 0.04, sw - 0.5), CFrame.new(x, 0.56, side * (rh + sw / 2 + 0.2)), Color3.fromRGB(165, 160, 152), M.Concrete, table.clone(soft))
 			end
 		end
@@ -486,41 +506,46 @@ local function streetDetails(f: Instance)
 	end
 end
 
-function City.build(f: Instance)
+-- одна улица (центр в z = 0); k = 1 — северная, 2 — южная. Сторона inner смотрит в середину острова.
+function City.build(f: Instance, k: number)
 	local rh, sw = Config.ROAD_HALF, Config.SIDEWALK
 	local cx = City.CROSS_X
 	local ch = City.CROSS_HALF
 	crossStreet(f, cx)
 	crossStreet(f, -cx)
-	local start = cx + ch + 4
-	-- восток
-	shopRow(f, start, 1, 1, {
-		{ name = "🍩 Кафе «Пончик»", w = 44, wall = Color3.fromRGB(255, 220, 230), awning = Color3.fromRGB(255, 110, 160), signColor = Color3.fromRGB(200, 60, 120), kind = "cafe" },
-		{ name = "🍕 Пиццерия «Мама Мия»", w = 40, wall = Color3.fromRGB(255, 235, 190), awning = Color3.fromRGB(220, 50, 40), signColor = Color3.fromRGB(40, 130, 60), kind = "pizza" },
-		{ name = "🛒 Супермаркет «Фреш»", w = 60, h = 26, wall = Color3.fromRGB(225, 245, 225), awning = Color3.fromRGB(60, 170, 80), signColor = Color3.fromRGB(40, 140, 60), kind = "market" },
-		{ name = "🔧 Автозапчасти «Гайка»", w = 42, wall = Color3.fromRGB(220, 225, 235), awning = Color3.fromRGB(255, 160, 40), signColor = Color3.fromRGB(40, 60, 100), kind = "parts" },
-	})
-	shopRow(f, start, 1, -1, {
-		{ name = "Заправка", w = 70, wall = WHITE, awning = WHITE, kind = "gas" },
-		{ name = "Автосалон", w = 64, wall = WHITE, awning = WHITE, kind = "showroom" },
-		{ name = "🍦 Мороженое", w = 30, h = 16, wall = Color3.fromRGB(220, 245, 255), awning = Color3.fromRGB(80, 200, 240), signColor = Color3.fromRGB(240, 110, 170), kind = "icecream" },
-	})
-	-- запад
-	shopRow(f, -start, -1, 1, {
-		{ name = "Парк", w = 90, d = 90, wall = WHITE, awning = WHITE, kind = "park" },
-		{ name = "🍔 Бургерная «Бум»", w = 40, wall = Color3.fromRGB(255, 230, 170), awning = Color3.fromRGB(240, 120, 30), signColor = Color3.fromRGB(180, 40, 30), kind = "cafe" },
-	})
-	shopRow(f, -start, -1, -1, {
-		{ name = "🎬 Кинотеатр «Звезда»", w = 64, h = 30, wall = Color3.fromRGB(70, 50, 110), awning = Color3.fromRGB(255, 200, 60), signColor = Color3.fromRGB(200, 40, 60), kind = "cinema" },
-		{ name = "💊 Аптека", w = 30, wall = WHITE, awning = Color3.fromRGB(40, 180, 120), signColor = Color3.fromRGB(40, 160, 110) },
-		{ name = "🌷 Цветы", w = 30, h = 16, wall = Color3.fromRGB(250, 230, 245), awning = Color3.fromRGB(200, 90, 200), signColor = Color3.fromRGB(160, 60, 170), kind = "flowers" },
-	})
+	local start = cx + ch + sw + 4
+	local cafe: ShopSpec = { name = "🍩 Кафе «Пончик»", w = 44, wall = Color3.fromRGB(255, 220, 230), awning = Color3.fromRGB(255, 110, 160), signColor = Color3.fromRGB(200, 60, 120), kind = "cafe" }
+	local pizza: ShopSpec = { name = "🍕 Пиццерия «Мама Мия»", w = 40, wall = Color3.fromRGB(255, 235, 190), awning = Color3.fromRGB(220, 50, 40), signColor = Color3.fromRGB(40, 130, 60), kind = "pizza" }
+	local market: ShopSpec = { name = "🛒 Супермаркет «Фреш»", w = 60, h = 26, wall = Color3.fromRGB(225, 245, 225), awning = Color3.fromRGB(60, 170, 80), signColor = Color3.fromRGB(40, 140, 60), kind = "market" }
+	local parts: ShopSpec = { name = "🔧 Автозапчасти «Гайка»", w = 42, wall = Color3.fromRGB(220, 225, 235), awning = Color3.fromRGB(255, 160, 40), signColor = Color3.fromRGB(40, 60, 100), kind = "parts" }
+	local gas: ShopSpec = { name = "Заправка", w = 70, wall = WHITE, awning = WHITE, kind = "gas" }
+	local salon: ShopSpec = { name = "Автосалон", w = 64, wall = WHITE, awning = WHITE, kind = "showroom" }
+	local ice: ShopSpec = { name = "🍦 Мороженое", w = 30, h = 16, wall = Color3.fromRGB(220, 245, 255), awning = Color3.fromRGB(80, 200, 240), signColor = Color3.fromRGB(240, 110, 170), kind = "icecream" }
+	local parkSpec: ShopSpec = { name = "Парк", w = 100, d = 84, wall = WHITE, awning = WHITE, kind = "park" }
+	local burger: ShopSpec = { name = "🍔 Бургерная «Бум»", w = 44, wall = Color3.fromRGB(255, 230, 170), awning = Color3.fromRGB(240, 120, 30), signColor = Color3.fromRGB(180, 40, 30), kind = "cafe" }
+	local cinema: ShopSpec = { name = "🎬 Кинотеатр «Звезда»", w = 64, h = 30, wall = Color3.fromRGB(70, 50, 110), awning = Color3.fromRGB(255, 200, 60), signColor = Color3.fromRGB(200, 40, 60), kind = "cinema" }
+	local pharmacy: ShopSpec = { name = "💊 Аптека", w = 30, wall = WHITE, awning = Color3.fromRGB(40, 180, 120), signColor = Color3.fromRGB(40, 160, 110) }
+	local flowers: ShopSpec = { name = "🌷 Цветы", w = 30, h = 16, wall = Color3.fromRGB(250, 230, 245), awning = Color3.fromRGB(200, 90, 200), signColor = Color3.fromRGB(160, 60, 170), kind = "flowers" }
+	local bank: ShopSpec = { name = "🏦 Банк", w = 46, h = 26, wall = Color3.fromRGB(232, 226, 210), awning = Color3.fromRGB(40, 90, 160), signColor = Color3.fromRGB(30, 70, 130) }
+	local pets: ShopSpec = { name = "🐶 Зоомагазин", w = 42, wall = Color3.fromRGB(215, 240, 255), awning = Color3.fromRGB(255, 180, 60), signColor = Color3.fromRGB(230, 130, 40) }
+	local toys: ShopSpec = { name = "🧸 Игрушки", w = 40, wall = Color3.fromRGB(255, 225, 200), awning = Color3.fromRGB(120, 110, 240), signColor = Color3.fromRGB(100, 80, 210) }
+	if k == 1 then
+		shopRow(f, start, 1, -1, { gas, ice })
+		shopRow(f, start, 1, 1, { cafe, pizza })
+		shopRow(f, -start, -1, -1, { cinema, pharmacy })
+		shopRow(f, -start, -1, 1, { parkSpec })
+	else
+		shopRow(f, start, 1, 1, { salon, flowers })
+		shopRow(f, start, 1, -1, { market, parts })
+		shopRow(f, -start, -1, 1, { burger, toys })
+		shopRow(f, -start, -1, -1, { bank, pets })
+	end
 	-- тротуары главной улицы за перекрёстками (у участков они уже есть), припаркованные машины
-	parked(f, cx, 11)
-	parked(f, -cx, 12)
+	parked(f, cx, 10 + k)
+	parked(f, -cx, 20 + k)
 	-- мелочи вдоль всей улицы
 	local span = Config.PLOT_SPACING * 2
-	for x = -cx + 30, cx - 30, 38 do
+	for x = -cx + 34, cx - 30, 38 do
 		for side = -1, 1, 2 do
 			local z = side * (rh + sw - 1.2)
 			local k = math.floor(x / 38) % 3

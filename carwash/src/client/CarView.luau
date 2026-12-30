@@ -13,9 +13,13 @@ local CarView = {}
 
 local player = Players.LocalPlayer
 
-type Info = { model: Model, pts: { Vector3 }?, t0: number, spd: number, len: number, gui: BillboardGui, bar: Frame, fill: Frame, face: TextLabel, tag: TextLabel, hl: Highlight?, engine: Sfx.Engine, state: string? }
+type Info = { model: Model, pts: { Vector3 }?, t0: number, spd: number, len: number, gui: BillboardGui, bar: Frame, fill: Frame, face: TextLabel, tag: TextLabel, hl: Highlight?, engine: Sfx.Engine, state: string?, v0: number, v1: number, wheels: { { any } }, r: number }
 local cars: { [Model]: Info } = {}
 CarView.cars = cars
+
+local wheelParts: (Model) -> { { any } }
+local shine: (Model) -> ()
+local goodbye: (Model) -> ()
 
 local function makeGui(m: Model): (BillboardGui, Frame, Frame, TextLabel, TextLabel)
 	local root = m.PrimaryPart :: BasePart
@@ -44,10 +48,13 @@ end
 local function decode(info: Info)
 	local raw = info.model:GetAttribute("Path")
 	if type(raw) == "string" then
-		info.pts = Path.decode(raw)
+		local t0, spd, v0, v1, rest = string.match(raw, "^([^|]+)|([^|]+)|([^|]+)|([^|]+)|(.*)$")
+		info.pts = Path.decode(rest or "")
 		info.len = Path.length(info.pts)
-		info.t0 = info.model:GetAttribute("T0") or 0
-		info.spd = info.model:GetAttribute("Spd") or 20
+		info.t0 = tonumber(t0) or 0
+		info.spd = tonumber(spd) or 20
+		info.v0 = tonumber(v0) or 0
+		info.v1 = tonumber(v1) or 0
 	else
 		info.pts = nil
 	end
@@ -116,12 +123,94 @@ local function update(info: Info)
 	elseif state == "done" or state == "paying" then
 		info.tag.Text = "✨"
 		info.tag.TextColor3 = C.gold
+	elseif state == "leaving" then
+		info.tag.Text = "😊"
 	elseif state == "angry" then
 		info.tag.Text = "😠"
 	else
 		info.tag.Text = m:GetAttribute("Wax") and "✨ Воск" or ""
 		info.tag.TextColor3 = C.gold
 	end
+end
+
+-- диски и спицы: деталь, центр колеса, поворот относительно центра
+function wheelParts(m: Model): { { any } }
+	local out, center = {}, {}
+	local base = (m.PrimaryPart :: BasePart).CFrame
+	for _, d in ipairs(m:GetChildren()) do
+		if d:IsA("BasePart") and d.Name == "Rim" then
+			center[d:GetAttribute("W")] = base:PointToObjectSpace(d.Position)
+		end
+	end
+	for _, d in ipairs(m:GetChildren()) do
+		local c = d:IsA("BasePart") and center[d:GetAttribute("W")]
+		if c then
+			table.insert(out, { d, c, CFrame.new(c):Inverse() * base:ToObjectSpace((d :: BasePart).CFrame) })
+		end
+	end
+	return out
+end
+
+-- чистая машина искрится, пока не уедет
+function shine(m: Model)
+	local body = m:FindFirstChild("Body")
+	if not body or body:FindFirstChild("Shine") then
+		return
+	end
+	local e = Instance.new("ParticleEmitter")
+	e.Name = "Shine"
+	e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	e.Shape = Enum.ParticleEmitterShape.Box
+	e.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.4, 0.55), NumberSequenceKeypoint.new(1, 0) })
+	e.Lifetime = NumberRange.new(0.5, 0.9)
+	e.Speed = NumberRange.new(0.2, 0.8)
+	e.RotSpeed = NumberRange.new(-120, 120)
+	e.LightEmission = 1
+	e.Rate = 14
+	e.LockedToPart = true
+	e.Parent = body
+end
+
+-- водитель доволен: моргает фарами, коротко сигналит, из-под колёс летят капли
+function goodbye(m: Model)
+	local root = m.PrimaryPart
+	if not root then
+		return
+	end
+	local lamps = {}
+	for _, d in ipairs(m:GetChildren()) do
+		if d:IsA("BasePart") and d.Name == "Headlight" then
+			local l = Instance.new("PointLight")
+			l.Color = Color3.fromRGB(255, 246, 210)
+			l.Range = 14
+			l.Brightness = 0
+			l.Parent = d
+			table.insert(lamps, l)
+		end
+	end
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	e.Color = ColorSequence.new(Color3.fromRGB(215, 238, 255))
+	e.Shape = Enum.ParticleEmitterShape.Box
+	e.Size = NumberSequence.new(0.5, 1.6)
+	e.Transparency = NumberSequence.new(0.6, 1)
+	e.Lifetime = NumberRange.new(0.4, 0.8)
+	e.Speed = NumberRange.new(1, 3)
+	e.Rate = 26
+	e.Parent = root
+	for k = 1, 2 do
+		for _, l in ipairs(lamps) do
+			l.Brightness = 5
+		end
+		Sfx.at(root, "horn", 0.2, 1.25, 0.22)
+		task.wait(0.16)
+		for _, l in ipairs(lamps) do
+			l.Brightness = 0
+		end
+		task.wait(k == 1 and 0.14 or 3)
+	end
+	e.Enabled = false
 end
 
 -- звуки при смене состояния: дверь, гудок сердитого, визг шин беглеца, пена
@@ -137,8 +226,14 @@ local function stateSound(info: Info)
 	if first or not root then
 		return
 	end
+	if state == "done" then
+		shine(m)
+	end
 	if state == "wash" or state == "paying" then
 		Sfx.at(root, "door", 0.8)
+	elseif state == "leaving" then
+		Sfx.at(root, "door", 0.8)
+		task.spawn(goodbye, m)
 	elseif state == "angry" then
 		Sfx.at(root, "horn", 0.45)
 	elseif state == "runaway" then
@@ -156,7 +251,7 @@ local function track(m: Instance)
 		m:GetPropertyChangedSignal("PrimaryPart"):Wait()
 	end
 	local g, bar, fill, face, tag = makeGui(m)
-	local info: Info = { model = m, pts = nil, t0 = 0, spd = 1, len = 0, gui = g, bar = bar, fill = fill, face = face, tag = tag, hl = nil, engine = Sfx.engine(m.PrimaryPart :: BasePart, m:GetAttribute("Class")), state = nil }
+	local info: Info = { model = m, pts = nil, t0 = 0, spd = 1, len = 0, gui = g, bar = bar, fill = fill, face = face, tag = tag, hl = nil, engine = Sfx.engine(m.PrimaryPart :: BasePart, m:GetAttribute("Class")), state = nil, v0 = 0, v1 = 0, wheels = wheelParts(m), r = m:GetAttribute("WheelR") or 1.15 }
 	cars[m] = info
 	decode(info)
 	m:GetAttributeChangedSignal("Path"):Connect(function()
@@ -223,11 +318,16 @@ function CarView.start()
 		for m, info in pairs(cars) do
 			local moving = false
 			if info.pts and m.Parent then
-				local dist = math.min((now - info.t0) * info.spd, info.len)
+				local dist = Path.dist(now - info.t0, info.len, info.spd, info.v0, info.v1)
 				m:PivotTo(Path.frame(info.pts, dist, 2.5))
 				moving = dist < info.len
 				if moving then
 					pushAside(m)
+					-- колёса вращаются
+					local base = (m.PrimaryPart :: BasePart).CFrame
+					for _, w in ipairs(info.wheels) do
+						(w[1] :: BasePart).CFrame = base * CFrame.new(w[2]) * CFrame.Angles(-dist / info.r, 0, 0) * (w[3] :: CFrame)
+					end
 				end
 			end
 			-- в боксе и пока клиент платит мотор заглушен

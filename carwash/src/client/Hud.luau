@@ -193,7 +193,7 @@ workspace:GetAttributeChangedSignal("Temp"):Connect(updTemp)
 updTemp()
 
 -- ---------------- кнопки ----------------
-local left = UI.frame(gui, UDim2.new(0, 90, 0, 380), UDim2.new(0, 14, 0.5, -230), C.white, 1)
+local left = UI.frame(gui, UDim2.new(0, 90, 0, 380), UDim2.new(0, 14, 0.5, -282), C.white, 1)
 UI.list(left, 8)
 
 local questPanel: Frame
@@ -402,15 +402,12 @@ local function updTut()
 	local tut = player:GetAttribute("Tut") or 0
 	local hasPlot = player:GetAttribute("Plot") ~= nil
 	local text = player:GetAttribute("TutText")
-	if not hasPlot then
-		text = "Выбери себе мойку: подойди к синей вывеске «Свободный участок» и нажми E"
-	end
-	local show = Hud.settings.hints and (not hasPlot or tut < Config.TUT_STEPS) and text ~= nil and not player:GetAttribute("Building")
+	local show = Hud.settings.hints and hasPlot and tut < Config.TUT_STEPS and text ~= nil and not player:GetAttribute("Building")
 	tutPanel.Visible = show
 	-- сообщения показываем под подсказкой обучения, а не за ней
 	toastHolder.Position = UDim2.new(0.5, -210, 0, show and 194 or 92)
 	if show then
-		tutNum.Text = tostring(hasPlot and tut + 1 or 1)
+		tutNum.Text = tostring(tut)
 		tutText.Text = text
 	end
 end

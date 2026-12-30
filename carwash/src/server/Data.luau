@@ -3,6 +3,7 @@
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 
 local Data = {}
@@ -57,22 +58,84 @@ function Data.get(player: Player): any
 	return profiles[player]
 end
 
-function Data.load(player: Player): any
-	local saved = nil
-	if store then
-		for attempt = 1, 3 do
-			local ok, res = pcall(function()
-				return (store :: DataStore):GetAsync("p_" .. player.UserId)
-			end)
-			if ok then
-				saved = res
-				break
-			end
-			warn("[Data] load failed:", res)
-			task.wait(attempt)
-		end
+-- ---------------- сохранения (слоты) ----------------
+Data.SLOTS = 3
+type Slot = { data: any, failed: boolean }
+local slots: { [Player]: { Slot } } = {}
+local active: { [Player]: number } = {}
+local fetching: { [Player]: boolean } = {}
+
+-- первый слот — прежний ключ, поэтому старые сохранения никуда не делись
+local function key(player: Player, slot: number): string
+	return "p_" .. player.UserId .. (slot > 1 and "_s" .. slot or "")
+end
+
+local function fetch(player: Player)
+	while fetching[player] do
+		task.wait(0.1)
 	end
-	local d = type(saved) == "table" and merge(saved, defaults()) or defaults()
+	if slots[player] then
+		return
+	end
+	fetching[player] = true
+	local list: { Slot } = {}
+	for i = 1, Data.SLOTS do
+		local slot: Slot = { data = nil, failed = store ~= nil }
+		if store then
+			for attempt = 1, 3 do
+				local ok, res = pcall(function()
+					return (store :: DataStore):GetAsync(key(player, i))
+				end)
+				if ok then
+					slot.failed = false
+					slot.data = type(res) == "table" and res or nil
+					break
+				end
+				warn("[Data] load failed:", res)
+				task.wait(attempt * 0.5)
+			end
+			if slot.failed and RunService:IsStudio() then
+				slot.failed = false -- в Studio без доступа к хранилищу играем без сохранений
+				store = nil
+			end
+		end
+		list[i] = slot
+	end
+	fetching[player] = nil
+	if player.Parent then
+		slots[player] = list
+	end
+end
+
+-- карточки для меню
+function Data.list(player: Player): { any }
+	fetch(player)
+	local out = {}
+	for i, s in ipairs(slots[player] or {}) do
+		local d = s.data
+		out[i] = d and {
+			money = d.money or 0,
+			level = d.level or 1,
+			rating = d.rating or 3,
+			day = (d.stats and d.stats.days or 0) + 1,
+			cars = d.stats and d.stats.cars or 0,
+			bays = d.bays or 1,
+			ago = os.time() - (d.seen or os.time()),
+		} or { empty = true, failed = s.failed }
+	end
+	return out
+end
+
+-- начать играть выбранным слотом
+function Data.load(player: Player, slot: number): any
+	fetch(player)
+	local s = slots[player] and slots[player][slot]
+	if not s or s.failed or profiles[player] then
+		return nil
+	end
+	local d = s.data and merge(s.data, defaults()) or defaults()
+	s.data = d
+	active[player] = slot
 	profiles[player] = d
 	loadedAt[player] = os.time()
 	player:SetAttribute("Money", d.money)
@@ -80,17 +143,39 @@ function Data.load(player: Player): any
 	player:SetAttribute("Level", d.level)
 	player:SetAttribute("Tut", d.tut)
 	player:SetAttribute("Tool", d.tool)
+	player:SetAttribute("Slot", slot)
 	return d
+end
+
+function Data.delete(player: Player, slot: number): boolean
+	fetch(player)
+	local s = slots[player] and slots[player][slot]
+	if not s or s.failed or profiles[player] then
+		return false
+	end
+	if store then
+		local ok, err = pcall(function()
+			(store :: DataStore):RemoveAsync(key(player, slot))
+		end)
+		if not ok then
+			warn("[Data] delete failed:", err)
+			return false
+		end
+	end
+	s.data = nil
+	return true
 end
 
 function Data.save(player: Player)
 	local d = profiles[player]
-	if not d or not store then
+	local slot = active[player]
+	if not d or not store or not slot then
 		return
 	end
 	d.seen = os.time()
+	d.rating = player:GetAttribute("Rating") or d.rating
 	local ok, err = pcall(function()
-		(store :: DataStore):SetAsync("p_" .. player.UserId, d)
+		(store :: DataStore):SetAsync(key(player, slot), d)
 	end)
 	if not ok then
 		warn("[Data] save failed:", err)
@@ -101,6 +186,8 @@ function Data.release(player: Player)
 	Data.save(player)
 	profiles[player] = nil
 	loadedAt[player] = nil
+	slots[player] = nil
+	active[player] = nil
 end
 
 -- ---------------- деньги и опыт ----------------

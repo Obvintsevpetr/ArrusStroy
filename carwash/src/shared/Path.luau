@@ -96,4 +96,44 @@ function Path.frame(points: { Vector3 }, dist: number, wheelbase: number?): CFra
 	return CFrame.lookAt(pos, pos + dir.Unit)
 end
 
+-- Езда с разгоном и торможением: v0 — скорость в начале, v1 — в конце, spd — крейсерская.
+local ACCEL = 17
+local function phases(len: number, spd: number, v0: number, v1: number): (number, number, number, number, number)
+	local a = ACCEL
+	-- пик скорости: если отрезок короткий, до крейсерской не разгонимся
+	local vm = math.min(spd, math.sqrt(math.max(0, a * len + (v0 * v0 + v1 * v1) / 2)))
+	vm = math.max(vm, v0, v1, 1)
+	local d1 = math.max(0, (vm * vm - v0 * v0) / (2 * a))
+	local d3 = math.max(0, (vm * vm - v1 * v1) / (2 * a))
+	if d1 + d3 > len then
+		local k = len / (d1 + d3)
+		d1, d3 = d1 * k, d3 * k
+	end
+	local t1 = d1 > 0 and 2 * d1 / (v0 + vm) or 0
+	local t3 = d3 > 0 and 2 * d3 / (v1 + vm) or 0
+	return vm, d1, d3, t1, t3
+end
+
+function Path.time(len: number, spd: number, v0: number, v1: number): number
+	local vm, d1, d3, t1, t3 = phases(len, spd, v0, v1)
+	return t1 + math.max(0, len - d1 - d3) / vm + t3
+end
+
+-- сколько проехали за t секунд
+function Path.dist(t: number, len: number, spd: number, v0: number, v1: number): number
+	local vm, d1, d3, t1, t3 = phases(len, spd, v0, v1)
+	local tm = math.max(0, len - d1 - d3) / vm
+	if t <= 0 then
+		return 0
+	elseif t < t1 then
+		return v0 * t + (d1 / t1 - v0) / t1 * t * t
+	elseif t < t1 + tm then
+		return d1 + (t - t1) * vm
+	elseif t < t1 + tm + t3 then
+		local left = t1 + tm + t3 - t
+		return len - (v1 * left + (d3 / t3 - v1) / t3 * left * left)
+	end
+	return len
+end
+
 return Path

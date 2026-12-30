@@ -15,18 +15,33 @@ Config.GROUND_Y = 0
 
 -- Где стоит участок i: CFrame его начала (середина края у дороги), +Z смотрит вглубь
 function Config.plotCF(i: number): CFrame
-	local z = Config.ROAD_HALF + Config.SIDEWALK
-	local half = Config.PLOTS / 2
-	if i <= half then
-		return CFrame.new((i - (half + 1) / 2) * Config.PLOT_SPACING, Config.GROUND_Y, z)
-	end
-	return CFrame.new(-(i - half - (half + 1) / 2) * Config.PLOT_SPACING, Config.GROUND_Y, -z) * CFrame.Angles(0, math.pi, 0)
+	local street = i <= 4 and 1 or 2
+	return CFrame.new(0, 0, Config.STREET_Z[street]) * Config.unitCF((i - 1) % 4 + 1)
 end
 
--- Свободно ли место на тротуаре (не на въезде/выезде участка): x — мировой, side — сторона улицы
+-- Квадратный остров: две улицы, на каждой 4 участка (по 2 с каждой стороны)
+Config.MAP_HALF = 380
+Config.STREET_Z = { -145, 145 }
+function Config.unitCF(k: number): CFrame
+	local z = Config.ROAD_HALF + Config.SIDEWALK
+	if k <= 2 then
+		return CFrame.new((k - 1.5) * Config.PLOT_SPACING, Config.GROUND_Y, z)
+	end
+	return CFrame.new(-(k - 3.5) * Config.PLOT_SPACING, Config.GROUND_Y, -z) * CFrame.Angles(0, math.pi, 0)
+end
+
+-- откуда и докуда машины едут по дороге (X в координатах участка): прячутся в туннелях на краю острова
+function Config.laneRange(i: number): (number, number)
+	local cf = Config.plotCF(i)
+	local a = cf:PointToObjectSpace(Vector3.new(Config.MAP_HALF + 18, 0, cf.Z)).X
+	local b = cf:PointToObjectSpace(Vector3.new(-Config.MAP_HALF - 18, 0, cf.Z)).X
+	return math.min(a, b), math.max(a, b)
+end
+
+-- Свободно ли место на тротуаре (не на въезде/выезде участка): x — вдоль улицы, side — сторона улицы
 function Config.sidewalkFree(x: number, side: number, r: number): boolean
-	for i = 1, Config.PLOTS do
-		local cf = Config.plotCF(i)
+	for i = 1, 4 do
+		local cf = Config.unitCF(i)
 		if (cf.Z > 0) == (side > 0) then
 			for _, lx in ipairs({ Config.ENTRY_X, Config.EXIT_X }) do
 				local wx = (cf * CFrame.new(lx, 0, 0)).X
@@ -42,7 +57,7 @@ end
 -- ---------------- разметка участка ----------------
 Config.LANE_Z = -(Config.SIDEWALK + Config.ROAD_HALF / 2) -- полоса дороги у участка (машины едут по +X)
 Config.ENTRY_X = -66 -- въезд и очередь
-Config.QUEUE = { Vector3.new(-66, 0, 30), Vector3.new(-66, 0, 22), Vector3.new(-66, 0, 14), Vector3.new(-66, 0, 6) }
+Config.QUEUE = { Vector3.new(-66, 0, 31), Vector3.new(-66, 0, 15.5), Vector3.new(-66, 0, 0) }
 Config.FRONT_Z = 38 -- полоса перед боксами
 Config.BAY_Z0, Config.BAY_Z1 = 44, 68 -- боксы по глубине
 Config.BAY_STOP_Z = 56 -- где стоит машина в боксе
@@ -153,12 +168,12 @@ Config.Tools = {
 
 -- Этапы мойки: Reach — дальность инструмента, Time — секунд на пятно на 1-м уровне инструмента
 Config.Stages = {
-	{ Id = "rinse", Name = "Вода", Hint = "Смой грязь водой — наводи струю на пятна", Tool = "hose", Reach = 18, Time = 0.55 },
-	{ Id = "foam", Name = "Пена", Hint = "Покрой пятна пеной", Tool = "foam", Reach = 18, Time = 0.45 },
-	{ Id = "brush", Name = "Щётка", Hint = "Потри пятна щёткой — подойди поближе", Tool = "brush", Reach = 7, Time = 0.6 },
+	{ Id = "rinse", Name = "Вода", Hint = "Смой грязь водой", Tool = "hose", Reach = 18, Time = 0.55 },
+	{ Id = "foam", Name = "Пена", Hint = "Покрой всю машину пеной", Tool = "foam", Reach = 18, Time = 0.45 },
+	{ Id = "brush", Name = "Щётка", Hint = "Разотри пену щёткой, подойди поближе", Tool = "brush", Reach = 9, Time = 0.6 },
 	{ Id = "rinse2", Name = "Смыть", Hint = "Смой пену водой", Tool = "hose", Reach = 18, Time = 0.4 },
-	{ Id = "dry", Name = "Вытереть", Hint = "Вытри машину тряпкой — подойди поближе", Tool = "rag", Reach = 7, Time = 0.45 },
-	{ Id = "wax", Name = "Воск", Hint = "Нанеси воск для блеска", Tool = "wax", Reach = 7, Time = 0.5, Wax = true },
+	{ Id = "dry", Name = "Вытереть", Hint = "Вытри капли тряпкой, подойди поближе", Tool = "rag", Reach = 9, Time = 0.45 },
+	{ Id = "wax", Name = "Воск", Hint = "Нанеси воск для блеска", Tool = "wax", Reach = 9, Time = 0.5, Wax = true },
 }
 
 -- ---------------- машины клиентов ----------------

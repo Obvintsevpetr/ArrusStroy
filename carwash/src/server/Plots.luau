@@ -37,7 +37,6 @@ export type Plot = {
 	bayCount: number,
 	sign: TextLabel,
 	stars: TextLabel,
-	claim: ProximityPrompt,
 	register: BasePart,
 	payPrompt: ProximityPrompt,
 	helpers: { [Player]: boolean },
@@ -46,7 +45,6 @@ export type Plot = {
 Plots.list = {} :: { Plot }
 Plots.byOwner = {} :: { [Player]: Plot }
 Plots.onClaim = nil :: ((Player, Plot) -> ())?
-Plots.canClaim = nil :: ((Player) -> boolean)?
 
 -- ---------------- координаты ----------------
 function Plots.toWorld(plot: Plot, x: number, z: number, y: number?): Vector3
@@ -89,16 +87,6 @@ local function arrow(parent: Instance, x: number, z: number, yaw: number)
 	Parts.wedge(parent, Vector3.new(0.05, 2, 2), cf * CFrame.new(-0.9, 0, -2.6) * CFrame.Angles(0, 0, math.rad(-90)) * CFrame.Angles(math.rad(180), 0, 0), WHITE, M.SmoothPlastic, { CanCollide = false })
 end
 
-local function arch(parent: Instance, x: number, z: number, text: string, color: Color3)
-	for side = -1, 1, 2 do
-		Parts.cylY(parent, 10, 0.9, CFrame.new(x + side * 6, FLOOR + 5, z), WHITE, M.SmoothPlastic)
-		Parts.cylY(parent, 0.5, 1.6, CFrame.new(x + side * 6, FLOOR + 0.25, z), color, M.SmoothPlastic)
-	end
-	local board = Parts.plate(parent, Vector3.new(13.6, 2.4, 0.6), CFrame.new(x, FLOOR + 10.6, z), color, M.SmoothPlastic, 1.1)
-	Parts.text(board, Enum.NormalId.Front, text, WHITE)
-	Parts.text(board, Enum.NormalId.Back, text, WHITE)
-end
-
 -- Офис с кассой (окно кассы смотрит в -X, к месту оплаты)
 local function office(parent: Instance): (BasePart, BasePart)
 	local x0, z0, x1, z1 = table.unpack(Config.OFFICE)
@@ -133,7 +121,7 @@ local function office(parent: Instance): (BasePart, BasePart)
 	P(reg, Vector3.new(1, 0.15, 1), CFrame.new(x0 + 0.5, FLOOR + 4.6, 13), Color3.fromRGB(200, 200, 205), M.Metal)
 	-- крыша и вывеска
 	rect(m, x0 - 0.5, z0 - 0.5, x1 + 0.5, z1 + 0.5, FLOOR + h, 0.8, Color3.fromRGB(240, 240, 245), M.Concrete)
-	local sign = Parts.plate(m, Vector3.new(16, 3.4, 0.6), CFrame.new((x0 + x1) / 2, FLOOR + h + 2.7, z0 + 0.4), Color3.fromRGB(20, 120, 210), M.SmoothPlastic, 1.6)
+	local sign = Parts.plate(m, Vector3.new(8, 1.5, 0.3), CFrame.new((x0 + x1) / 2, FLOOR + h - 0.95, z0 - 0.25), Color3.fromRGB(20, 120, 210), M.SmoothPlastic, 0.7)
 	-- круглые колонны на углах прячут острые углы стен и крыши
 	for _, cx in ipairs({ x0, x1 }) do
 		for _, cz in ipairs({ z0, z1 }) do
@@ -143,7 +131,6 @@ local function office(parent: Instance): (BasePart, BasePart)
 		end
 	end
 	Parts.text(sign, Enum.NormalId.Front, "💧 CAR WASH", WHITE)
-	P(m, Vector3.new(16.3, 0.2, 0.6), CFrame.new((x0 + x1) / 2, FLOOR + h + 0.75, z0 + 0.4), Color3.fromRGB(80, 255, 240), M.Neon)
 	-- внутри: стол и стеллаж
 	rect(m, x1 - 6, z1 - 4, x1 - 1, z1 - 1.2, FLOOR, 2.6, Color3.fromRGB(150, 100, 60), M.WoodPlanks)
 	rect(m, x1 - 3, z0 + 1, x1 - 0.8, z0 + 7, FLOOR, 6, Color3.fromRGB(170, 175, 185), M.Metal)
@@ -245,7 +232,7 @@ function Plots.buildBay(plot: Plot, k: number)
 	light.Angle = 120
 	light.Color = Color3.fromRGB(235, 245, 255)
 	light.Parent = roof
-	local num = Parts.plate(m, Vector3.new(6.2, 2.1, 0.24), CFrame.new(x, FLOOR + 11.1, z0 - 0.7), Color3.fromRGB(20, 120, 210), M.SmoothPlastic, 1)
+	local num = Parts.plate(m, Vector3.new(3.4, 1.15, 0.24), CFrame.new(x, FLOOR + 11.55, z0 - 0.7), Color3.fromRGB(20, 120, 210), M.SmoothPlastic, 0.55)
 	Parts.text(num, Enum.NormalId.Front, Lang.t("БОКС", plot.owner) .. " " .. k, WHITE)
 	-- ---- отделка бокса ----
 	local soft = { CanCollide = false, CanQuery = false, CastShadow = false }
@@ -281,13 +268,37 @@ function Plots.buildBay(plot: Plot, k: number)
 	-- шланг на поворотной балке под потолком
 	Parts.cylX(m, 5, 0.22, CFrame.new(x - 2.5, FLOOR + 11.2, z1 - 6), Color3.fromRGB(255, 200, 40), M.Metal, table.clone(soft))
 	Parts.cylY(m, 3, 0.16, CFrame.new(x - 5, FLOOR + 9.8, z1 - 6), Color3.fromRGB(25, 26, 30), M.Rubber, table.clone(soft))
+	-- на столбах: огнетушитель, пульт, крючок с полотенцем, камера; водосток
+	for _, side in ipairs({ -1, 1 }) do
+		local px, fz, bz = x + side * (hw - 0.5), z0 + 0.5, z1 - 0.5
+		Parts.cylY(m, 1.5, 0.55, CFrame.new(px, FLOOR + 4.2, fz + 0.85), Color3.fromRGB(215, 40, 45), M.SmoothPlastic, table.clone(soft))
+		Parts.ball(m, 0.55, CFrame.new(px, FLOOR + 4.95, fz + 0.85), Color3.fromRGB(215, 40, 45), nil, table.clone(soft))
+		Parts.cylY(m, 0.3, 0.2, CFrame.new(px, FLOOR + 5.3, fz + 0.85), Color3.fromRGB(30, 32, 38), nil, table.clone(soft))
+		Parts.plate(m, Vector3.new(1, 1.5, 0.3), CFrame.new(px, FLOOR + 5, bz - 0.65), Color3.fromRGB(70, 78, 92), M.SmoothPlastic, 0.2, table.clone(soft))
+		for i = 0, 2 do
+			Parts.cylZ(m, 0.1, 0.24, CFrame.new(px - 0.25 + i * 0.25, FLOOR + 5.35, bz - 0.83), ({ Color3.fromRGB(80, 230, 120), Color3.fromRGB(255, 205, 60), Color3.fromRGB(235, 70, 70) })[i + 1], M.Neon, table.clone(soft))
+		end
+		Parts.cylZ(m, 0.9, 0.4, CFrame.new(px - side * 0.7, FLOOR + 11.4, fz + 0.9) * CFrame.Angles(math.rad(20), 0, 0), WHITE, nil, table.clone(soft))
+		Parts.cylZ(m, 0.1, 0.3, CFrame.new(px - side * 0.7, FLOOR + 11.55, fz + 0.45) * CFrame.Angles(math.rad(20), 0, 0), Color3.fromRGB(20, 22, 28), nil, table.clone(soft))
+		-- хомуты на стояке и болты плиты столба
+		for y = 2, 10, 4 do
+			Parts.cylY(m, 0.25, 0.46, CFrame.new(x + side * (hw - 1.25), FLOOR + y, z1 - 0.5), steel, M.Metal, table.clone(soft))
+		end
+		for _, z in ipairs({ fz, bz }) do
+			Parts.rbox(m, Vector3.new(1.9, 0.14, 1.9), CFrame.new(px, FLOOR + 0.12, z), steel, M.Metal, 0.3, table.clone(soft), "vert")
+		end
+	end
+	-- мокрые разводы на полу
+	for i = 0, 3 do
+		Parts.egg(m, Vector3.new(2.6 + i * 0.5, 0.03, 1.6 + (i % 2)), CFrame.new(x + (i % 2 == 0 and -2.4 or 2.2), FLOOR + 0.1, z0 + 5 + i * 4.4), Color3.fromRGB(98, 130, 158), M.SmoothPlastic, { CanCollide = false, CanQuery = false, CastShadow = false, Reflectance = 0.2, Transparency = 0.35 })
+	end
 	-- крыша: бортик, водосток, окантовка сзади
 	rect(m, x - hw - 0.2, z1 + 0.4, x + hw + 0.2, z1 + 0.7, FLOOR + 12.4, 1.4, TEAL, M.SmoothPlastic)
 	rect(m, x - hw - 0.2, z0 - 0.8, x + hw + 0.2, z0 - 0.7, FLOOR + 12.3, 0.16, Color3.fromRGB(120, 250, 255), M.Neon, { Name = "NightGlow", CanCollide = false, CastShadow = false })
 	-- капли на фасаде по бокам от номера
 	for side = -1, 1, 2 do
 		for i = 0, 2 do
-			Parts.ball(m, 0.95 - i * 0.22, CFrame.new(x + side * (4.6 + i * 1.15), FLOOR + 11.2 + (i % 2) * 0.35, z0 - 0.6), Color3.fromRGB(150, 230, 255), M.Glass, { CanCollide = false, CastShadow = false, Transparency = 0.15 })
+			Parts.ball(m, 0.95 - i * 0.22, CFrame.new(x + side * (2.7 + i * 1.1), FLOOR + 11.2 + (i % 2) * 0.35, z0 - 0.6), Color3.fromRGB(150, 230, 255), M.Glass, { CanCollide = false, CastShadow = false, Transparency = 0.15 })
 		end
 	end
 	-- всё, кроме пола (он уже на месте), переносим в мир участка
@@ -332,31 +343,47 @@ local function buildBase(plot: Plot)
 	for z = 60, 8, -16 do
 		arrow(m, Config.EXIT_X, z, 0)
 	end
-	arch(m, Config.ENTRY_X, 1, Lang.t("ВЪЕЗД"), Color3.fromRGB(40, 170, 90))
-	arch(m, Config.EXIT_X, 1, Lang.t("ВЫЕЗД"), Color3.fromRGB(220, 70, 60))
+	-- маленькая табличка у выезда
+	local ex = Config.EXIT_X - 7.2
+	Parts.rod(m, Vector3.new(ex, FLOOR, 1.2), Vector3.new(ex, FLOOR + 2.7, 1.2), 0.18, Color3.fromRGB(90, 96, 108), M.Metal)
+	local ep = Parts.plate(m, Vector3.new(2.5, 0.75, 0.14), CFrame.new(ex, FLOOR + 2.6, 1.1), Color3.fromRGB(220, 70, 60), nil, 0.34)
+	Parts.text(ep, Enum.NormalId.Front, "← ВЫЕЗД", WHITE)
 	-- зона ожидания
 	local w = Config.WAIT_SPOT
 	rect(m, w.X - 9, w.Z - 6, w.X + 9, w.Z + 6, FLOOR, 0.08, Color3.fromRGB(235, 225, 205), M.Slate, { CanCollide = false })
-	local ws = Parts.plate(m, Vector3.new(6.2, 1.5, 0.3), CFrame.new(w.X, FLOOR + 3, w.Z + 6.2), Color3.fromRGB(20, 120, 210), nil, 0.7)
+	local ws = Parts.plate(m, Vector3.new(3.4, 0.8, 0.16), CFrame.new(w.X, FLOOR + 2.5, w.Z + 6.2), Color3.fromRGB(20, 120, 210), nil, 0.36)
 	Parts.text(ws, Enum.NormalId.Front, Lang.t("Зона ожидания"), WHITE)
 	Parts.cylY(m, 2.4, 0.3, CFrame.new(w.X, FLOOR + 1.2, w.Z + 6.2), WHITE)
 	-- площадка доставки
 	local dv = Config.DELIVERY
 	rect(m, dv.X - 6, dv.Z - 6, dv.X + 6, dv.Z + 6, FLOOR, 0.08, Color3.fromRGB(255, 205, 60), M.SmoothPlastic, { CanCollide = false })
 	rect(m, dv.X - 5.4, dv.Z - 5.4, dv.X + 5.4, dv.Z + 5.4, FLOOR, 0.1, Color3.fromRGB(60, 62, 68), M.Asphalt, { CanCollide = false })
-	local ds = Parts.plate(m, Vector3.new(7.2, 1.7, 0.3), CFrame.new(dv.X, FLOOR + 3.6, dv.Z - 6.3), Color3.fromRGB(255, 160, 40), nil, 0.8)
+	local ds = Parts.plate(m, Vector3.new(3.4, 0.9, 0.16), CFrame.new(dv.X, FLOOR + 2.8, dv.Z - 6.3), Color3.fromRGB(255, 160, 40), nil, 0.4)
 	Parts.text(ds, Enum.NormalId.Front, Lang.t("📦 Доставка"), WHITE)
 	Parts.cylY(m, 2.8, 0.3, CFrame.new(dv.X, FLOOR + 1.4, dv.Z - 6.3), WHITE)
-	-- вывеска хозяина у дороги
-	local pylon = Parts.cylY(m, 16, 1.5, CFrame.new(-30, FLOOR + 8, 1.5), WHITE, M.SmoothPlastic, { Name = "Pylon" })
-	Parts.cylY(m, 0.8, 3, CFrame.new(-30, FLOOR + 0.4, 1.5), TEAL, M.SmoothPlastic)
-	Parts.plate(m, Vector3.new(16.9, 6.9, 0.7), CFrame.new(-30, FLOOR + 18, 1.5), Color3.fromRGB(80, 255, 240), M.Neon, 2.4)
-	local board = Parts.plate(m, Vector3.new(16.2, 6.2, 1), CFrame.new(-30, FLOOR + 18, 1.5), Color3.fromRGB(20, 120, 210), M.SmoothPlastic, 2.1)
+	-- табличка хозяина: небольшая, сбоку от въезда
+	local sx = Config.ENTRY_X + 9
+	local metal = Color3.fromRGB(90, 96, 108)
+	for _, dx in ipairs({ -1.75, 1.75 }) do
+		Parts.rod(m, Vector3.new(sx + dx, FLOOR, 1.2), Vector3.new(sx + dx, FLOOR + 3.4, 1.2), 0.2, metal, M.Metal)
+		Parts.ball(m, 0.34, CFrame.new(sx + dx, FLOOR + 3.5, 1.2), Color3.fromRGB(255, 205, 60), M.SmoothPlastic)
+	end
+	Parts.plate(m, Vector3.new(4.5, 1.9, 0.16), CFrame.new(sx, FLOOR + 2.45, 1.2), WHITE, M.SmoothPlastic, 0.4)
+	local board = Parts.plate(m, Vector3.new(4.2, 1.6, 0.24), CFrame.new(sx, FLOOR + 2.45, 1.2), Color3.fromRGB(20, 120, 210), M.SmoothPlastic, 0.32)
 	board.Name = "OwnerBoard"
+	local ip = Parts.plate(m, Vector3.new(2.5, 0.62, 0.14), CFrame.new(sx, FLOOR + 1.05, 1.2), Color3.fromRGB(40, 170, 90), nil, 0.28)
+	Parts.text(ip, Enum.NormalId.Front, "ВЪЕЗД →", WHITE)
+	-- клумба под табличкой
+	Parts.rbox(m, Vector3.new(4.6, 0.5, 1.3), CFrame.new(sx, FLOOR + 0.25, 1.2), Color3.fromRGB(225, 226, 230), M.Concrete, 0.4, { CanCollide = false }, "vert")
+	for k = 0, 8 do
+		local fx = sx - 2 + k * 0.5
+		Parts.egg(m, Vector3.new(0.5, 0.45, 0.5), CFrame.new(fx, FLOOR + 0.6, 1.2 + (k % 2) * 0.3 - 0.15), Color3.fromRGB(70, 170, 85), M.Grass, { CanCollide = false })
+		Parts.ball(m, 0.26, CFrame.new(fx, FLOOR + 0.88, 0.95 + (k % 3) * 0.2), k % 3 == 0 and Color3.fromRGB(255, 100, 150) or k % 3 == 1 and Color3.fromRGB(255, 210, 70) or WHITE, nil, { CanCollide = false })
+	end
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Front
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 30
+	gui.PixelsPerStud = 70
 	gui.Parent = board
 	local back = gui:Clone()
 	back.Face = Enum.NormalId.Back
@@ -387,16 +414,6 @@ local function buildBase(plot: Plot)
 	plot.stars:GetPropertyChangedSignal("Text"):Connect(function()
 		st2.Text = st1.Text
 	end)
-	-- кнопка «Занять участок»
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "Claim"
-	prompt.ActionText = Lang.t("Занять участок")
-	prompt.ObjectText = Lang.t("Свободная мойка")
-	prompt.HoldDuration = 0.4
-	prompt.MaxActivationDistance = 14
-	prompt.RequiresLineOfSight = false
-	prompt.Parent = pylon
-	plot.claim = prompt
 	-- офис
 	local reg, pay = office(m)
 	plot.register = reg
@@ -439,6 +456,49 @@ local function buildBase(plot: Plot)
 	end
 	for _, y in ipairs({ 1.4, 2.9, 4.4 }) do
 		rect(m, -hw, d + 2.9, hw, d + 3.1, FLOOR + y, 0.35, TEAL, M.SmoothPlastic)
+	end
+	-- швы бетонных плит, пятна масла и трещины
+	local seam = Color3.fromRGB(168, 170, 175)
+	for x = -hw + 16, hw - 16, 16 do
+		rect(m, x - 0.06, 0.5, x + 0.06, d - 0.5, FLOOR - 0.03, 0.04, seam, M.Concrete, table.clone(soft))
+	end
+	for z = 14, d - 6, 14 do
+		rect(m, -hw + 0.5, z - 0.06, hw - 0.5, z + 0.06, FLOOR - 0.03, 0.04, seam, M.Concrete, table.clone(soft))
+	end
+	local rng = Random.new(plot.index * 17)
+	for _ = 1, 9 do
+		local r = rng:NextNumber(1, 2.6)
+		Parts.egg(m, Vector3.new(r, 0.03, r * rng:NextNumber(0.6, 1.3)), CFrame.new(Config.ENTRY_X + rng:NextNumber(-3, 3), FLOOR + 0.045, rng:NextNumber(4, 34)), Color3.fromRGB(38, 40, 46), M.SmoothPlastic, { CanCollide = false, CanQuery = false, CastShadow = false, Transparency = 0.35, Reflectance = 0.1 })
+	end
+	-- вдоль тротуара: кадки с цветами и столбики
+	for k = 0, 9 do
+		local x = -46 + k * 10.5
+		if k % 2 == 0 then
+			Parts.rbox(m, Vector3.new(3.6, 0.9, 1), CFrame.new(x, FLOOR + 0.45, 0.35), Color3.fromRGB(226, 228, 232), M.Concrete, 0.3, nil, "vert")
+			for i = 0, 5 do
+				Parts.egg(m, Vector3.new(0.75, 0.7, 0.75), CFrame.new(x - 1.35 + i * 0.54, FLOOR + 1.1, 0.35), i % 2 == 0 and Color3.fromRGB(70, 165, 80) or Color3.fromRGB(88, 185, 96), M.Grass, table.clone(soft))
+				Parts.ball(m, 0.3, CFrame.new(x - 1.35 + i * 0.54, FLOOR + 1.5, 0.1 + (i % 2) * 0.4), ({ Color3.fromRGB(255, 100, 150), Color3.fromRGB(255, 215, 80), Color3.fromRGB(180, 120, 255) })[(i + k) % 3 + 1], nil, table.clone(soft))
+			end
+		else
+			Parts.cylY(m, 1.8, 0.45, CFrame.new(x, FLOOR + 0.9, 0.35), Color3.fromRGB(60, 66, 78), M.Metal)
+			Parts.ball(m, 0.46, CFrame.new(x, FLOOR + 1.8, 0.35), Color3.fromRGB(60, 66, 78), M.Metal)
+			Parts.cylY(m, 0.18, 0.48, CFrame.new(x, FLOOR + 1.4, 0.35), Color3.fromRGB(255, 205, 60), nil, table.clone(soft))
+		end
+	end
+	-- конусы у площадки доставки
+	for _, c in ipairs({ { -5.8, 5.8 }, { 5.8, 5.8 }, { 5.8, -5.8 } }) do
+		local cf = CFrame.new(Config.DELIVERY.X + c[1], FLOOR, Config.DELIVERY.Z + c[2])
+		Parts.rbox(m, Vector3.new(1, 0.12, 1), cf * CFrame.new(0, 0.06, 0), Color3.fromRGB(235, 100, 30), nil, 0.2, table.clone(soft), "vert")
+		for i = 0, 5 do
+			Parts.cylY(m, 0.26, 0.74 - i * 0.11, cf * CFrame.new(0, 0.24 + i * 0.25, 0), i % 3 == 2 and WHITE or Color3.fromRGB(245, 115, 35), nil, table.clone(soft))
+		end
+	end
+	-- гирлянда лампочек вдоль заднего забора
+	for k = 0, 9 do
+		for i = 1, 4 do
+			local f = i / 5
+			Parts.ball(m, 0.34, CFrame.new(-hw + (k + f) * 16, FLOOR + 5.3 - math.sin(f * math.pi) * 1.1, d + 2.8), ({ Color3.fromRGB(255, 225, 140), Color3.fromRGB(140, 230, 255), Color3.fromRGB(255, 160, 200) })[i % 3 + 1], M.Neon, { Name = "NightGlow", CanCollide = false, CanQuery = false, CastShadow = false })
+		end
 	end
 	-- края полос: светлый бордюр вдоль въезда и выезда, знак скорости
 	for _, lx in ipairs({ Config.ENTRY_X, Config.EXIT_X }) do
@@ -539,7 +599,6 @@ function Plots.clear(plot: Plot)
 	plot.owner = nil
 	table.clear(plot.helpers)
 	plot.payPrompt.Enabled = false
-	plot.claim.Enabled = true
 	plot.folder:SetAttribute("Owner", nil)
 	for name in pairs(plot.folder:GetAttributes()) do
 		if string.sub(name, 1, 1) == "H" or string.sub(name, 1, 4) == "Auto" then
@@ -567,7 +626,6 @@ function Plots.claimFor(player: Player, plot: Plot): boolean
 	end
 	plot.owner = player
 	Plots.byOwner[player] = plot
-	plot.claim.Enabled = false
 	plot.folder:SetAttribute("Owner", player.UserId)
 	player:SetAttribute("Plot", plot.index)
 	Plots.setSign(plot, (Lang.t("Мойка %s", player)):format(player.DisplayName), 3)
@@ -616,19 +674,12 @@ function Plots.start()
 			bayCount = 0,
 			sign = nil :: any,
 			stars = nil :: any,
-			claim = nil :: any,
 			register = nil :: any,
 			payPrompt = nil :: any,
 			helpers = {},
 		}
 		buildBase(plot)
 		table.insert(Plots.list, plot)
-		plot.claim.Triggered:Connect(function(player)
-			if Plots.canClaim and not Plots.canClaim(player) then
-				return
-			end
-			Plots.claimFor(player, plot)
-		end)
 	end
 end
 

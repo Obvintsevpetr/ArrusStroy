@@ -1,5 +1,5 @@
 -- Машины клиентов: пять классов. Опора "Root" на земле в центре, перед смотрит в -Z.
--- На кузове — пятна грязи "Dirt" (атрибут I — номер пятна), их отмывает игрок.
+-- Грязь по клеткам (CarModels.cells) рисует клиент — модуль Grime.
 local Parts = require(script.Parent.Parts)
 local P, cylX, cylY, cylZ, rbox = Parts.P, Parts.cylX, Parts.cylY, Parts.cylZ, Parts.rbox
 
@@ -39,55 +39,130 @@ function CarModels.length(classId: string): number
 	return (SPECS[classId] or SPECS.sedan).L
 end
 
-local function wheel(m: Model, x: number, z: number, r: number, chrome: boolean?)
+local function wheel(m: Model, x: number, z: number, r: number, chrome: boolean?, simple: boolean?, idx: number)
 	local side = x > 0 and 1 or -1
-	cylX(m, 1.1, r * 2, CFrame.new(x, r, z), TIRE, M.Rubber, { Name = "Wheel" })
-	cylX(m, 0.2, r * 1.3, CFrame.new(x + side * 0.5, r, z), chrome and Color3.fromRGB(235, 235, 240) or RIM, M.Metal, { Name = "Rim" })
-	for k = 0, 4 do
-		P(m, Vector3.new(0.08, r * 1.2, 0.18), CFrame.new(x + side * 0.58, r, z) * CFrame.Angles(k / 5 * math.pi, 0, 0), DARK, M.Metal)
+	local metal = chrome and Color3.fromRGB(235, 235, 240) or RIM
+	local c = CFrame.new(x, r, z)
+	cylX(m, 1.1, r * 2, c, TIRE, M.Rubber, { Name = "Wheel" })
+	local function spin(p: BasePart)
+		p.CanCollide = false
+		p.CanTouch = false
+		p:SetAttribute("W", idx)
 	end
+	if simple then
+		cylX(m, 0.2, r * 1.3, c * CFrame.new(side * 0.5, 0, 0), metal, M.Metal, { Name = "Rim" })
+		return
+	end
+	-- боковина, канавки протектора, тормозной диск с суппортом
+	cylX(m, 0.06, r * 1.72, c * CFrame.new(side * 0.55, 0, 0), Color3.fromRGB(52, 53, 58), M.Rubber, { CanCollide = false })
+	for _, dx in ipairs({ -0.28, 0, 0.28 }) do
+		cylX(m, 0.05, r * 2 + 0.03, c * CFrame.new(dx, 0, 0), Color3.fromRGB(14, 14, 16), M.Rubber, { CanCollide = false })
+	end
+	cylX(m, 0.1, r * 1.1, c * CFrame.new(side * 0.54, 0, 0), Color3.fromRGB(120, 124, 132), M.Metal, { CanCollide = false })
+	P(m, Vector3.new(0.1, r * 0.24, r * 0.16), c * CFrame.new(side * 0.56, r * 0.4, r * 0.1), Color3.fromRGB(210, 40, 45), M.SmoothPlastic, { CanCollide = false })
+	-- обод: кольцо, спицы, ступица, болты
+	spin(cylX(m, 0.2, r * 1.36, c * CFrame.new(side * 0.5, 0, 0), DARK, M.Metal, { Name = "Rim" }))
+	for k = 0, 9 do
+		local a = k / 10 * math.pi * 2
+		spin(P(m, Vector3.new(0.1, r * 0.1, r * 0.44), c * CFrame.new(side * 0.62, 0, 0) * CFrame.Angles(a, 0, 0) * CFrame.new(0, r * 0.66, 0), metal, M.Metal))
+	end
+	for k = 0, 4 do
+		local a = CFrame.Angles(k / 5 * math.pi * 2, 0, 0)
+		spin(P(m, Vector3.new(0.12, r * 0.62, r * 0.2), c * CFrame.new(side * 0.62, 0, 0) * a * CFrame.new(0, r * 0.34, 0), metal, M.Metal))
+		spin(cylX(m, 0.08, r * 0.1, c * CFrame.new(side * 0.7, 0, 0) * a * CFrame.new(0, r * 0.17, 0), DARK, M.Metal))
+	end
+	spin(cylX(m, 0.16, r * 0.26, c * CFrame.new(side * 0.64, 0, 0), chrome and Color3.fromRGB(255, 205, 70) or metal, M.Metal))
 end
 
--- Список мест пятен на кузове: { cframe, size }
-local UP = CFrame.Angles(0, 0, math.rad(90)) -- ось цилиндра X → вверх
+-- Поверхность машины, разбитая на клетки: каждая пачкается, мылится и вытирается отдельно.
+-- cf — центр клетки относительно опоры машины, LookVector смотрит наружу от кузова.
+-- w — сколько тут грязи (0..1): низ и колёсные арки грязнее, стёкла чище.
+export type Cell = { cf: CFrame, d: number, w: number, glass: boolean }
+local cellCache: { [string]: { Cell } } = {}
 
-local function spotPlaces(s: Spec, n: number): { { CFrame | number } }
-	local out = {}
-	local top = s.Y0 + s.H
-	local hw = s.W / 2
-	-- по бокам (дверь, крыло, порог)
-	local sideN = math.max(2, math.floor(n * 0.5 / 2))
-	for side = -1, 1, 2 do
-		for k = 1, sideN do
-			local z = -s.L / 2 + s.L * (k - 0.5) / sideN
-			local y = s.Y0 + s.H * (0.35 + 0.3 * ((k + (side > 0 and 1 or 0)) % 2))
-			table.insert(out, { CFrame.new(side * (hw + 0.03), y, z), 1.6 + (k % 2) * 0.5 })
+function CarModels.cells(classId: string): { Cell }
+	if cellCache[classId] then
+		return cellCache[classId]
+	end
+	local s = SPECS[classId] or SPECS.sedan
+	local out: { Cell } = {}
+	local rng = Random.new(#classId * 101 + math.floor(s.L * 10))
+	local top, hw, hl = s.Y0 + s.H, s.W / 2, s.L / 2
+	local cw = s.CW or (s.W - 0.6)
+	local z0, z1 = s.CZ - s.CL / 2, s.CZ + s.CL / 2
+	local slope0 = classId == "sport" and 1.3 or 0.85
+	local slope1 = hl - z1 > 2.6 and 0.8 or 0
+	local STEP = 1.45
+	-- прямоугольник клеток: центр, оси вдоль поверхности, размеры
+	local function patch(center: Vector3, u: Vector3, v: Vector3, lu: number, lv: number, weight: (Vector3) -> number, glass: boolean?)
+		if lu <= 0.2 or lv <= 0.2 then
+			return
+		end
+		local nu, nv = math.max(1, math.floor(lu / STEP + 0.5)), math.max(1, math.floor(lv / STEP + 0.5))
+		local n = u:Cross(v).Unit
+		for i = 0, nu - 1 do
+			for k = 0, nv - 1 do
+				local p = center + u * ((i + 0.5) / nu - 0.5) * lu + v * ((k + 0.5) / nv - 0.5) * lv
+				p += u * rng:NextNumber(-0.15, 0.15) + v * rng:NextNumber(-0.12, 0.12)
+				local up = math.abs(n.Y) > 0.9 and Vector3.zAxis or Vector3.yAxis
+				table.insert(out, {
+					cf = CFrame.lookAt(p, p + n, up),
+					d = rng:NextNumber(2.3, 2.9),
+					w = math.clamp(weight(p) + rng:NextNumber(-0.12, 0.12), 0.25, 1),
+					glass = glass == true,
+				})
+			end
 		end
 	end
-	-- капот и багажник
-	local hoodZ = -s.L / 2 + (s.L / 2 + s.CZ - s.CL / 2) / 2
-	table.insert(out, { CFrame.new(-hw * 0.35, top + 0.03, hoodZ) * UP, 2.0 })
-	table.insert(out, { CFrame.new(hw * 0.4, top + 0.03, hoodZ + 0.6) * UP, 1.6 })
-	local trunkZ = s.L / 2 - (s.L / 2 - s.CZ - s.CL / 2) / 2
-	table.insert(out, { CFrame.new(0.3, top + 0.03, trunkZ) * UP, 1.7 })
-	-- крыша
-	local roofY = top + s.CH + 0.18
-	table.insert(out, { CFrame.new(-hw * 0.3, roofY, s.CZ - s.CL * 0.2) * UP, 1.8 })
-	table.insert(out, { CFrame.new(hw * 0.3, roofY, s.CZ + s.CL * 0.25) * UP, 1.6 })
-	-- спереди и сзади
-	table.insert(out, { CFrame.new(-hw * 0.45, s.Y0 + s.H * 0.4, -s.L / 2 - 0.03) * CFrame.Angles(0, math.rad(90), 0), 1.3 })
-	table.insert(out, { CFrame.new(hw * 0.45, s.Y0 + s.H * 0.45, s.L / 2 + 0.03) * CFrame.Angles(0, math.rad(90), 0), 1.3 })
-	-- лишние места сверху по длине (для больших машин)
-	local extra = 0
-	while #out < n do
-		extra += 1
-		local z = s.CZ - s.CL / 2 + s.CL * ((extra * 0.37) % 1)
-		table.insert(out, { CFrame.new((extra % 2 == 0 and -1 or 1) * hw * 0.25, roofY, z) * UP, 1.5 })
+	local X, Y, Z = Vector3.xAxis, Vector3.yAxis, Vector3.zAxis
+	local function low(p: Vector3): number
+		return 1 - 0.45 * math.clamp((p.Y - s.Y0) / s.H, 0, 1)
 	end
-	while #out > n do
-		table.remove(out)
+	local function flat(): number
+		return 0.6
 	end
-	return out
+	local function pane(): number
+		return 0.45
+	end
+	for side = -1, 1, 2 do
+		-- борт, боковые стёкла, колёса
+		local u = Z * -side
+		patch(Vector3.new(side * (hw + 0.07), s.Y0 + s.H * 0.52, 0), u, Y, s.L - 1, s.H - 0.5, low)
+		patch(Vector3.new(side * (cw / 2 + 0.12), top + s.CH / 2, s.CZ), u, Y, s.CL - 0.6, s.CH - 0.7, pane, true)
+		for _, z in ipairs(s.WZ) do
+			table.insert(out, { cf = CFrame.lookAt(Vector3.new(side * (hw + 0.36), s.R, z), Vector3.new(side * 50, s.R, z)), d = s.R * 2, w = 0.9, glass = false })
+		end
+	end
+	local hoodL = hl + z0 - slope0
+	patch(Vector3.new(0, top + 0.05, -hl + hoodL / 2), Z, X, hoodL - 0.7, s.W - 1.1, flat)
+	local trunkL = hl - z1 - slope1
+	patch(Vector3.new(0, top + 0.05, hl - trunkL / 2), Z, X, trunkL - 0.7, s.W - 1.1, flat)
+	patch(Vector3.new(0, top + s.CH + 0.21, s.CZ), Z, X, s.CL - 0.7, cw - 0.7, flat)
+	patch(Vector3.new(0, s.Y0 + s.H * 0.55, -hl - 0.13), X * -1, Y, s.W - 1.2, s.H - 0.6, low)
+	patch(Vector3.new(0, s.Y0 + s.H * 0.55, hl + 0.13), X, Y, s.W - 1.2, s.H - 0.6, low)
+	-- лобовое и заднее стёкла по наклону
+	local v0 = Vector3.new(0, s.CH, slope0).Unit
+	patch(Vector3.new(0, top + s.CH / 2, z0 - slope0 / 2) + X:Cross(v0) * -0.08, X * -1, v0, cw - 1, s.CH - 0.5, pane, true)
+	local v1 = Vector3.new(0, s.CH, -slope1).Unit
+	patch(Vector3.new(0, top + s.CH / 2, z1 + slope1 / 2) + X:Cross(v1) * 0.08, X, v1, cw - 1, s.CH - 0.5, pane, true)
+	-- клетки борта, спрятанные за колесом, не нужны: их не отмыть
+	local clean: { Cell } = {}
+	for _, c in ipairs(out) do
+		local pos = c.cf.Position
+		local hidden = false
+		if math.abs(c.cf.LookVector.X) > 0.9 and math.abs(pos.X) < hw + 0.2 and pos.Y < top then
+			for _, z in ipairs(s.WZ) do
+				if (Vector2.new(pos.Z, pos.Y) - Vector2.new(z, s.R)).Magnitude < s.R + 0.25 then
+					hidden = true
+				end
+			end
+		end
+		if not hidden then
+			table.insert(clean, c)
+		end
+	end
+	cellCache[classId] = clean
+	return clean
 end
 
 -- Мелкая деталь отделки: не мешает лучу мойки, физике и не бросает тень
@@ -146,6 +221,35 @@ local function details(m: Model, s: Spec, classId: string, color: Color3, slope:
 		local lean = math.atan(slope[1] / s.CH)
 		trim(m, Vector3.new(0.08, s.CH * 0.55, 0.06), CFrame.new(side * cw * 0.2, top + s.CH * 0.33, z0 - slope[1] * 0.67 - 0.06) * CFrame.Angles(lean, 0, 0) * CFrame.Angles(0, 0, math.rad(38)), DARK)
 	end
+	-- гнутые стойки стёкол, рамки окон, крылья над колёсами, повторители, бачок
+	for side = -1, 1, 2 do
+		local x = side * (cw / 2 - 0.02)
+		Parts.rod(m, Vector3.new(x, top, z0 - slope[1]), Vector3.new(x, top + s.CH - 0.1, z0), 0.26, color, nil, TRIM)
+		if slope[2] > 0 then
+			Parts.rod(m, Vector3.new(x, top, z1 + slope[2]), Vector3.new(x, top + s.CH - 0.1, z1), 0.26, color, nil, TRIM)
+		end
+		Parts.rod(m, Vector3.new(side * (cw / 2 + 0.05), top + s.CH - 0.3, z0 + 0.3), Vector3.new(side * (cw / 2 + 0.05), top + s.CH - 0.3, z1 - 0.3), 0.1, DARK, nil, TRIM)
+		for _, z in ipairs(s.WZ) do
+			local ar = math.min(s.R * 1.34, top - 0.2 - s.R)
+			for i = 0, 8 do
+				local a = i * math.pi / 8
+				trim(m, Vector3.new(0.2, 0.24, ar * 0.44), CFrame.new(side * (hw + 0.02), s.R + 0.05 + math.sin(a) * ar, z + math.cos(a) * ar) * CFrame.Angles(-(a + math.pi / 2), 0, 0), color)
+			end
+		end
+		Parts.egg(m, Vector3.new(0.1, 0.16, 0.4), CFrame.new(side * (hw + 0.02), s.Y0 + s.H * 0.72, s.WZ[1] + s.R * 1.7), Color3.fromRGB(255, 160, 40), nil, table.clone(TRIM))
+		-- поворотники и отражатели
+		Parts.egg(m, Vector3.new(0.34, 0.24, 0.16), CFrame.new(side * (hw - 0.45), s.Y0 + s.H * 0.42, -hl - 0.02), Color3.fromRGB(255, 160, 40), nil, table.clone(TRIM))
+		Parts.egg(m, Vector3.new(0.5, 0.14, 0.12), CFrame.new(side * (hw - 0.9), s.Y0 + 0.4, hl + 0.42), Color3.fromRGB(230, 30, 40), nil, table.clone(TRIM))
+		-- шов капота и форсунки омывателя
+		trim(m, Vector3.new(0.04, 0.02, hl + z0 - slope[1] - 0.9), CFrame.new(side * (hw - 0.75), top + 0.005, (-hl + z0 - slope[1]) / 2), DARK)
+		trim(m, Vector3.new(0.16, 0.06, 0.1), CFrame.new(side * 0.7, top + 0.03, z0 - slope[1] - 0.25), DARK)
+	end
+	cylX(m, 0.05, 0.5, CFrame.new(hw + 0.02, s.Y0 + s.H * 0.72, z1 + 0.6), DARK, nil, table.clone(TRIM))
+	cylX(m, 0.06, 0.44, CFrame.new(hw + 0.02, s.Y0 + s.H * 0.72, z1 + 0.6), color, nil, table.clone(TRIM))
+	-- панель приборов, экран, зеркало заднего вида, подголовок с ремнём
+	trim(m, Vector3.new(cw - 0.8, 0.35, 0.7), CFrame.new(0, top + 0.18, z0 + 0.3), DARK)
+	trim(m, Vector3.new(0.7, 0.35, 0.05), CFrame.new(0, top + 0.5, z0 + 0.62), Color3.fromRGB(80, 200, 255), M.Neon)
+	Parts.egg(m, Vector3.new(0.7, 0.22, 0.12), CFrame.new(0, top + s.CH - 0.45, z0 + 0.35), DARK, nil, table.clone(TRIM))
 	-- салон: сиденья, руль, панель
 	local seat = classId == "sport" and Color3.fromRGB(170, 40, 45) or classId == "limo" and Color3.fromRGB(225, 205, 175) or Color3.fromRGB(95, 90, 90)
 	for side = -1, 1, 2 do
@@ -245,32 +349,23 @@ function CarModels.build(classId: string, color: Color3, spots: number, simple: 
 		end
 	end
 	-- колёса
-	for _, z in ipairs(s.WZ) do
+	for i, z in ipairs(s.WZ) do
 		for side = -1, 1, 2 do
-			wheel(m, side * (s.W / 2 - 0.3), z, s.R, s.Chrome)
+			wheel(m, side * (s.W / 2 - 0.3), z, s.R, s.Chrome, simple, i * 2 + (side > 0 and 1 or 0))
 		end
 	end
+	m:SetAttribute("WheelR", s.R)
 	-- номер
 	Parts.text(P(m, Vector3.new(1.8, 0.5, 0.06), CFrame.new(0, s.Y0 + 0.4, s.L / 2 + 0.42), Color3.new(1, 1, 1)), Enum.NormalId.Back, string.format("%03d CW", math.random(100, 999)), DARK)
 	if not simple then
 		details(m, s, classId, color, slope)
 	end
-	-- пятна грязи
-	for i, sp in ipairs(spotPlaces(s, spots)) do
-		local cf, d = sp[1] :: CFrame, sp[2] :: number
-		local p = Instance.new("Part")
-		p.Name = "Dirt"
-		p.Shape = Enum.PartType.Cylinder
-		p.Size = Vector3.new(0.08, d, d * (0.75 + (i % 3) * 0.12))
-		p.CFrame = cf
-		p.Color = CarModels.DIRT
-		p.Material = M.Sand
-		p.Anchored = true
-		p.CanCollide = false
-		p.CanTouch = false
-		p.CastShadow = false
-		p:SetAttribute("I", i)
-		p.Parent = m
+	m:SetAttribute("Dirty", not simple and spots > 0)
+	-- всё, что покрашено в цвет кузова, пачкается и блестит вместе с ним
+	for _, d in ipairs(m:GetChildren()) do
+		if d:IsA("BasePart") and d.Color == color and d.Material == M.SmoothPlastic then
+			d:SetAttribute("Paint", true)
+		end
 	end
 	-- место водителя: дверь слева спереди салона
 	m:SetAttribute("DoorX", -(s.W / 2 + 1.6))

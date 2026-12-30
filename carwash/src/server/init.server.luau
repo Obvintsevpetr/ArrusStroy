@@ -91,12 +91,49 @@ Data.onLevelUp = function(player, lv)
 end
 
 -- ---------------- игроки ----------------
-local function onPlayer(player: Player)
-	Data.load(player)
+-- слот выбран — подключаем все системы к его данным
+local function begin(player: Player)
 	Progress.ensureDaily(player)
 	Progress.sync(player)
 	Shop.sync(player)
 	Business.onJoin(player)
+	if player.Character then
+		Business.applyUniform(player, player.Character)
+	end
+end
+
+-- меню при входе: сохранения, потом участок
+local picking: { [Player]: boolean } = {}
+Remotes.func("Menu").OnServerInvoke = function(player, action, n)
+	if action == "slots" then
+		return Data.list(player)
+	elseif action == "plots" then
+		local out = {}
+		for i, plot in ipairs(Plots.list) do
+			out[i] = plot.owner and plot.owner.DisplayName or false
+		end
+		return out
+	end
+	if type(n) ~= "number" or n % 1 ~= 0 or picking[player] then
+		return false
+	end
+	picking[player] = true
+	local ok = false
+	if action == "play" and n >= 1 and n <= Data.SLOTS then
+		if Data.load(player, n) then
+			begin(player)
+			ok = true
+		end
+	elseif action == "delete" and n >= 1 and n <= Data.SLOTS then
+		ok = Data.delete(player, n)
+	elseif action == "claim" and Plots.list[n] and Data.get(player) then
+		ok = Plots.claimFor(player, Plots.list[n])
+	end
+	picking[player] = nil
+	return ok
+end
+
+local function onPlayer(player: Player)
 	player.CharacterAdded:Connect(function(character)
 		Shop.dropToDelivery(player)
 		local hum = character:WaitForChild("Humanoid", 5) :: Humanoid?
@@ -130,14 +167,6 @@ Players.PlayerRemoving:Connect(function(player)
 	Plots.release(player)
 	Data.release(player)
 end)
-
-Plots.canClaim = function(player)
-	if not Data.get(player) then
-		Notify.send(player, "Данные ещё загружаются, подожди секунду…", "info")
-		return false
-	end
-	return true
-end
 
 Lang.start()
 Cars.start()
