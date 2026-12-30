@@ -37,21 +37,32 @@ UI.gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 UI.gui.Parent = player:WaitForChild("PlayerGui")
 
 -- ---------------- звуки ----------------
+-- общая группа: через неё идут все звуки игры
+UI.master = Instance.new("SoundGroup")
+UI.master.Name = "CarWash"
+UI.master.Volume = 1
+UI.master.Parent = SoundService
+
 local function snd(id: string, vol: number, pitch: number): Sound
 	local s = Instance.new("Sound")
 	s.SoundId = id
 	s.Volume = vol
 	s.PlaybackSpeed = pitch
+	s.SoundGroup = UI.master
 	s.Parent = SoundService
 	return s
 end
 local sounds = {
 	click = snd("rbxasset://sounds/button.wav", 0.5, 1.1),
 	ping = snd("rbxasset://sounds/electronicpingshort.wav", 0.5, 1.2),
-	coin = snd("rbxasset://sounds/electronicpingshort.wav", 0.45, 1.7),
+	coin = snd("rbxassetid://9113728049", 0.6, 1.1),
 	bad = snd("rbxasset://sounds/electronicpingshort.wav", 0.4, 0.6),
 }
 UI.soundOn = true
+function UI.setSound(on: boolean)
+	UI.soundOn = on
+	UI.master.Volume = on and 1 or 0
+end
 function UI.play(name: string)
 	if UI.soundOn and sounds[name] then
 		sounds[name]:Play()
@@ -144,6 +155,41 @@ function UI.panel(parent: Instance, size: UDim2, pos: UDim2?): Frame
 	return f
 end
 
+-- Надпись кнопки отдельным слоем: UIGradient самой кнопки красит и её текст,
+-- из-за чего белые буквы сливались с фоном. Код может менять b.Text и b.TextColor3 как обычно.
+local function caption(b: TextButton, maxSize: number?, outline: Color3?)
+	local l = Instance.new("TextLabel")
+	l.Name = "Caption"
+	l.BackgroundTransparency = 1
+	l.Size = UDim2.fromScale(1, 1)
+	l.TextScaled = true
+	l.RichText = b.RichText
+	l.Font = b.Font
+	l.Text = b.Text
+	l.TextColor3 = b.TextColor3
+	l.Active = false
+	l.Parent = b
+	if maxSize then
+		local lim = Instance.new("UITextSizeConstraint")
+		lim.MaxTextSize = maxSize
+		lim.Parent = l
+	end
+	if outline then
+		local st = Instance.new("UIStroke")
+		st.Thickness = 1.5
+		st.Color = outline
+		st.Transparency = 0.45
+		st.Parent = l
+	end
+	b.TextTransparency = 1
+	b:GetPropertyChangedSignal("Text"):Connect(function()
+		l.Text = b.Text
+	end)
+	b:GetPropertyChangedSignal("TextColor3"):Connect(function()
+		l.TextColor3 = b.TextColor3
+	end)
+end
+
 -- кнопка с градиентом, тенью и «пружинкой» при нажатии
 function UI.button(parent: Instance, text: string, size: UDim2, pos: UDim2?, c1: Color3?, c2: Color3?, onClick: (() -> ())?): TextButton
 	local holder = Instance.new("Frame")
@@ -176,6 +222,7 @@ function UI.button(parent: Instance, text: string, size: UDim2, pos: UDim2?, c1:
 	tp.PaddingTop = UDim.new(0, 4)
 	tp.PaddingBottom = UDim.new(0, 4)
 	tp.Parent = b
+	caption(b, 26, C.ink)
 	local ts = Instance.new("UIScale")
 	ts.Parent = holder
 	b.MouseEnter:Connect(function()
@@ -229,6 +276,7 @@ function UI.round(parent: Instance, icon: string, label: string, size: number, p
 	p.PaddingTop = UDim.new(0, size * 0.18)
 	p.PaddingBottom = UDim.new(0, size * 0.18)
 	p.Parent = b
+	caption(b, nil, nil)
 	local t = UI.text(holder, label, UDim2.new(1, 24, 0, 18), UDim2.new(0, -12, 0, size), C.white)
 	local st = Instance.new("UIStroke")
 	st.Thickness = 2

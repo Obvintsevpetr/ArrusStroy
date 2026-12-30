@@ -6,13 +6,14 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
 local Path = require(Shared.Path)
 local UI = require(script.Parent.UI)
+local Sfx = require(script.Parent.Sfx)
 local C = UI.C
 
 local CarView = {}
 
 local player = Players.LocalPlayer
 
-type Info = { model: Model, pts: { Vector3 }?, t0: number, spd: number, len: number, gui: BillboardGui, bar: Frame, fill: Frame, face: TextLabel, tag: TextLabel, hl: Highlight? }
+type Info = { model: Model, pts: { Vector3 }?, t0: number, spd: number, len: number, gui: BillboardGui, bar: Frame, fill: Frame, face: TextLabel, tag: TextLabel, hl: Highlight?, engine: Sfx.Engine, state: string? }
 local cars: { [Model]: Info } = {}
 CarView.cars = cars
 
@@ -100,7 +101,7 @@ local function update(info: Info)
 			info.hl = h
 		end
 	elseif state == "caught" then
-		info.tag.Text = "🫧 Пойман!"
+		info.tag.Text = "🧼 Пойман!"
 		info.tag.TextColor3 = C.aqua
 		if info.hl then
 			info.hl.FillColor = C.white
@@ -123,6 +124,30 @@ local function update(info: Info)
 	end
 end
 
+-- звуки при смене состояния: дверь, гудок сердитого, визг шин беглеца, пена
+local function stateSound(info: Info)
+	local m = info.model
+	local state = m:GetAttribute("State")
+	if state == info.state then
+		return
+	end
+	local first = info.state == nil
+	info.state = state
+	local root = m.PrimaryPart
+	if first or not root then
+		return
+	end
+	if state == "wash" or state == "paying" then
+		Sfx.at(root, "door", 0.8)
+	elseif state == "angry" then
+		Sfx.at(root, "horn", 0.45)
+	elseif state == "runaway" then
+		Sfx.at(root, "screech", 0.7, 1, 2.5)
+	elseif state == "caught" then
+		Sfx.at(root, "splat", 1, 0.8)
+	end
+end
+
 local function track(m: Instance)
 	if not m:IsA("Model") or cars[m] then
 		return
@@ -131,7 +156,7 @@ local function track(m: Instance)
 		m:GetPropertyChangedSignal("PrimaryPart"):Wait()
 	end
 	local g, bar, fill, face, tag = makeGui(m)
-	local info: Info = { model = m, pts = nil, t0 = 0, spd = 1, len = 0, gui = g, bar = bar, fill = fill, face = face, tag = tag, hl = nil }
+	local info: Info = { model = m, pts = nil, t0 = 0, spd = 1, len = 0, gui = g, bar = bar, fill = fill, face = face, tag = tag, hl = nil, engine = Sfx.engine(m.PrimaryPart :: BasePart, m:GetAttribute("Class")), state = nil }
 	cars[m] = info
 	decode(info)
 	m:GetAttributeChangedSignal("Path"):Connect(function()
@@ -141,8 +166,10 @@ local function track(m: Instance)
 		if name == "Caught" then
 			foamBlob(m)
 		end
+		stateSound(info)
 		update(info)
 	end)
+	stateSound(info)
 	update(info)
 	m.AncestryChanged:Connect(function()
 		if not m.Parent then
@@ -173,12 +200,44 @@ function CarView.start()
 		task.spawn(hookPlot, p)
 	end
 	plots.ChildAdded:Connect(hookPlot)
+	-- едущая машина мягко отодвигает игрока вперёд или назад, а не поднимает его на крышу
+	local function pushAside(car: Model)
+		local character = player.Character
+		local hrp = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local base = car.PrimaryPart
+		if not character or not hrp or not base or hrp.Anchored then
+			return
+		end
+		local cf = base.CFrame
+		local rel = cf:PointToObjectSpace(hrp.Position)
+		local hw, hl = base.Size.X / 2 + 0.9, base.Size.Z / 2 + 1.1
+		if math.abs(rel.X) > hw or math.abs(rel.Z) > hl or rel.Y > 11 or rel.Y < -2 then
+			return
+		end
+		local z = rel.Z <= 0 and -(hl + 0.3) or hl + 0.3
+		local target = cf:PointToWorldSpace(Vector3.new(rel.X, 3.2, z))
+		character:PivotTo(CFrame.new(target) * hrp.CFrame.Rotation)
+	end
 	RunService.RenderStepped:Connect(function()
 		local now = workspace:GetServerTimeNow()
 		for m, info in pairs(cars) do
+			local moving = false
 			if info.pts and m.Parent then
 				local dist = math.min((now - info.t0) * info.spd, info.len)
 				m:PivotTo(Path.frame(info.pts, dist, 2.5))
+				moving = dist < info.len
+				if moving then
+					pushAside(m)
+				end
+			end
+			-- в боксе и пока клиент платит мотор заглушен
+			local st = info.state
+			if moving then
+				Sfx.setEngine(info.engine, st == "runaway" and "fast" or "drive")
+			elseif st == "bay" or st == "wash" or st == "done" or st == "paying" or st == "caught" then
+				Sfx.setEngine(info.engine, "off")
+			else
+				Sfx.setEngine(info.engine, "idle")
 			end
 		end
 	end)

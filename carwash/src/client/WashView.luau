@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Remotes = require(Shared.Remotes)
 local UI = require(script.Parent.UI)
+local Sfx = require(script.Parent.Sfx)
 local Hud = require(script.Parent.Hud)
 local C = UI.C
 
@@ -226,6 +227,7 @@ local function setFx(kind: string)
 end
 
 local function fxOff()
+	Sfx.tool(nil)
 	beam.Enabled = false
 	splash.Enabled = false
 	mist.Enabled = false
@@ -280,7 +282,7 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
-local STAGE_ICON = { rinse = "💦", foam = "🫧", brush = "🧽", rinse2 = "🚿", dry = "🧻", wax = "✨" }
+local STAGE_ICON = { rinse = "💦", foam = "🧼", brush = "🧽", rinse2 = "🚿", dry = "🧻", wax = "✨" }
 
 -- ---------------- состояние ----------------
 local activeCar: Model? = nil
@@ -533,6 +535,7 @@ local function step(dt: number)
 			beam.Enabled = false
 		end
 		splash.Enabled = true
+		Sfx.tool(kind)
 		mist.Enabled = mist.Rate > 0
 	else
 		fxOff()

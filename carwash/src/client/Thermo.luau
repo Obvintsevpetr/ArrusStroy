@@ -62,7 +62,7 @@ panel.Visible = false
 panel.ZIndex = 15
 local acTitle = UI.text(panel, "❄️ Кондиционер", UDim2.new(1, -60, 0, 34), UDim2.fromOffset(14, 12), C.deep)
 local _t = acTitle
-UI.button(panel, "✕", UDim2.fromOffset(34, 34), UDim2.new(1, -46, 0, 12), C.red, Color3.fromRGB(190, 40, 60), function()
+UI.button(panel, "X", UDim2.fromOffset(34, 34), UDim2.new(1, -46, 0, 12), C.red, Color3.fromRGB(190, 40, 60), function()
 	panel.Visible = false
 end)
 local acValue = UI.text(panel, "22°C", UDim2.fromOffset(120, 50), UDim2.new(0.5, -60, 0, 54), C.blue)

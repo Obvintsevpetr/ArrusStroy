@@ -435,11 +435,52 @@ local function parked(f: Instance, xc: number, seed: number)
 			local z = Config.ROAD_HALF + Config.SIDEWALK + 24
 			while z < 300 do
 				if rng:NextNumber() < 0.5 then
-					local car = CarModels.build(classes[rng:NextInteger(1, 4)], CarModels.COLORS[rng:NextInteger(1, #CarModels.COLORS)], 0)
+					local car = CarModels.build(classes[rng:NextInteger(1, 4)], CarModels.COLORS[rng:NextInteger(1, #CarModels.COLORS)], 0, true)
 					car:PivotTo(CFrame.new(xc + sx * (City.CROSS_HALF - 4.2), 0.25, sz * z) * CFrame.Angles(0, sz > 0 and 0 or math.pi, 0))
 					car.Parent = f
 				end
 				z += 22
+			end
+		end
+	end
+end
+
+-- Мелочи дороги: люки, ливнёвки, заплатки асфальта, швы тротуара, стрелки у перекрёстков
+local function streetDetails(f: Instance)
+	local rh, sw = Config.ROAD_HALF, Config.SIDEWALK
+	local soft = { CanCollide = false, CanQuery = false, CastShadow = false }
+	local iron = Color3.fromRGB(48, 50, 56)
+	local rng = Random.new(77)
+	local cx, ch = City.CROSS_X, City.CROSS_HALF
+	for x = -380, 380, 95 do
+		local z = (x / 95) % 2 == 0 and 8 or -8
+		Parts.cylY(f, 0.06, 3.4, CFrame.new(x + 20, 0.27, z), iron, M.DiamondPlate, table.clone(soft))
+		Parts.cylY(f, 0.08, 2.6, CFrame.new(x + 20, 0.27, z), Color3.fromRGB(70, 73, 80), M.DiamondPlate, table.clone(soft))
+		P(f, Vector3.new(rng:NextNumber(8, 16), 0.04, rng:NextNumber(4, 7)), CFrame.new(x - 14, 0.26, -z), Color3.fromRGB(50, 52, 57), M.Asphalt, table.clone(soft))
+	end
+	for x = -400, 400, 80 do
+		for side = -1, 1, 2 do
+			P(f, Vector3.new(3.4, 0.06, 1.1), CFrame.new(x + 12, 0.27, side * (rh - 1.3)), iron, M.Metal, table.clone(soft))
+			for k = -2, 2 do
+				P(f, Vector3.new(0.2, 0.08, 0.9), CFrame.new(x + 12 + k * 0.6, 0.27, side * (rh - 1.3)), Color3.fromRGB(110, 114, 122), M.Metal, table.clone(soft))
+			end
+		end
+	end
+	for x = -400, 400, 10 do
+		for side = -1, 1, 2 do
+			if Config.sidewalkFree(x, side, 0) then
+				P(f, Vector3.new(0.12, 0.04, sw - 0.5), CFrame.new(x, 0.56, side * (rh + sw / 2 + 0.2)), Color3.fromRGB(165, 160, 152), M.Concrete, table.clone(soft))
+			end
+		end
+	end
+	-- стрелки «прямо» перед перекрёстками (движение на стороне +Z идёт к −X)
+	for sx = -1, 1, 2 do
+		for dir = -1, 1, 2 do
+			local ax = sx * cx - dir * (ch + 22)
+			local cf = CFrame.lookAt(Vector3.new(ax, 0.27, -dir * 8), Vector3.new(ax + dir, 0.27, -dir * 8))
+			P(f, Vector3.new(0.6, 0.05, 6), cf * CFrame.new(0, 0, 1.5), WHITE, M.SmoothPlastic, table.clone(soft))
+			for s = -1, 1, 2 do
+				P(f, Vector3.new(0.6, 0.05, 2.6), cf * CFrame.new(s * 0.8, 0, -0.7) * CFrame.Angles(0, s * math.rad(40), 0), WHITE, M.SmoothPlastic, table.clone(soft))
 			end
 		end
 	end
@@ -493,6 +534,7 @@ function City.build(f: Instance)
 			end
 		end
 	end
+	streetDetails(f)
 	-- автобусные остановки у середины улицы
 	busStop(f, CFrame.new(0, 0.2, rh + sw / 2 + 0.5))
 	busStop(f, CFrame.new(0, 0.2, -(rh + sw / 2 + 0.5)) * CFrame.Angles(0, math.pi, 0))

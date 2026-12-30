@@ -58,13 +58,49 @@ local function building(parent: Instance, cf: CFrame, w: number, d: number, h: n
 		for c = 0, cols - 1 do
 			local x = -w / 2 + 3.5 + c * 7
 			local y = 4 + f * 7
+			-- у входа окна нет
+			if f == 0 and math.abs(x) < 4 then
+				continue
+			end
+			-- свет в окнах зажигает клиент (NightLights), когда темнеет
 			local lit = rng:NextNumber() < 0.45
-			local win = P(m, Vector3.new(3.6, 4, 0.3), cf * CFrame.new(x, y, -d / 2 - 0.1), lit and Color3.fromRGB(255, 225, 150) or Color3.fromRGB(90, 140, 190), lit and M.Neon or M.Glass, { Name = lit and "NightWindow" or "Window", CanCollide = false })
+			local win = P(m, Vector3.new(3.6, 4, 0.3), cf * CFrame.new(x, y, -d / 2 - 0.1), Color3.fromRGB(90, 140, 190), M.Glass, { Name = lit and "NightWindow" or "Window", CanCollide = false })
 			if lit then
 				win:SetAttribute("Night", true)
 			end
 		end
 	end
+	-- пояса между этажами, цоколь, углы, окна на торцах
+	local trimC = color:Lerp(Color3.new(1, 1, 1), 0.55)
+	local soft = { CanCollide = false, CastShadow = false }
+	P(m, Vector3.new(w + 0.5, 2.2, d + 0.5), cf * CFrame.new(0, 1.1, 0), Color3.fromRGB(125, 122, 125), M.Slate)
+	for f = 0, floors - 1 do
+		P(m, Vector3.new(w + 0.5, 0.35, d + 0.5), cf * CFrame.new(0, 1.75 + f * 7, 0), trimC, M.Concrete, table.clone(soft))
+		P(m, Vector3.new(w + 0.12, 3, 4), cf * CFrame.new(0, 4.3 + f * 7, -d / 4), Color3.fromRGB(90, 140, 190), M.Glass, table.clone(soft))
+	end
+	for side = -1, 1, 2 do
+		P(m, Vector3.new(1.4, h, 0.5), cf * CFrame.new(side * (w / 2 - 0.6), h / 2, -d / 2 - 0.1), trimC, M.Concrete, table.clone(soft))
+	end
+	-- балконы на одной колонне окон (плита, ограждение, цветы)
+	local bc = rng:NextInteger(0, math.max(0, cols - 1))
+	for f = 1, floors - 1 do
+		local b = cf * CFrame.new(-w / 2 + 3.5 + bc * 7, 1.9 + f * 7, -d / 2 - 1.1)
+		P(m, Vector3.new(5.4, 0.35, 2.2), b, Color3.fromRGB(225, 225, 222), M.Concrete, { CanCollide = false })
+		P(m, Vector3.new(5.4, 1.5, 0.2), b * CFrame.new(0, 0.9, -1), trimC, M.SmoothPlastic, table.clone(soft))
+		if (f + seed) % 2 == 0 then
+			P(m, Vector3.new(4.4, 0.6, 0.5), b * CFrame.new(0, 1.9, -1), f % 2 == 0 and Color3.fromRGB(255, 110, 150) or Color3.fromRGB(80, 175, 85), M.Grass, table.clone(soft))
+		end
+	end
+	-- крыша: бак для воды или кондиционер, выход, антенна
+	if seed % 2 == 0 then
+		Parts.cylY(m, 5, 5, cf * CFrame.new(w / 4, h + 5, 3), Color3.fromRGB(150, 105, 70), M.WoodPlanks)
+		Parts.cylY(m, 0.6, 5.6, cf * CFrame.new(w / 4, h + 7.7, 3), Color3.fromRGB(95, 70, 55), M.Metal)
+		P(m, Vector3.new(4, 2, 4), cf * CFrame.new(w / 4, h + 1.7, 3), Color3.fromRGB(80, 84, 92), M.Metal)
+	else
+		P(m, Vector3.new(5, 2.6, 4), cf * CFrame.new(w / 4, h + 2.2, 2), Color3.fromRGB(200, 205, 210), M.Metal)
+	end
+	P(m, Vector3.new(5, 4.5, 5), cf * CFrame.new(-w / 4, h + 3.1, 4), trimC, M.SmoothPlastic)
+	Parts.cylY(m, 8, 0.25, cf * CFrame.new(-w / 4, h + 9, 4), Color3.fromRGB(180, 185, 195), M.Metal, table.clone(soft))
 	-- навес и вход
 	P(m, Vector3.new(8, 0.4, 3), cf * CFrame.new(0, 7.5, -d / 2 - 1.5), Color3.fromRGB(255, 120, 90), M.SmoothPlastic)
 	P(m, Vector3.new(4, 6, 0.3), cf * CFrame.new(0, 3, -d / 2 - 0.1), Color3.fromRGB(70, 50, 40), M.Wood)
@@ -167,7 +203,7 @@ end
 
 local function setupLighting()
 	Lighting.ClockTime = Config.DAY_START_HOUR
-	Lighting.Brightness = 2.6
+	Lighting.Brightness = 2.2
 	Lighting.EnvironmentDiffuseScale = 0.6
 	Lighting.EnvironmentSpecularScale = 0.8
 	Lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 160)
@@ -195,6 +231,15 @@ local function setupLighting()
 	cc.Contrast = 0.06
 	cc.Brightness = 0.02
 	cc.Parent = Lighting
+	-- облака
+	local terrain = workspace:FindFirstChildOfClass("Terrain")
+	if terrain then
+		local clouds = Instance.new("Clouds")
+		clouds.Cover = 0.55
+		clouds.Density = 0.5
+		clouds.Color = Color3.fromRGB(255, 255, 255)
+		clouds.Parent = terrain
+	end
 	local sun = Instance.new("SunRaysEffect")
 	sun.Intensity = 0.04
 	sun.Spread = 0.6
@@ -233,9 +278,8 @@ local function dayCycle()
 		local night = World.isNight(clock)
 		if night ~= wasNight then
 			wasNight = night
+			-- яркость, окна, вывески и фонари плавно меняет клиент (NightLights)
 			workspace:SetAttribute("Night", night)
-			Lighting.Brightness = night and 1.2 or 2.6
-			Lighting.OutdoorAmbient = night and Color3.fromRGB(70, 80, 120) or Color3.fromRGB(150, 150, 160)
 		end
 	end
 end

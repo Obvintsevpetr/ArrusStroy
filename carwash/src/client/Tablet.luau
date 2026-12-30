@@ -18,8 +18,8 @@ local player = Players.LocalPlayer
 local gui = UI.gui
 
 local ICONS = {
-	water = "💦", foam = "🫧", rags = "🧽", wax = "✨",
-	bench = "🪑", plant = "🪴", palm = "🌴", bin = "🗑️", lamp = "💡", coffee = "☕", vending = "🥤", neon = "🌟", fountain = "⛲",
+	water = "💦", foam = "🧼", rags = "🧽", wax = "✨",
+	bench = "🪑", plant = "🌱", palm = "🌴", bin = "🗑️", lamp = "💡", coffee = "☕", vending = "🥤", neon = "🌟", fountain = "⛲",
 	water_box = "💧", shampoo_box = "🧴", wax_box = "🕯️", manager_desk = "📋",
 	ac_small = "❄️", ac_big = "🌬️", ac_pro = "🧊",
 	washer = "🧽", cashier = "💰", cleaner = "🧹", guard = "🛡️", manager = "📋",
@@ -73,7 +73,7 @@ local title = UI.text(status, "💧 My Car Wash", UDim2.new(0, 300, 0, 30), UDim
 title.TextXAlignment = Enum.TextXAlignment.Left
 local moneyLbl = UI.text(status, "", UDim2.new(0, 200, 0, 28), UDim2.new(1, -260, 0, 9), C.white)
 moneyLbl.TextXAlignment = Enum.TextXAlignment.Right
-local closeBtn = UI.button(status, "✕", UDim2.fromOffset(36, 34), UDim2.new(1, -46, 0, 6), C.red, Color3.fromRGB(190, 40, 60), function()
+local closeBtn = UI.button(status, "X", UDim2.fromOffset(36, 34), UDim2.new(1, -46, 0, 6), C.red, Color3.fromRGB(190, 40, 60), function()
 	Tablet.close()
 end)
 local _ = closeBtn
@@ -263,7 +263,7 @@ Pages.bays = function()
 			x += 128
 		end
 		if have then
-			UI.button(r, "✕", UDim2.fromOffset(38, 38), UDim2.fromOffset(x, 6), C.red, Color3.fromRGB(190, 40, 60), function()
+			UI.button(r, "X", UDim2.fromOffset(38, 38), UDim2.fromOffset(x, 6), C.red, Color3.fromRGB(190, 40, 60), function()
 				biz("wall", sIdx, "")
 				Tablet.show("bays")
 			end)
@@ -294,7 +294,7 @@ Pages.staff = function()
 					Tablet.show("staff")
 				end
 			end)
-			UI.button(f, "✕", UDim2.fromOffset(36, 32), UDim2.new(1, -42, 0, 6), C.red, Color3.fromRGB(190, 40, 60), function()
+			UI.button(f, "X", UDim2.fromOffset(36, 32), UDim2.new(1, -42, 0, 6), C.red, Color3.fromRGB(190, 40, 60), function()
 				biz("fire", id)
 				Tablet.show("staff")
 			end)
@@ -419,7 +419,7 @@ Pages.ads = function()
 	local untilT = player:GetAttribute("AdUntil") or 0
 	local left = untilT - os.time()
 	for i, ad in ipairs(Config.Ads) do
-		local icon = i == 1 and "📄" or i == 2 and "🪧" or "📻"
+		local icon = i == 1 and "📄" or i == 2 and "📢" or "📻"
 		local locked = left > 0 and ("Идёт реклама: %d мин"):format(math.ceil(left / 60)) or nil
 		local f = card(s, icon, ad.Name, ("Клиентов ×%.1f на %d мин."):format(ad.Boost, ad.Minutes), UI.money(ad.Price), locked, "Запустить", C.orange, function()
 			if biz("ad", i) then

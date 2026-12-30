@@ -8,6 +8,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage.Shared
 local Remotes = require(Shared.Remotes)
 local UI = require(script.Parent.UI)
+local Sfx = require(script.Parent.Sfx)
 local Hud = require(script.Parent.Hud)
 local C = UI.C
 
@@ -148,6 +149,7 @@ local function splat(pos: Vector3)
 	e.Rate = 0
 	e.Parent = p
 	e:Emit(40)
+	Sfx.at(p, "splat", 0.9)
 	game:GetService("Debris"):AddItem(p, 2)
 end
 

@@ -232,7 +232,7 @@ end)
 questPanel = UI.panel(gui, UDim2.new(0, 360, 0, 380), UDim2.new(0, 110, 0.5, -190))
 questPanel.Visible = false
 UI.text(questPanel, "📜 Квесты", UDim2.new(1, -60, 0, 40), UDim2.fromOffset(16, 14), C.deep)
-UI.button(questPanel, "✕", UDim2.fromOffset(36, 36), UDim2.new(1, -48, 0, 14), C.red, Color3.fromRGB(190, 40, 60), function()
+UI.button(questPanel, "X", UDim2.fromOffset(36, 36), UDim2.new(1, -48, 0, 14), C.red, Color3.fromRGB(190, 40, 60), function()
 	questPanel.Visible = false
 end)
 local qList = UI.frame(questPanel, UDim2.new(1, -28, 1, -70), UDim2.fromOffset(14, 60), C.white, 1)
@@ -314,7 +314,7 @@ updQuests()
 settingsPanel = UI.panel(gui, UDim2.new(0, 330, 0, 250), UDim2.new(0, 110, 0.5, -125))
 settingsPanel.Visible = false
 UI.text(settingsPanel, "⚙️ Настройки", UDim2.new(1, -60, 0, 40), UDim2.fromOffset(16, 14), C.deep)
-UI.button(settingsPanel, "✕", UDim2.fromOffset(36, 36), UDim2.new(1, -48, 0, 14), C.red, Color3.fromRGB(190, 40, 60), function()
+UI.button(settingsPanel, "X", UDim2.fromOffset(36, 36), UDim2.new(1, -48, 0, 14), C.red, Color3.fromRGB(190, 40, 60), function()
 	settingsPanel.Visible = false
 end)
 local sList = UI.frame(settingsPanel, UDim2.new(1, -28, 1, -70), UDim2.fromOffset(14, 62), C.white, 1)
@@ -332,7 +332,7 @@ local function toggle(label: string, key: string)
 	end
 	b = UI.button(sList, label, UDim2.new(1, 0, 0, 44), nil, C.green, C.green, function()
 		Hud.settings[key] = not Hud.settings[key]
-		UI.soundOn = Hud.settings.sound
+		UI.setSound(Hud.settings.sound)
 		upd()
 	end)
 	upd()
@@ -396,6 +396,8 @@ local function updTut()
 	end
 	local show = Hud.settings.hints and (not hasPlot or tut < Config.TUT_STEPS) and text ~= nil
 	tutPanel.Visible = show
+	-- сообщения показываем под подсказкой обучения, а не за ней
+	toastHolder.Position = UDim2.new(0.5, -210, 0, show and 194 or 92)
 	if show then
 		tutNum.Text = tostring(hasPlot and tut + 1 or 1)
 		tutText.Text = text

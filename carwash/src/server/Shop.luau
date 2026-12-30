@@ -182,6 +182,12 @@ local function drop(player: Player)
 	local yaw = math.atan2(-ll.X, -ll.Z) + math.pi
 	local rot = math.floor(yaw / (math.pi / 2) + 0.5) % 4
 	release(player)
+	-- коробка сразу встаёт на ближайшее подходящее место
+	local itemId = box:GetAttribute("Item")
+	if Config.Items[itemId] and not Config.Items[itemId].Supply then
+		local nx, nz = Plots.nearestPlace(plot, itemId, x, z, rot)
+		x, z = nx or x, nz or z
+	end
 	box:SetAttribute("Placed", true)
 	box:SetAttribute("X", x)
 	box:SetAttribute("Z", z)
@@ -270,11 +276,12 @@ local function unpack(player: Player, box: Model)
 		Notify.send(player, "Сначала отнеси коробку и поставь её на место", "bad")
 		return
 	end
-	local ok, why = Plots.canPlace(plot, id, x, z, rot, nil)
-	if not ok then
+	local nx, nz, why = Plots.nearestPlace(plot, id, x, z, rot)
+	if not nx or not nz then
 		Notify.send(player, "⚠ " .. Lang.t(why or "Сюда нельзя", player), "bad")
 		return
 	end
+	x, z = nx, nz
 	box:Destroy()
 	removePending(d, id)
 	table.insert(d.items, { i = id, x = x, z = z, r = rot })
