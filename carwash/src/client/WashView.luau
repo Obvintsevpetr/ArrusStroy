@@ -339,7 +339,7 @@ end
 
 local function findCar(root: BasePart): Model?
 	local plots = workspace:FindFirstChild("Plots")
-	if not plots then
+	if not plots or player:GetAttribute("Building") then
 		return nil
 	end
 	local best, bd = nil, math.huge

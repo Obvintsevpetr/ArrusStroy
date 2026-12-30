@@ -1,7 +1,7 @@
 -- Машины клиентов: пять классов. Опора "Root" на земле в центре, перед смотрит в -Z.
 -- На кузове — пятна грязи "Dirt" (атрибут I — номер пятна), их отмывает игрок.
 local Parts = require(script.Parent.Parts)
-local P, cylX, cylY, cylZ = Parts.P, Parts.cylX, Parts.cylY, Parts.cylZ
+local P, cylX, cylY, cylZ, rbox = Parts.P, Parts.cylX, Parts.cylY, Parts.cylZ, Parts.rbox
 
 local CarModels = {}
 
@@ -117,8 +117,11 @@ local function details(m: Model, s: Spec, classId: string, color: Color3, slope:
 	trim(m, Vector3.new(1.5, 0.36, 0.06), CFrame.new(0, s.Y0 + 0.35, -hl - 0.43), Color3.fromRGB(245, 246, 248))
 	trim(m, Vector3.new(s.W * 0.8, 0.14, 0.7), CFrame.new(0, s.Y0 - 0.08, -hl - 0.15), DARK)
 	for side = -1, 1, 2 do
-		trim(m, Vector3.new(1.4, 0.7, 0.1), CFrame.new(side * (hw - 0.8), s.Y0 + s.H * 0.62, -hl - 0.01), DARK)
-		trim(m, Vector3.new(1.3, 0.65, 0.1), CFrame.new(side * (hw - 0.8), s.Y0 + s.H * 0.62, hl + 0.01), DARK)
+		-- круглые оправы фар с хромом
+		cylZ(m, 0.12, 0.78, CFrame.new(side * (hw - 0.95), s.Y0 + s.H * 0.66, -hl - 0.03), chrome, M.Metal, table.clone(TRIM))
+		for i = -1, 1, 2 do
+			cylZ(m, 0.12, 0.62, CFrame.new(side * (hw - 0.95) + i * 0.22, s.Y0 + s.H * 0.66, hl + 0.03), DARK, nil, table.clone(TRIM))
+		end
 		cylZ(m, 0.08, 0.34, CFrame.new(side * (hw - 0.75), s.Y0 + 0.35, -hl - 0.42), Color3.fromRGB(255, 244, 200), M.SmoothPlastic, table.clone(TRIM))
 		-- арки колёс и порог
 		for _, z in ipairs(s.WZ) do
@@ -146,8 +149,8 @@ local function details(m: Model, s: Spec, classId: string, color: Color3, slope:
 	-- салон: сиденья, руль, панель
 	local seat = classId == "sport" and Color3.fromRGB(170, 40, 45) or classId == "limo" and Color3.fromRGB(225, 205, 175) or Color3.fromRGB(95, 90, 90)
 	for side = -1, 1, 2 do
-		trim(m, Vector3.new(1.5, 1.15, 0.4), CFrame.new(side * cw * 0.23, top + 0.5, z0 + 2.3), seat, M.Fabric)
-		trim(m, Vector3.new(0.8, 0.4, 0.3), CFrame.new(side * cw * 0.23, top + 1.2, z0 + 2.35), seat, M.Fabric)
+		Parts.egg(m, Vector3.new(1.6, 1.4, 0.6), CFrame.new(side * cw * 0.23, top + 0.5, z0 + 2.3), seat, M.Fabric, table.clone(TRIM))
+		Parts.egg(m, Vector3.new(0.9, 0.5, 0.35), CFrame.new(side * cw * 0.23, top + 1.25, z0 + 2.35), seat, M.Fabric, table.clone(TRIM))
 	end
 	if classId ~= "sport" then
 		trim(m, Vector3.new(cw - 0.9, 1.1, 0.4), CFrame.new(0, top + 0.5, z1 - 0.6), seat, M.Fabric)
@@ -186,21 +189,27 @@ function CarModels.build(classId: string, color: Color3, spots: number, simple: 
 	m.Name = "Car"
 	local root = Parts.root(m, "Root", Vector3.new(s.W, 1, s.L))
 	local top = s.Y0 + s.H
-	-- кузов
-	local body = P(m, Vector3.new(s.W, s.H, s.L), CFrame.new(0, s.Y0 + s.H / 2, 0), color, M.SmoothPlastic, { Name = "Body", Reflectance = 0.05 })
-	body:SetAttribute("Paint", true)
-	-- скосы спереди и сзади (капот, багажник)
-	P(m, Vector3.new(s.W - 0.2, 0.5, 1.2), CFrame.new(0, top - 0.2, -s.L / 2 + 0.45) * CFrame.Angles(math.rad(-12), 0, 0), color, M.SmoothPlastic, { Name = "Paint" }):SetAttribute("Paint", true)
+	-- кузов со скруглёнными рёбрами (у фоновых машин скруглены только углы)
+	local edges = simple and "vert" or nil
+	local function paint(parts: { BasePart })
+		for _, d in ipairs(parts) do
+			d:SetAttribute("Paint", true)
+		end
+	end
+	local _, bodyParts = rbox(m, Vector3.new(s.W, s.H, s.L), CFrame.new(0, s.Y0 + s.H / 2, 0), color, M.SmoothPlastic, 0.5, { Name = "Body", Reflectance = 0.05 }, edges)
+	paint(bodyParts)
 	-- бамперы
-	P(m, Vector3.new(s.W + 0.15, 0.8, 0.5), CFrame.new(0, s.Y0 + 0.35, -s.L / 2 - 0.15), DARK, M.SmoothPlastic)
-	P(m, Vector3.new(s.W + 0.15, 0.8, 0.5), CFrame.new(0, s.Y0 + 0.35, s.L / 2 + 0.15), DARK, M.SmoothPlastic)
+	rbox(m, Vector3.new(s.W + 0.2, 0.75, 0.9), CFrame.new(0, s.Y0 + 0.35, -s.L / 2 + 0.05), DARK, M.SmoothPlastic, 0.36, nil, edges)
+	rbox(m, Vector3.new(s.W + 0.2, 0.75, 0.9), CFrame.new(0, s.Y0 + 0.35, s.L / 2 - 0.05), DARK, M.SmoothPlastic, 0.36, nil, edges)
 	-- решётка и фары
 	P(m, Vector3.new(s.W * 0.45, 0.6, 0.1), CFrame.new(0, s.Y0 + s.H * 0.55, -s.L / 2 - 0.02), DARK, M.Metal)
 	for side = -1, 1, 2 do
-		P(m, Vector3.new(1.2, 0.5, 0.12), CFrame.new(side * (s.W / 2 - 0.8), s.Y0 + s.H * 0.62, -s.L / 2 - 0.03), Color3.fromRGB(255, 252, 230), M.Neon, { Name = "Headlight" })
-		P(m, Vector3.new(1.1, 0.45, 0.12), CFrame.new(side * (s.W / 2 - 0.8), s.Y0 + s.H * 0.62, s.L / 2 + 0.03), Color3.fromRGB(230, 30, 40), M.Neon, { Name = "Taillight" })
+		local lx, ly = side * (s.W / 2 - 0.95), s.Y0 + s.H * 0.66
+		cylZ(m, 0.14, 0.62, CFrame.new(lx, ly, -s.L / 2 - 0.05), Color3.fromRGB(255, 252, 230), M.Neon, { Name = "Headlight" })
+		cylZ(m, 0.14, 0.5, CFrame.new(lx - 0.22 * side, ly, s.L / 2 + 0.05), Color3.fromRGB(230, 30, 40), M.Neon, { Name = "Taillight" })
+		cylZ(m, 0.14, 0.5, CFrame.new(lx + 0.22 * side, ly, s.L / 2 + 0.05), Color3.fromRGB(230, 30, 40), M.Neon, { Name = "Taillight" })
 		-- зеркала
-		P(m, Vector3.new(0.5, 0.35, 0.5), CFrame.new(side * (s.W / 2 + 0.25), top + 0.5, s.CZ - s.CL / 2 + 0.6), color, M.SmoothPlastic)
+		Parts.egg(m, Vector3.new(0.62, 0.46, 0.5), CFrame.new(side * (s.W / 2 + 0.2), top + 0.5, s.CZ - s.CL / 2 + 0.6), color, M.SmoothPlastic)
 	end
 	-- салон: стекло и крыша
 	local cw = s.CW or (s.W - 0.6)
@@ -213,8 +222,8 @@ function CarModels.build(classId: string, color: Color3, spots: number, simple: 
 	if slope[2] > 0 then
 		Parts.wedge(m, inset + Vector3.new(0, 0, slope[2]), CFrame.new(0, top + s.CH / 2, s.CZ + s.CL / 2 + slope[2] / 2) * CFrame.Angles(0, math.pi, 0), GLASS, M.Glass, { Name = "Glass", Transparency = 0.35, Reflectance = 0.15 })
 	end
-	local roof = P(m, Vector3.new(cw + 0.1, 0.3, s.CL - 0.4), CFrame.new(0, top + s.CH + 0.02, s.CZ), color, M.SmoothPlastic, { Name = "Roof" })
-	roof:SetAttribute("Paint", true)
+	local _, roofParts = rbox(m, Vector3.new(cw + 0.14, 0.46, s.CL - 0.1), CFrame.new(0, top + s.CH - 0.06, s.CZ), color, M.SmoothPlastic, simple and 0.45 or 0.22, { Name = "Roof" }, edges)
+	paint(roofParts)
 	-- стойки
 	for side = -1, 1, 2 do
 		for _, z in ipairs({ s.CZ - s.CL / 2 + 0.15, s.CZ + s.CL / 2 - 0.15 }) do
@@ -230,7 +239,7 @@ function CarModels.build(classId: string, color: Color3, spots: number, simple: 
 		end
 	end
 	if s.Spoiler then
-		P(m, Vector3.new(s.W - 0.6, 0.15, 1.1), CFrame.new(0, top + 0.95, s.L / 2 - 0.6), DARK, M.SmoothPlastic)
+		rbox(m, Vector3.new(s.W - 0.6, 0.18, 1.1), CFrame.new(0, top + 0.95, s.L / 2 - 0.6), DARK, M.SmoothPlastic, 0.4, nil, "vert")
 		for side = -1, 1, 2 do
 			P(m, Vector3.new(0.2, 0.9, 0.3), CFrame.new(side * (s.W / 2 - 0.8), top + 0.45, s.L / 2 - 0.6), DARK, M.SmoothPlastic)
 		end

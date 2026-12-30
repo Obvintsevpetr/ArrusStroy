@@ -7,6 +7,7 @@ local Config = require(Shared.Config)
 local ItemModels = require(Shared.ItemModels)
 local Remotes = require(Shared.Remotes)
 local Lang = require(Shared.Lang)
+local Placement = require(Shared.Placement)
 local Plots = require(script.Parent.Plots)
 local Data = require(script.Parent.Data)
 local Notify = require(script.Parent.Notify)
@@ -15,6 +16,7 @@ local Climate = require(script.Parent.Climate)
 local Shop = {}
 
 local FLOOR = Plots.FLOOR
+local BOX_Y = ItemModels.BOX_H / 2 -- центр коробки над полом
 local carrying: { [Player]: Model } = {}
 
 -- события для туториала и квестов
@@ -23,6 +25,7 @@ Shop.hooks = {
 	picked = nil :: ((Player, string) -> ())?,
 	dropped = nil :: ((Player, string, number) -> ())?,
 	unpacked = nil :: ((Player, string, number) -> ())?,
+	moved = nil :: ((Player, string, number) -> ())?,
 	bay = nil :: ((Player, number) -> ())?,
 }
 Shop.onBays = nil :: ((any) -> ())?
@@ -102,12 +105,12 @@ function Shop.createBox(plot: any, id: string): Model
 	local dv = Config.DELIVERY
 	local x = dv.X - 3.4 + (n % 3) * 3.4
 	local z = dv.Z - 3.4 + math.floor(n / 3) * 3.4
-	box:PivotTo(Plots.cfAt(plot, x, z, 0, FLOOR + 1.1 + 6))
+	box:PivotTo(Plots.cfAt(plot, x, z, 0, FLOOR + BOX_Y + 6))
 	box.Parent = plot.boxes
 	-- коробка мягко «падает» на площадку
 	task.spawn(function()
 		for k = 1, 12 do
-			box:PivotTo(Plots.cfAt(plot, x, z, 0, FLOOR + 1.1 + 6 * (1 - k / 12) ^ 2))
+			box:PivotTo(Plots.cfAt(plot, x, z, 0, FLOOR + BOX_Y + 6 * (1 - k / 12) ^ 2))
 			task.wait(0.03)
 		end
 	end)
@@ -128,7 +131,8 @@ local function carry(player: Player, box: Model)
 	box:SetAttribute("Placed", false)
 	setBoxPhysics(box, true)
 	local r = box.PrimaryPart :: BasePart
-	r.CFrame = root.CFrame * CFrame.new(0, 0.4, -2.4)
+	-- коробка между ладонями: руки вперёд выставляет клиент (Carry)
+	r.CFrame = root.CFrame * CFrame.new(0, 0.35, -1.75)
 	local w = Instance.new("WeldConstraint")
 	w.Name = "CarryWeld"
 	w.Part0 = root
@@ -173,36 +177,23 @@ local function drop(player: Player)
 		return
 	end
 	local look = root.CFrame.LookVector
-	local pos = root.Position + Vector3.new(look.X, 0, look.Z).Unit * 3.6
+	local pos = root.Position + Vector3.new(look.X, 0, look.Z).Unit * 3
 	local l = Plots.toLocal(plot, pos)
 	local x = math.floor(l.X * 2 + 0.5) / 2
 	local z = math.floor(l.Z * 2 + 0.5) / 2
-	-- поворот предмета: лицом к игроку
+	-- этикеткой к игроку
 	local ll = plot.cf:VectorToObjectSpace(look)
 	local yaw = math.atan2(-ll.X, -ll.Z) + math.pi
 	local rot = math.floor(yaw / (math.pi / 2) + 0.5) % 4
 	release(player)
-	-- коробка сразу встаёт на ближайшее подходящее место
-	local itemId = box:GetAttribute("Item")
-	if Config.Items[itemId] and not Config.Items[itemId].Supply then
-		local nx, nz = Plots.nearestPlace(plot, itemId, x, z, rot)
-		x, z = nx or x, nz or z
-	end
 	box:SetAttribute("Placed", true)
 	box:SetAttribute("X", x)
 	box:SetAttribute("Z", z)
 	box:SetAttribute("R", rot)
 	setBoxPhysics(box, false)
-	box:PivotTo(Plots.cfAt(plot, x, z, rot, FLOOR + 1.1))
+	box:PivotTo(Plots.cfAt(plot, x, z, rot, FLOOR + BOX_Y))
 	box.Parent = plot.boxes
 	local id = box:GetAttribute("Item")
-	-- подсказка, можно ли тут распаковать
-	if Config.Items[id] and not Config.Items[id].Supply then
-		local ok, why = Plots.canPlace(plot, id, x, z, rot, nil)
-		if not ok and why then
-			Notify.send(player, "⚠ " .. Lang.t(why, player), "bad")
-		end
-	end
 	if Shop.hooks.dropped then
 		Shop.hooks.dropped(player, id, Plots.bayAt(plot, x, z))
 	end
@@ -217,38 +208,52 @@ local function removePending(d: any, id: string)
 	end
 end
 
--- Предмету — кнопка «Переставить» (взять обратно в коробку)
 function Shop.attachItem(plot: any, m: Model)
-	local root = m.PrimaryPart
-	if not root then
-		return
+	if m.PrimaryPart then
+		Climate.attach(plot, m)
 	end
-	Climate.attach(plot, m)
-	local it = Config.Items[m:GetAttribute("Id")]
-	local p = prompt(root, "Move", Lang.t("Переставить", plot.owner), Lang.t(it and it.Name or "", plot.owner), 0.9, Enum.KeyCode.R)
-	p.MaxActivationDistance = 8
-	p.Style = Enum.ProximityPromptStyle.Default
-	p.Triggered:Connect(function(player)
-		if player ~= plot.owner or carrying[player] or not m.Parent then
-			return
+end
+
+-- Режим строительства: хозяин передвинул предмет. Проверяем место ещё раз на сервере.
+local function moveItem(player: Player, m: any, x: any, z: any, rot: any): (boolean, string?)
+	local plot = plotOf(player)
+	local d = Data.get(player)
+	if not plot or not d or typeof(m) ~= "Instance" or not m:IsA("Model") or m.Parent ~= plot.items then
+		return false, nil
+	end
+	if type(x) ~= "number" or type(z) ~= "number" or type(rot) ~= "number" or x ~= x or z ~= z or rot ~= rot then
+		return false, nil
+	end
+	if math.abs(x) > 500 or math.abs(z) > 500 or math.abs(rot) > 100 then
+		return false, nil
+	end
+	rot = math.floor(rot) % 4
+	local id = m:GetAttribute("Id")
+	x, z = Placement.snap(id, x, z, rot)
+	local ok, why = Plots.canPlace(plot, id, x, z, rot, m)
+	if not ok then
+		return false, why
+	end
+	local ox, oz = m:GetAttribute("X"), m:GetAttribute("Z")
+	for _, rec in ipairs(d.items) do
+		if rec.i == id and rec.x == ox and rec.z == oz then
+			rec.x, rec.z, rec.r = x, z, rot
+			break
 		end
-		local d = Data.get(player)
-		local id, x, z = m:GetAttribute("Id"), m:GetAttribute("X"), m:GetAttribute("Z")
-		for i, rec in ipairs(d.items) do
-			if rec.i == id and rec.x == x and rec.z == z then
-				table.remove(d.items, i)
-				break
-			end
-		end
-		table.insert(d.pending, id)
-		m:Destroy()
-		local box = Shop.createBox(plot, id)
-		carry(player, box)
-		syncStock(player)
-		if Shop.onBays then
-			Shop.onBays(plot)
-		end
-	end)
+	end
+	local bay = Plots.bayAt(plot, x, z)
+	m:SetAttribute("X", x)
+	m:SetAttribute("Z", z)
+	m:SetAttribute("R", rot)
+	m:SetAttribute("Bay", bay)
+	m:PivotTo(Plots.cfAt(plot, x, z, rot))
+	if Shop.onBays then
+		Shop.onBays(plot)
+	end
+	if Shop.hooks.moved then
+		Shop.hooks.moved(player, id, bay)
+	end
+	return true, nil
 end
 
 local function unpack(player: Player, box: Model)
@@ -312,6 +317,9 @@ local function unpack(player: Player, box: Model)
 	end
 	if Shop.hooks.unpacked then
 		Shop.hooks.unpacked(player, id, Plots.bayAt(plot, x, z))
+	end
+	if it.Bay and Plots.bayAt(plot, x, z) == 0 then
+		Notify.send(player, "Оборудование работает только в боксе — передвинь его кнопкой 🔨 Стройка", "bad")
 	end
 end
 
@@ -435,6 +443,10 @@ function Shop.start()
 			drop(player)
 		end
 	end)
+	Remotes.func("Build").OnServerInvoke = function(player, m, x, z, rot)
+		local ok, msg = moveItem(player, m, x, z, rot)
+		return ok, msg and Lang.t(msg, player) or nil
+	end
 	-- кнопки коробок
 	game:GetService("ProximityPromptService").PromptTriggered:Connect(function(pr, player)
 		local box = pr:FindFirstAncestorOfClass("Model")

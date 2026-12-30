@@ -56,6 +56,7 @@ Shop.hooks.bought = Progress.onBought
 Shop.hooks.picked = Progress.onPicked
 Shop.hooks.dropped = Progress.onDropped
 Shop.hooks.unpacked = Progress.onUnpacked
+Shop.hooks.moved = Progress.onMoved
 Shop.hooks.bay = function(player)
 	Progress.check(player)
 end

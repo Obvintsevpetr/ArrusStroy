@@ -6,6 +6,7 @@ local Config = require(Shared.Config)
 local Parts = require(Shared.Parts)
 local ItemModels = require(Shared.ItemModels)
 local Lang = require(Shared.Lang)
+local Placement = require(Shared.Placement)
 local P = Parts.P
 
 local Plots = {}
@@ -90,9 +91,10 @@ end
 
 local function arch(parent: Instance, x: number, z: number, text: string, color: Color3)
 	for side = -1, 1, 2 do
-		P(parent, Vector3.new(0.8, 10, 0.8), CFrame.new(x + side * 6, FLOOR + 5, z), WHITE, M.SmoothPlastic)
+		Parts.cylY(parent, 10, 0.9, CFrame.new(x + side * 6, FLOOR + 5, z), WHITE, M.SmoothPlastic)
+		Parts.cylY(parent, 0.5, 1.6, CFrame.new(x + side * 6, FLOOR + 0.25, z), color, M.SmoothPlastic)
 	end
-	local board = P(parent, Vector3.new(13, 2.2, 0.5), CFrame.new(x, FLOOR + 10.6, z), color, M.SmoothPlastic)
+	local board = Parts.plate(parent, Vector3.new(13.6, 2.4, 0.6), CFrame.new(x, FLOOR + 10.6, z), color, M.SmoothPlastic, 1.1)
 	Parts.text(board, Enum.NormalId.Front, text, WHITE)
 	Parts.text(board, Enum.NormalId.Back, text, WHITE)
 end
@@ -131,7 +133,15 @@ local function office(parent: Instance): (BasePart, BasePart)
 	P(reg, Vector3.new(1, 0.15, 1), CFrame.new(x0 + 0.5, FLOOR + 4.6, 13), Color3.fromRGB(200, 200, 205), M.Metal)
 	-- крыша и вывеска
 	rect(m, x0 - 0.5, z0 - 0.5, x1 + 0.5, z1 + 0.5, FLOOR + h, 0.8, Color3.fromRGB(240, 240, 245), M.Concrete)
-	local sign = P(m, Vector3.new(16, 3.2, 0.5), CFrame.new((x0 + x1) / 2, FLOOR + h + 2.4, z0 + 0.4), Color3.fromRGB(20, 120, 210), M.SmoothPlastic)
+	local sign = Parts.plate(m, Vector3.new(16, 3.4, 0.6), CFrame.new((x0 + x1) / 2, FLOOR + h + 2.7, z0 + 0.4), Color3.fromRGB(20, 120, 210), M.SmoothPlastic, 1.6)
+	-- круглые колонны на углах прячут острые углы стен и крыши
+	for _, cx in ipairs({ x0, x1 }) do
+		for _, cz in ipairs({ z0, z1 }) do
+			Parts.cylY(m, h + 1.6, 1.7, CFrame.new(cx, FLOOR + (h + 1.6) / 2, cz), WHITE, M.SmoothPlastic, { CanCollide = false })
+			Parts.cylY(m, 0.6, 1.95, CFrame.new(cx, FLOOR + h + 1.3, cz), TEAL, M.SmoothPlastic, { CanCollide = false })
+			Parts.ball(m, 1.5, CFrame.new(cx, FLOOR + h + 1.7, cz), TEAL, M.SmoothPlastic, { CanCollide = false })
+		end
+	end
 	Parts.text(sign, Enum.NormalId.Front, "💧 CAR WASH", WHITE)
 	P(m, Vector3.new(16.3, 0.2, 0.6), CFrame.new((x0 + x1) / 2, FLOOR + h + 0.75, z0 + 0.4), Color3.fromRGB(80, 255, 240), M.Neon)
 	-- внутри: стол и стеллаж
@@ -223,7 +233,7 @@ function Plots.buildBay(plot: Plot, k: number)
 	-- столбы и навес
 	for _, sx in ipairs({ -hw + 0.5, hw - 0.5 }) do
 		for _, sz in ipairs({ z0 + 0.5, z1 - 0.5 }) do
-			rect(m, x + sx - 0.5, sz - 0.5, x + sx + 0.5, sz + 0.5, FLOOR, 13, Color3.fromRGB(214, 220, 228), M.SmoothPlastic, { Name = "Post" })
+			Parts.cylY(m, 13, 1.1, CFrame.new(x + sx, FLOOR + 6.5, sz), Color3.fromRGB(214, 220, 228), M.SmoothPlastic, { Name = "Post" })
 		end
 	end
 	local roof = rect(m, x - hw - 0.2, z0 - 0.6, x + hw + 0.2, z1 + 0.6, FLOOR + 13, 0.7, Color3.fromRGB(235, 240, 245), M.SmoothPlastic, { Name = "BayRoof" })
@@ -235,7 +245,7 @@ function Plots.buildBay(plot: Plot, k: number)
 	light.Angle = 120
 	light.Color = Color3.fromRGB(235, 245, 255)
 	light.Parent = roof
-	local num = rect(m, x - 3, z0 - 0.75, x + 3, z0 - 0.55, FLOOR + 10.1, 2, Color3.fromRGB(20, 120, 210), M.SmoothPlastic)
+	local num = Parts.plate(m, Vector3.new(6.2, 2.1, 0.24), CFrame.new(x, FLOOR + 11.1, z0 - 0.7), Color3.fromRGB(20, 120, 210), M.SmoothPlastic, 1)
 	Parts.text(num, Enum.NormalId.Front, Lang.t("БОКС", plot.owner) .. " " .. k, WHITE)
 	-- ---- отделка бокса ----
 	local soft = { CanCollide = false, CanQuery = false, CastShadow = false }
@@ -251,7 +261,7 @@ function Plots.buildBay(plot: Plot, k: number)
 	for _, sx in ipairs({ -hw + 0.5, hw - 0.5 }) do
 		for _, sz in ipairs({ z0 + 0.5, z1 - 0.5 }) do
 			for i = 0, 3 do
-				rect(m, x + sx - 0.58, sz - 0.58, x + sx + 0.58, sz + 0.58, FLOOR + i * 0.7, 0.7, i % 2 == 0 and Color3.fromRGB(255, 205, 40) or Color3.fromRGB(35, 36, 42), M.SmoothPlastic, table.clone(soft))
+				Parts.cylY(m, 0.7, 1.35, CFrame.new(x + sx, FLOOR + 0.35 + i * 0.7, sz), i % 2 == 0 and Color3.fromRGB(255, 205, 40) or Color3.fromRGB(35, 36, 42), M.SmoothPlastic, table.clone(soft))
 			end
 		end
 	end
@@ -327,20 +337,22 @@ local function buildBase(plot: Plot)
 	-- зона ожидания
 	local w = Config.WAIT_SPOT
 	rect(m, w.X - 9, w.Z - 6, w.X + 9, w.Z + 6, FLOOR, 0.08, Color3.fromRGB(235, 225, 205), M.Slate, { CanCollide = false })
-	local ws = P(m, Vector3.new(6, 1.4, 0.3), CFrame.new(w.X, FLOOR + 3, w.Z + 6.2), Color3.fromRGB(20, 120, 210))
+	local ws = Parts.plate(m, Vector3.new(6.2, 1.5, 0.3), CFrame.new(w.X, FLOOR + 3, w.Z + 6.2), Color3.fromRGB(20, 120, 210), nil, 0.7)
 	Parts.text(ws, Enum.NormalId.Front, Lang.t("Зона ожидания"), WHITE)
-	P(m, Vector3.new(0.3, 3, 0.3), CFrame.new(w.X, FLOOR + 1.2, w.Z + 6.2), WHITE)
+	Parts.cylY(m, 2.4, 0.3, CFrame.new(w.X, FLOOR + 1.2, w.Z + 6.2), WHITE)
 	-- площадка доставки
 	local dv = Config.DELIVERY
 	rect(m, dv.X - 6, dv.Z - 6, dv.X + 6, dv.Z + 6, FLOOR, 0.08, Color3.fromRGB(255, 205, 60), M.SmoothPlastic, { CanCollide = false })
 	rect(m, dv.X - 5.4, dv.Z - 5.4, dv.X + 5.4, dv.Z + 5.4, FLOOR, 0.1, Color3.fromRGB(60, 62, 68), M.Asphalt, { CanCollide = false })
-	local ds = P(m, Vector3.new(7, 1.6, 0.3), CFrame.new(dv.X, FLOOR + 3.6, dv.Z - 6.3), Color3.fromRGB(255, 160, 40))
+	local ds = Parts.plate(m, Vector3.new(7.2, 1.7, 0.3), CFrame.new(dv.X, FLOOR + 3.6, dv.Z - 6.3), Color3.fromRGB(255, 160, 40), nil, 0.8)
 	Parts.text(ds, Enum.NormalId.Front, Lang.t("📦 Доставка"), WHITE)
-	P(m, Vector3.new(0.3, 3.6, 0.3), CFrame.new(dv.X, FLOOR + 1.5, dv.Z - 6.3), WHITE)
+	Parts.cylY(m, 2.8, 0.3, CFrame.new(dv.X, FLOOR + 1.4, dv.Z - 6.3), WHITE)
 	-- вывеска хозяина у дороги
-	local pylon = P(m, Vector3.new(1.4, 18, 1.4), CFrame.new(-30, FLOOR + 9, 1.5), WHITE, M.SmoothPlastic, { Name = "Pylon" })
-	local board = P(m, Vector3.new(16, 6, 1), CFrame.new(-30, FLOOR + 18, 1.5), Color3.fromRGB(20, 120, 210), M.SmoothPlastic, { Name = "OwnerBoard" })
-	P(m, Vector3.new(16.4, 0.3, 1.2), CFrame.new(-30, FLOOR + 21.1, 1.5), Color3.fromRGB(80, 255, 240), M.Neon)
+	local pylon = Parts.cylY(m, 16, 1.5, CFrame.new(-30, FLOOR + 8, 1.5), WHITE, M.SmoothPlastic, { Name = "Pylon" })
+	Parts.cylY(m, 0.8, 3, CFrame.new(-30, FLOOR + 0.4, 1.5), TEAL, M.SmoothPlastic)
+	Parts.plate(m, Vector3.new(16.9, 6.9, 0.7), CFrame.new(-30, FLOOR + 18, 1.5), Color3.fromRGB(80, 255, 240), M.Neon, 2.4)
+	local board = Parts.plate(m, Vector3.new(16.2, 6.2, 1), CFrame.new(-30, FLOOR + 18, 1.5), Color3.fromRGB(20, 120, 210), M.SmoothPlastic, 2.1)
+	board.Name = "OwnerBoard"
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Front
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
@@ -460,101 +472,22 @@ function Plots.setSign(plot: Plot, name: string?, stars: number?)
 end
 
 -- ---------------- расстановка предметов ----------------
--- занятое предметом место (локальный прямоугольник)
-function Plots.footprint(id: string, x: number, z: number, rot: number): { number }
-	local it = Config.Items[id]
-	local s = it and it.Size or Vector2.new(2, 2)
-	local sx, sz = s.X, s.Y
-	if rot % 2 == 1 then
-		sx, sz = sz, sx
-	end
-	return { x - sx / 2, z - sz / 2, x + sx / 2, z + sz / 2 }
-end
-
-local function overlap(a: { number }, b: { number }): boolean
-	return a[1] < b[3] and a[3] > b[1] and a[2] < b[4] and a[4] > b[2]
-end
+-- правила общие с клиентом (режим строительства) — модуль Placement
+Plots.footprint = Placement.footprint
 
 -- В каком боксе стоит точка (0 — не в боксе)
 function Plots.bayAt(plot: Plot, x: number, z: number): number
-	for k = 1, plot.bayCount do
-		local bx = Config.bayX(k)
-		if math.abs(x - bx) < Config.BAY_W / 2 and z > Config.BAY_Z0 and z < Config.BAY_Z1 then
-			return k
-		end
-	end
-	return 0
+	return Placement.bayAt(plot.bayCount, x, z)
 end
 
 -- Можно ли поставить предмет. Возвращает ok и причину.
 function Plots.canPlace(plot: Plot, id: string, x: number, z: number, rot: number, ignore: Model?): (boolean, string?)
-	local fp = Plots.footprint(id, x, z, rot)
-	local hw = Config.PLOT_W / 2 - 1.5
-	if fp[1] < -hw or fp[3] > hw or fp[2] < 1 or fp[4] > Config.PLOT_D - 1 then
-		return false, "Слишком близко к краю участка"
-	end
-	for _, r in ipairs(Config.driveZones(plot.bayCount)) do
-		if overlap(fp, r) then
-			return false, "Здесь ездят машины — поставь сбоку"
-		end
-	end
-	-- столбы по углам и линии стен боксов
-	for k = 1, Config.BAYS + 1 do
-		local wx = Config.bayX(1) - Config.BAY_W / 2 + (k - 1) * Config.BAY_W
-		if overlap(fp, { wx - 1, Config.BAY_Z0 - 0.5, wx + 1, Config.BAY_Z0 + 1.5 }) or overlap(fp, { wx - 1, Config.BAY_Z1 - 1.5, wx + 1, Config.BAY_Z1 + 0.5 }) then
-			return false, "Мешает столб бокса"
-		end
-		if overlap(fp, { wx - 0.4, Config.BAY_Z0, wx + 0.4, Config.BAY_Z1 }) then
-			return false, "Здесь проходит стена бокса"
-		end
-	end
-	for _, other in ipairs(plot.items:GetChildren()) do
-		if other ~= ignore then
-			local oid, ox, oz, orot = other:GetAttribute("Id"), other:GetAttribute("X"), other:GetAttribute("Z"), other:GetAttribute("R")
-			if oid and overlap(fp, Plots.footprint(oid, ox, oz, orot)) then
-				return false, "Мешает другой предмет"
-			end
-		end
-	end
-	local it = Config.Items[id]
-	if it and it.Bay and Plots.bayAt(plot, x, z) == 0 then
-		return false, "Это оборудование ставится в бокс (сбоку от машины)"
-	end
-	return true, nil
+	return Placement.canPlace(plot.bayCount, plot.items, id, x, z, rot, ignore)
 end
 
--- Сдвиги для подбора места: от ближних к дальним, шаг полстада
-local NUDGES = {} :: { Vector2 }
-for ix = -12, 12 do
-	for iz = -12, 12 do
-		table.insert(NUDGES, Vector2.new(ix / 2, iz / 2))
-	end
-end
-table.sort(NUDGES, function(a, b)
-	if a.Magnitude ~= b.Magnitude then
-		return a.Magnitude < b.Magnitude
-	end
-	return a.X ~= b.X and a.X < b.X or a.X == b.X and a.Y < b.Y
-end)
-
--- Ближайшее подходящее место, чтобы игроку не нужно было целиться до полшага.
--- Оборудование бокса ищет место в пределах 6, остальное — в пределах 2.
+-- Ближайшее свободное место: оборудование сначала ищет место в боксе рядом, потом где угодно рядом.
 function Plots.nearestPlace(plot: Plot, id: string, x: number, z: number, rot: number): (number?, number?, string?)
-	local ok, why = Plots.canPlace(plot, id, x, z, rot, nil)
-	if ok then
-		return x, z, nil
-	end
-	local it = Config.Items[id]
-	local limit = it and it.Bay and 6 or 2
-	for _, n in ipairs(NUDGES) do
-		if n.Magnitude > limit then
-			break
-		end
-		if Plots.canPlace(plot, id, x + n.X, z + n.Y, rot, nil) then
-			return x + n.X, z + n.Y, nil
-		end
-	end
-	return nil, nil, why
+	return Placement.nearest(plot.bayCount, plot.items, id, x, z, rot, nil)
 end
 
 -- Поставить модель предмета на участок

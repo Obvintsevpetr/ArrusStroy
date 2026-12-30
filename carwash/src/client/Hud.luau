@@ -18,6 +18,7 @@ local player = Players.LocalPlayer
 local gui = UI.gui
 
 Hud.onTablet = nil :: (() -> ())?
+Hud.onBuild = nil :: (() -> ())?
 Hud.settings = { autoFP = true, sound = true, hints = true }
 
 -- ---------------- всплывающие сообщения ----------------
@@ -192,7 +193,7 @@ workspace:GetAttributeChangedSignal("Temp"):Connect(updTemp)
 updTemp()
 
 -- ---------------- кнопки ----------------
-local left = UI.frame(gui, UDim2.new(0, 90, 0, 290), UDim2.new(0, 14, 0.5, -210), C.white, 1)
+local left = UI.frame(gui, UDim2.new(0, 90, 0, 380), UDim2.new(0, 14, 0.5, -230), C.white, 1)
 UI.list(left, 8)
 
 local questPanel: Frame
@@ -207,6 +208,16 @@ questHolder.Visible = false
 UI.round(left, "🏠", "Домой", 66, UDim2.new(), Color3.fromRGB(120, 230, 160), Color3.fromRGB(30, 170, 100), function()
 	Remotes.event("Home"):FireServer()
 end)
+local _, buildHolder = UI.round(left, "🔨", "Стройка [B]", 66, UDim2.new(), Color3.fromRGB(255, 190, 120), Color3.fromRGB(235, 110, 60), function()
+	if Hud.onBuild then
+		Hud.onBuild()
+	end
+end)
+buildHolder.Visible = false
+player:GetAttributeChangedSignal("Plot"):Connect(function()
+	buildHolder.Visible = player:GetAttribute("Plot") ~= nil
+end)
+buildHolder.Visible = player:GetAttribute("Plot") ~= nil
 UI.round(left, "⚙️", "Настройки", 66, UDim2.new(), Color3.fromRGB(190, 205, 225), Color3.fromRGB(110, 130, 160), function()
 	questPanel.Visible = false
 	settingsPanel.Visible = not settingsPanel.Visible
@@ -394,7 +405,7 @@ local function updTut()
 	if not hasPlot then
 		text = "Выбери себе мойку: подойди к синей вывеске «Свободный участок» и нажми E"
 	end
-	local show = Hud.settings.hints and (not hasPlot or tut < Config.TUT_STEPS) and text ~= nil
+	local show = Hud.settings.hints and (not hasPlot or tut < Config.TUT_STEPS) and text ~= nil and not player:GetAttribute("Building")
 	tutPanel.Visible = show
 	-- сообщения показываем под подсказкой обучения, а не за ней
 	toastHolder.Position = UDim2.new(0.5, -210, 0, show and 194 or 92)
@@ -411,6 +422,7 @@ player:GetAttributeChangedSignal("Tut"):Connect(function()
 	UI.tween(sc, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
 end)
 player:GetAttributeChangedSignal("TutText"):Connect(updTut)
+player:GetAttributeChangedSignal("Building"):Connect(updTut)
 player:GetAttributeChangedSignal("Plot"):Connect(updTut)
 updTut()
 

@@ -17,8 +17,8 @@ Progress.TUT = {
 	{ Text = "Выбери себе мойку: подойди к синей вывеске «Свободный участок» и нажми E", Target = "plot" },
 	{ Text = "Открой планшет (кнопка внизу или клавиша Q) → Магазин → купи «Аппарат высокого давления»", Target = "tablet" },
 	{ Text = "Коробка приехала на жёлтую площадку доставки. Подойди и возьми её (E)", Target = "delivery" },
-	{ Text = "Отнеси коробку в БОКС 1 и поставь сбоку от жёлтой линии (кнопка «Поставить» или G)", Target = "bay" },
-	{ Text = "Распакуй коробку (F) — аппарат встанет прямо там", Target = "box" },
+	{ Text = "Отнеси коробку в БОКС 1 и нажми «Положить» (G) сбоку от жёлтой линии", Target = "bay" },
+	{ Text = "Распакуй коробку (F). Потом предмет можно двигать кнопкой 🔨 Стройка", Target = "box" },
 	{ Text = "Теперь купи «Пеногенератор» и «Стойку с тряпками» и так же поставь их в бокс", Target = "tablet" },
 	{ Text = "Бокс готов! Жди первую машину. Подойди к ней — инструмент сам появится в руках. Мой пятна по этапам", Target = "car" },
 	{ Text = "Водитель пошёл платить. Подойди к кассе в офисе и прими оплату (E)", Target = "register" },
@@ -256,6 +256,15 @@ end
 function Progress.onDropped(player: Player, _id: string, bay: number)
 	if bay > 0 then
 		advance(player, 3)
+	end
+end
+
+-- передвинул предмет в режиме строительства: вдруг бокс теперь собран
+function Progress.onMoved(player: Player, _id: string, _bay: number)
+	local d = Data.get(player)
+	local plot = Plots.byOwner[player]
+	if d and d.tut == 5 and plot and Plots.bayReady(plot, 1) then
+		advance(player, 5)
 	end
 end
 
