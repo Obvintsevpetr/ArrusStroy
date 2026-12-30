@@ -6,6 +6,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Parts = require(Shared.Parts)
 local ItemModels = require(Shared.ItemModels)
+local City = require(script.Parent.City)
 local P = Parts.P
 
 local World = {}
@@ -74,46 +75,49 @@ local function build(): Folder
 	local f = Instance.new("Folder")
 	f.Name = "City"
 	f.Parent = workspace
-	local span = Config.PLOT_SPACING * 3 + 220
-	local half = span / 2
+	local half = 1000
+	local span = half * 2
 	local roadHalf = Config.ROAD_HALF
 	local sw = Config.SIDEWALK
 	-- земля
-	P(f, Vector3.new(span + 400, 2, 700), CFrame.new(0, -1.05, 0), GRASS, M.Grass, { Name = "Ground" })
+	P(f, Vector3.new(2040, 2, 1000), CFrame.new(0, -1.05, 0), GRASS, M.Grass, { Name = "Ground" })
 	-- дорога
-	P(f, Vector3.new(span + 400, 0.4, roadHalf * 2), CFrame.new(0, 0.05, 0), ASPHALT, M.Asphalt, { Name = "Road" })
+	P(f, Vector3.new(span, 0.4, roadHalf * 2), CFrame.new(0, 0.05, 0), ASPHALT, M.Asphalt, { Name = "Road" })
 	-- разметка: сплошная по центру, пунктир по полосам
-	P(f, Vector3.new(span + 400, 0.42, 0.35), CFrame.new(0, 0.06, 0.35), Color3.fromRGB(255, 205, 60), M.SmoothPlastic, { CanCollide = false })
-	P(f, Vector3.new(span + 400, 0.42, 0.35), CFrame.new(0, 0.06, -0.35), Color3.fromRGB(255, 205, 60), M.SmoothPlastic, { CanCollide = false })
-	for x = -half - 200, half + 200, 14 do
+	P(f, Vector3.new(span, 0.42, 0.35), CFrame.new(0, 0.06, 0.35), Color3.fromRGB(255, 205, 60), M.SmoothPlastic, { CanCollide = false })
+	P(f, Vector3.new(span, 0.42, 0.35), CFrame.new(0, 0.06, -0.35), Color3.fromRGB(255, 205, 60), M.SmoothPlastic, { CanCollide = false })
+	for x = -half, half, 14 do
 		for _, z in ipairs({ -roadHalf + 0.6, roadHalf - 0.6 }) do
 			P(f, Vector3.new(6, 0.42, 0.3), CFrame.new(x, 0.06, z), LINE, M.SmoothPlastic, { CanCollide = false })
 		end
 	end
 	-- тротуары и бордюры
 	for side = -1, 1, 2 do
-		P(f, Vector3.new(span + 400, 0.7, sw), CFrame.new(0, 0.2, side * (roadHalf + sw / 2)), SIDEWALK, M.Concrete, { Name = "Sidewalk" })
-		P(f, Vector3.new(span + 400, 0.75, 0.5), CFrame.new(0, 0.22, side * (roadHalf + 0.25)), Color3.fromRGB(235, 235, 230), M.Concrete)
+		P(f, Vector3.new(span, 0.7, sw), CFrame.new(0, 0.2, side * (roadHalf + sw / 2)), SIDEWALK, M.Concrete, { Name = "Sidewalk" })
+		P(f, Vector3.new(span, 0.75, 0.5), CFrame.new(0, 0.22, side * (roadHalf + 0.25)), Color3.fromRGB(235, 235, 230), M.Concrete)
 	end
 	-- пальмы вдоль тротуара (между участками)
 	local seed = 1
-	for i = -2, 2 do
-		local x = (i + 0.5) * Config.PLOT_SPACING
+	local gaps = { -387, -190, 0, 190, 387 }
+	for _, x in ipairs(gaps) do
 		for side = -1, 1, 2 do
-			if math.abs(x) < half then
-				for dx = -12, 12, 12 do
+			for dx = -12, 12, 12 do
+				local px = x + dx
+				if Config.sidewalkFree(px, side, 2) and not (x == 0 and dx == 0) then
 					seed += 1
-					palm(f, Vector3.new(x + dx, 0.5, side * (roadHalf + sw / 2)), 12 + (seed % 3) * 2, seed)
+					palm(f, Vector3.new(px, 0.5, side * (roadHalf + sw / 2)), 12 + (seed % 3) * 2, seed)
 				end
 			end
 		end
 	end
 	-- светофорные столбы с фонарями по краям участков
-	for i = -2, 2 do
-		local x = (i + 0.5) * Config.PLOT_SPACING
+	for x = -400, 400, 50 do
 		for side = -1, 1, 2 do
+			if not Config.sidewalkFree(x, side, 2) then
+				continue
+			end
 			local lamp = ItemModels.build("lamp")
-			lamp:PivotTo(CFrame.new(x + 20, 0.55, side * (roadHalf + 1.2)) * CFrame.Angles(0, side > 0 and 0 or math.pi, 0))
+			lamp:PivotTo(CFrame.new(x, 0.55, side * (roadHalf + 1.2)) * CFrame.Angles(0, side > 0 and 0 or math.pi, 0))
 			lamp:ScaleTo(1.4)
 			lamp.Parent = f
 		end
@@ -125,24 +129,27 @@ local function build(): Folder
 	}
 	local back = roadHalf + sw + Config.PLOT_D + 30
 	for side = -1, 1, 2 do
-		local x = -half - 60
+		local x = -860
 		local k = 0
-		while x < half + 60 do
+		while x < 860 do
 			k += 1
 			local w = 26 + (k * 7) % 18
 			local h = 26 + (k * 13) % 40
-			local cf = CFrame.new(x + w / 2, 0, side * (back + 14)) * CFrame.Angles(0, side > 0 and math.pi or 0, 0)
-			building(f, cf, w, 22, h, colors[(k % #colors) + 1], k * 31 + side)
+			if math.abs(math.abs(x + w / 2) - City.CROSS_X) > City.CROSS_HALF + w / 2 + 8 then
+				local cf = CFrame.new(x + w / 2, 0, side * (back + 14)) * CFrame.Angles(0, side > 0 and 0 or math.pi, 0)
+				building(f, cf, w, 22, h, colors[(k % #colors) + 1], k * 31 + side)
+			end
 			x += w + 6
 		end
 	end
 	-- концы улицы: дома поперёк, чтобы мир казался закрытым
 	for side = -1, 1, 2 do
 		for k = 0, 3 do
-			local cf = CFrame.new(side * (half + 150), 0, -90 + k * 60) * CFrame.Angles(0, side > 0 and -math.pi / 2 or math.pi / 2, 0)
+			local cf = CFrame.new(side * (half - 80), 0, -90 + k * 60) * CFrame.Angles(0, side > 0 and math.pi / 2 or -math.pi / 2, 0)
 			building(f, cf, 50, 30, 40 + k * 10, colors[k + 1], 900 + k + side)
 		end
 	end
+	City.build(f)
 	-- точка появления: середина тротуара
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "Spawn"
@@ -236,6 +243,7 @@ end
 function World.start()
 	setupLighting()
 	World.folder = build()
+	City.start()
 	task.spawn(dayCycle)
 end
 

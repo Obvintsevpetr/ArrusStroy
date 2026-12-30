@@ -5,7 +5,7 @@ local Config = {}
 Config.VERSION = 1
 
 -- ---------------- мир ----------------
-Config.PLOTS = 6
+Config.PLOTS = 8
 Config.PLOT_SPACING = 190
 Config.PLOT_W = 160 -- ширина участка (X от -80 до 80)
 Config.PLOT_D = 112 -- глубина участка (Z от 0 до 112)
@@ -16,10 +16,27 @@ Config.GROUND_Y = 0
 -- Где стоит участок i: CFrame его начала (середина края у дороги), +Z смотрит вглубь
 function Config.plotCF(i: number): CFrame
 	local z = Config.ROAD_HALF + Config.SIDEWALK
-	if i <= 3 then
-		return CFrame.new((i - 2) * Config.PLOT_SPACING, Config.GROUND_Y, z)
+	local half = Config.PLOTS / 2
+	if i <= half then
+		return CFrame.new((i - (half + 1) / 2) * Config.PLOT_SPACING, Config.GROUND_Y, z)
 	end
-	return CFrame.new(-(i - 5) * Config.PLOT_SPACING, Config.GROUND_Y, -z) * CFrame.Angles(0, math.pi, 0)
+	return CFrame.new(-(i - half - (half + 1) / 2) * Config.PLOT_SPACING, Config.GROUND_Y, -z) * CFrame.Angles(0, math.pi, 0)
+end
+
+-- Свободно ли место на тротуаре (не на въезде/выезде участка): x — мировой, side — сторона улицы
+function Config.sidewalkFree(x: number, side: number, r: number): boolean
+	for i = 1, Config.PLOTS do
+		local cf = Config.plotCF(i)
+		if (cf.Z > 0) == (side > 0) then
+			for _, lx in ipairs({ Config.ENTRY_X, Config.EXIT_X }) do
+				local wx = (cf * CFrame.new(lx, 0, 0)).X
+				if math.abs(wx - x) < r + 6 then
+					return false
+				end
+			end
+		end
+	end
+	return true
 end
 
 -- ---------------- разметка участка ----------------

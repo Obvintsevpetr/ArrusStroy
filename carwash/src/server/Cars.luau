@@ -222,7 +222,7 @@ local function exitRoute(car: Car, fast: boolean?, done: (() -> ())?)
 		pts = localPts(plot, { { Config.ENTRY_X, Config.FRONT_Z }, { Config.LINK_X, Config.FRONT_Z }, { Config.LINK_X, Config.BACK_Z }, { Config.EXIT_X, Config.BACK_Z }, { Config.EXIT_X, 4 }, { Config.EXIT_X + 10, Config.LANE_Z } })
 	end
 	drive(car, pts, fast and Config.RUNAWAY_SPEED or Config.CAR_SPEED, function()
-		drive(car, { W(plot, 260, Config.LANE_Z) }, fast and Config.RUNAWAY_SPEED + 10 or Config.ROAD_SPEED, function()
+		drive(car, { W(plot, 360, Config.LANE_Z) }, fast and Config.RUNAWAY_SPEED + 10 or Config.ROAD_SPEED, function()
 			if done then
 				done()
 			end
@@ -309,7 +309,7 @@ local function spawn(plot: any)
 	m:SetAttribute("State", "queue")
 	Npc.setGroup(m, "Cars")
 	-- старт далеко на дороге
-	local startCF = CFrame.lookAt(W(plot, -230, Config.LANE_Z), W(plot, 0, Config.LANE_Z))
+	local startCF = CFrame.lookAt(W(plot, -330, Config.LANE_Z), W(plot, 0, Config.LANE_Z))
 	m:PivotTo(startCF)
 	m.Parent = plot.cars
 	-- есть ли станция воска хотя бы в одном боксе
