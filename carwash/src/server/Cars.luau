@@ -871,16 +871,25 @@ function Cars.clearPlot(plot: any)
 end
 
 -- ---------------- главный цикл ----------------
-local function spawnInterval(plot: any): number
+local function spawnInterval(plot: any): (number, boolean)
 	local ready = 0
 	for k = 1, plot.bayCount do
 		if Plots.bayReady(plot, k) then
 			ready += 1
 		end
 	end
-	-- в очереди не больше машин, чем готовых боксов
-	if ready == 0 or #stateOf(plot).queue >= math.min(ready, Config.QUEUE_MAX) then
-		return math.huge
+	if ready == 0 then
+		return math.huge, false
+	end
+	-- в очереди не больше машин, чем готовых боксов; пока кто-то ждёт у мойки, новых не торопим
+	local queue = stateOf(plot).queue
+	local room = #queue < math.min(ready, Config.QUEUE_MAX)
+	if not room then
+		for _, car in ipairs(queue) do
+			if car.state == "queue" then
+				return math.huge, false
+			end
+		end
 	end
 	-- больше боксов, работников и выше рейтинг — больше клиентов
 	local staff = 0
@@ -900,7 +909,7 @@ local function spawnInterval(plot: any): number
 		local ratio = d.prices.wash / Config.Services.wash.Normal
 		f *= math.clamp(1.6 - ratio * 0.6, 0.25, 1.3)
 	end
-	return (workspace:GetAttribute("Night") and Config.CLIENT_NIGHT or Config.CLIENT_DAY) / f
+	return (workspace:GetAttribute("Night") and Config.CLIENT_NIGHT or Config.CLIENT_DAY) / f, room
 end
 
 function Cars.start()
@@ -930,9 +939,9 @@ function Cars.start()
 				if plot.owner then
 					local st = stateOf(plot)
 					-- копим время до следующего клиента; день, боксы и работники меняют скорость сразу
-					local iv = spawnInterval(plot)
+					local iv, room = spawnInterval(plot)
 					st.ready += dt / iv
-					if iv < math.huge and st.ready >= st.need then
+					if room and st.ready >= st.need then
 						st.ready = 0
 						st.need = 0.85 + math.random() * 0.3
 						spawn(plot)
