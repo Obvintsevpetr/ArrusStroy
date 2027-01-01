@@ -46,7 +46,7 @@ end
 function Placement.canPlace(bays: number, items: Instance, id: string, x: number, z: number, rot: number, ignore: Instance?): (boolean, string?)
 	local fp = Placement.footprint(id, x, z, rot)
 	local hw = Config.PLOT_W / 2 - 1.5
-	if fp[1] < -hw or fp[3] > hw or fp[2] < 1 or fp[4] > Config.PLOT_D - 1 then
+	if fp[1] < -hw or fp[3] > Config.rightX(bays) - 0.6 or fp[2] < 1 or fp[4] > Config.PLOT_D - 1 then
 		return false, "Слишком близко к краю участка"
 	end
 	for _, r in ipairs(Config.driveZones(bays)) do
@@ -55,7 +55,7 @@ function Placement.canPlace(bays: number, items: Instance, id: string, x: number
 		end
 	end
 	-- столбы по углам и линии стен боксов
-	for k = 1, Config.BAYS + 1 do
+	for k = 1, bays + 1 do
 		local wx = Config.bayX(1) - Config.BAY_W / 2 + (k - 1) * Config.BAY_W
 		if overlap(fp, { wx - 1, Config.BAY_Z0 - 0.5, wx + 1, Config.BAY_Z0 + 1.5 }) or overlap(fp, { wx - 1, Config.BAY_Z1 - 1.5, wx + 1, Config.BAY_Z1 + 0.5 }) then
 			return false, "Мешает столб бокса"

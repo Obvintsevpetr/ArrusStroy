@@ -92,7 +92,8 @@ local function update(info: Info)
 	info.face.Visible = waiting
 	info.fill.Size = UDim2.fromScale(math.clamp(pat, 0, 1), 1)
 	info.fill.BackgroundColor3 = pat > 0.5 and C.green or pat > 0.25 and C.gold or C.red
-	info.face.Text = pat > 0.6 and "🙂" or pat > 0.3 and "😐" or "😠"
+	local feel = m:GetAttribute("Feel") -- клиенту жарко или холодно
+	info.face.Text = feel == "hot" and "🥵" or feel == "cold" and "🥶" or pat > 0.6 and "🙂" or pat > 0.3 and "😐" or "😠"
 	local stage = m:GetAttribute("Stage")
 	if state == "runaway" then
 		info.tag.Text = ("🚨 $%d"):format(m:GetAttribute("Runaway") or 0)
@@ -108,13 +109,13 @@ local function update(info: Info)
 			info.hl = h
 		end
 	elseif state == "caught" then
-		info.tag.Text = "🧼 Пойман!"
+		info.tag.Text = "🧼"
 		info.tag.TextColor3 = C.aqua
 		if info.hl then
 			info.hl.FillColor = C.white
 		end
 	elseif m:GetAttribute("NoSupply") then
-		info.tag.Text = "⚠ Нет запасов"
+		info.tag.Text = (({ Water = "💧", Shampoo = "🧴", Wax = "🕯️" }) :: any)[m:GetAttribute("NoSupply")] .. "❗"
 		info.tag.TextColor3 = C.gold
 	elseif state == "wash" and stage then
 		local total = m:GetAttribute("Wax") and 6 or 5
@@ -128,7 +129,7 @@ local function update(info: Info)
 	elseif state == "angry" then
 		info.tag.Text = "😠"
 	else
-		info.tag.Text = m:GetAttribute("Wax") and "✨ Воск" or ""
+		info.tag.Text = m:GetAttribute("Wax") and "✨" or ""
 		info.tag.TextColor3 = C.gold
 	end
 end

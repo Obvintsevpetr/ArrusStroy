@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local CarModels = require(ReplicatedStorage.Shared.CarModels)
+local CarBody = require(ReplicatedStorage.Shared.CarBody)
 
 local Grime = {}
 
@@ -290,7 +291,11 @@ function Grime.run(info: Info, hit: Vector3, normal: Vector3, color: Color3)
 		n = Vector3.new(side, 0, 0)
 	end
 	if math.abs(n.X) >= math.abs(n.Z) then
-		rel = Vector3.new((n.X > 0 and 1 or -1) * (rel.Y > base.Size.Y + 3.2 and hw - 0.25 or hw + 0.06), rel.Y, rel.Z)
+		-- потёк лежит на изогнутом борту, а не висит рядом
+		local spec = CarBody.SPECS[info.model:GetAttribute("Class") or "sedan"] or CarBody.SPECS.sedan
+		local sx = n.X > 0 and 1 or -1
+		local on = CarBody.side(rel.Y > spec.belt and spec.cabin or spec.body, sx, rel.Y, rel.Z)
+		rel = Vector3.new(on and on.X + sx * 0.05 or sx * (hw - 0.3), rel.Y, rel.Z)
 	end
 	local r = runs[nextRun]
 	nextRun = nextRun % #runs + 1

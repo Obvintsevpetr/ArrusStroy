@@ -62,8 +62,8 @@ local wantCF = CFrame.new()
 local function plotView(i: number, t: number): CFrame
 	local cf = Config.plotCF(i)
 	local a = math.sin(t * 0.25) * 0.22
-	local center = Vector3.new(-6, 3, 44)
-	local eye = center + CFrame.Angles(0, a, 0):VectorToWorldSpace(Vector3.new(-18, 52, -88))
+	local center = Vector3.new(-36, 4, 44)
+	local eye = center + CFrame.Angles(0, a, 0):VectorToWorldSpace(Vector3.new(-8, 32, -66))
 	return cf * CFrame.lookAt(eye, center)
 end
 

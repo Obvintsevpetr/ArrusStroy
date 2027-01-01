@@ -213,15 +213,35 @@ local function despawn(car: Car)
 	end
 end
 
+-- путь пешком от машины в боксе до гаража: из бокса 1 — через внутреннюю дверь, из остальных — через ворота
+local function toLobby(plot: any, bay: number): { Vector3 }
+	if bay == 1 then
+		return { W(plot, Config.bayX(1) - 6.6, Config.INNER_DOOR_Z), W(plot, Config.LOBBY[3] - 2.5, Config.INNER_DOOR_Z) }
+	end
+	local x = Config.bayX(bay) - 6.4
+	return { W(plot, x, Config.BAY_Z0 + 2), W(plot, x + 1.5, Config.BAY_Z0 - 2), W(plot, Config.LOBBY_DOOR, Config.BAY_Z0 - 2), W(plot, Config.LOBBY_DOOR, Config.LOBBY[2] + 2) }
+end
+local function fromLobby(plot: any, bay: number): { Vector3 }
+	local out = {}
+	for _, p in ipairs(toLobby(plot, bay)) do
+		table.insert(out, 1, p)
+	end
+	return out
+end
+
 -- уехать с участка по выезду и дальше по дороге
 local function exitRoute(car: Car, fast: boolean?, done: (() -> ())?)
 	local plot = car.plot
-	local x = car.bay > 0 and Config.bayX(car.bay) or Config.ENTRY_X
-	local pts = {}
+	local out = { { Config.EXIT_X, 4 }, { Config.EXIT_X + 10, Config.LANE_Z } }
+	local pts
 	if car.bay > 0 then
-		pts = localPts(plot, { { x, Config.BACK_Z }, { Config.EXIT_X, Config.BACK_Z }, { Config.EXIT_X, 4 }, { Config.EXIT_X + 10, Config.LANE_Z } })
+		pts = localPts(plot, { { Config.bayX(car.bay), Config.BACK_Z }, { Config.EXIT_X, Config.BACK_Z }, out[1], out[2] })
+	elseif (car.slot or 1) <= 1 then
+		-- первый в очереди объезжает здание сзади
+		pts = localPts(plot, { { Config.ENTRY_X, Config.BACK_Z }, { Config.EXIT_X, Config.BACK_Z }, out[1], out[2] })
 	else
-		pts = localPts(plot, { { Config.ENTRY_X, Config.FRONT_Z }, { Config.LINK_X, Config.FRONT_Z }, { Config.LINK_X, Config.BACK_Z }, { Config.EXIT_X, Config.BACK_Z }, { Config.EXIT_X, 4 }, { Config.EXIT_X + 10, Config.LANE_Z } })
+		-- остальные сразу разворачиваются на выезд
+		pts = localPts(plot, { { Config.ENTRY_X, 10 }, { Config.EXIT_X, 14 }, out[1], out[2] })
 	end
 	local v = fast and Config.RUNAWAY_SPEED or Config.CAR_SPEED
 	local vr = fast and Config.RUNAWAY_SPEED + 10 or Config.ROAD_SPEED
@@ -268,7 +288,9 @@ local function leaveAngry(car: Car, why: string)
 	if car.npc then
 		local door = Cars.cframe(car) * CFrame.new(car.model:GetAttribute("DoorX") or -4, 0, car.model:GetAttribute("DoorZ") or 0)
 		Npc.say(car.npc, Lang.t("Слишком долго!", owner), 3)
-		Npc.walk(car.npc, { door.Position }, 14, function()
+		local route = car.bay > 0 and fromLobby(plot, car.bay) or {}
+		table.insert(route, door.Position)
+		Npc.walk(car.npc, route, 14, function()
 			if car.npc then
 				car.npc:Destroy()
 				car.npc = nil
@@ -476,10 +498,10 @@ local function arriveBay(car: Car)
 		Npc.place(npc, CFrame.new(door.Position) * cf.Rotation, plot.npcs)
 		car.npc = npc
 		local w = Config.WAIT_SPOT
-		local spotX = w.X + math.random(-6, 6)
-		local spotZ = w.Z + math.random(-3, 3)
-		Npc.walk(npc, { W(plot, Config.bayX(car.bay) - 7, Config.FRONT_Z - 6), W(plot, spotX, spotZ) }, 9, function()
-			Npc.face(npc, W(plot, Config.bayX(car.bay), Config.BAY_STOP_Z))
+		local route = toLobby(plot, car.bay)
+		table.insert(route, W(plot, w.X + math.random(-5, 4), w.Z + math.random(-1, 1)))
+		Npc.walk(npc, route, 9, function()
+			Npc.face(npc, W(plot, Config.bayX(1), Config.BAY_STOP_Z))
 		end)
 	end
 	tryStart(car)
@@ -531,7 +553,9 @@ local function toPay(car: Car)
 		local cf = car.model:GetPivot()
 		local door = cf * CFrame.new(car.model:GetAttribute("DoorX") or -4, 0, car.model:GetAttribute("DoorZ") or 0)
 		Npc.say(car.npc, "😏", 2)
-		Npc.walk(car.npc, { door.Position }, 20, function()
+		local route = fromLobby(plot, car.bay)
+		table.insert(route, door.Position)
+		Npc.walk(car.npc, route, 20, function()
 			if car.npc then
 				car.npc:Destroy()
 				car.npc = nil
@@ -575,7 +599,7 @@ local function toPay(car: Car)
 	table.insert(st.pay, car)
 	local idx = #st.pay
 	local p = Config.PAY_SPOT
-	Npc.walk(car.npc, { W(plot, p.X - (idx - 1) * 3.2, p.Z) }, 9, function()
+	Npc.walk(car.npc, { W(plot, p.X + (idx - 1) * 2.8, p.Z) }, 9, function()
 		if car.npc then
 			Npc.face(car.npc, W(plot, Config.REGISTER.X, Config.REGISTER.Z))
 		end
@@ -758,7 +782,7 @@ function Cars.pay(player: Player?, plot: any): boolean
 		if c.npc then
 			local p = Config.PAY_SPOT
 			c.atRegister = false
-			Npc.walk(c.npc, { W(plot, p.X - (i - 1) * 3.2, p.Z) }, 8, function()
+			Npc.walk(c.npc, { W(plot, p.X + (i - 1) * 2.8, p.Z) }, 8, function()
 				c.atRegister = true
 				if c.npc then
 					Npc.face(c.npc, W(plot, Config.REGISTER.X, Config.REGISTER.Z))
@@ -779,7 +803,9 @@ function Cars.pay(player: Player?, plot: any): boolean
 	if car.npc then
 		local cf = car.model:GetPivot()
 		local door = cf * CFrame.new(car.model:GetAttribute("DoorX") or -4, 0, car.model:GetAttribute("DoorZ") or 0)
-		Npc.walk(car.npc, { W(plot, Config.bayX(car.bay) - 7, Config.FRONT_Z - 6), door.Position }, 10, function()
+		local route = fromLobby(plot, car.bay)
+		table.insert(route, door.Position)
+		Npc.walk(car.npc, route, 10, function()
 			if car.npc then
 				car.npc:Destroy()
 				car.npc = nil

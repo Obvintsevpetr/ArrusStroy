@@ -90,8 +90,8 @@ function Litter.trash(plot: any)
 		return
 	end
 	for _ = 1, 8 do
-		local x = math.random(-50, 60)
-		local z = math.random(3, 32)
+		local x = math.random(-50, math.floor(Config.rightX(plot.bayCount)) - 2)
+		local z = math.random(3, 44)
 		local ok = Plots.canPlace(plot, "plant", x, z, 0, nil)
 		if ok then
 			local t = TRASH[math.random(1, #TRASH)]

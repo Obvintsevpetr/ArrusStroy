@@ -10,20 +10,18 @@ local Config = require(Shared.Config)
 local Remotes = require(Shared.Remotes)
 local UI = require(script.Parent.UI)
 local Hud = require(script.Parent.Hud)
+local Art = require(script.Parent.Art)
+local Bought = require(script.Parent.Bought)
+local Hints = require(script.Parent.Hints)
 local C = UI.C
 
 local Tablet = {}
+Tablet.focus = nil :: string?
 
 local player = Players.LocalPlayer
 local gui = UI.gui
 
-local ICONS = {
-	water = "💦", foam = "🧼", rags = "🧽", wax = "✨",
-	bench = "🪑", plant = "🌱", palm = "🌴", bin = "🗑️", lamp = "💡", coffee = "☕", vending = "🥤", neon = "🌟", fountain = "⛲",
-	water_box = "💧", shampoo_box = "🧴", wax_box = "🕯️", manager_desk = "📋",
-	ac_small = "❄️", ac_big = "🌬️", ac_pro = "🧊",
-	washer = "🧽", cashier = "💰", cleaner = "🧹", guard = "🛡️", manager = "📋",
-}
+local ICONS = Art.ICONS
 
 local function json(attr: string, default: any): any
 	local raw = player:GetAttribute(attr)
@@ -111,27 +109,55 @@ end
 
 local function shop(action: string, a: any, b: any)
 	local ok, text = Remotes.func("Shop"):InvokeServer(action, a, b)
-	msg(ok, text)
+	if ok and action == "item" then
+		Bought.show(a, Config.Items[a].Price)
+	elseif ok and action == "bay" then
+		Bought.show("bay", Config.BAY_PRICES[a])
+	elseif ok and action == "tool" then
+		Bought.show("water", Config.Tools[player:GetAttribute("Tool") or 1].Price, "⬆️")
+	else
+		msg(ok, text)
+	end
+	if not ok then
+		-- не хватило денег: планшет качает головой
+		for k = 1, 6 do
+			body.Rotation = (k % 2 == 0 and 1 or -1) * (7 - k) * 0.5
+			task.wait(0.04)
+		end
+		body.Rotation = 0
+	end
 	return ok
 end
 
 local function biz(action: string, a: any, b: any)
 	local ok, text = Remotes.func("Biz"):InvokeServer(action, a, b)
-	msg(ok, text)
+	if ok and action == "hire" then
+		Bought.show(a, Config.Staff[a].Hire)
+	else
+		msg(ok, text)
+	end
 	return ok
 end
 
 -- карточка товара
-local function card(parent: Instance, icon: string, name: string, desc: string, price: string, locked: string?, btnText: string, c1: Color3?, onBuy: (() -> ())?): Frame
+local function card(parent: Instance, icon: string, name: string, desc: string, price: string, locked: string?, btnText: string, c1: Color3?, onBuy: (() -> ())?, item: string?): Frame
 	local f = UI.frame(parent, UDim2.fromOffset(200, 190), nil, C.white, 0.05)
 	UI.corner(f, 16)
 	UI.stroke(f, Color3.fromRGB(170, 215, 245), 2, 0)
 	local ic = UI.frame(f, UDim2.fromOffset(60, 60), UDim2.new(0.5, -30, 0, 8), C.white)
 	UI.corner(ic, 30)
 	UI.grad(ic, C.aqua, C.sky, 90)
-	UI.text(ic, icon, UDim2.new(1, -12, 1, -12), UDim2.fromOffset(6, 6), C.white)
-	UI.text(f, name, UDim2.new(1, -12, 0, 22), UDim2.fromOffset(6, 70), C.deep)
-	local d = UI.text(f, desc, UDim2.new(1, -16, 0, 40), UDim2.fromOffset(8, 92), Color3.fromRGB(70, 95, 130), UI.FONT2)
+	if item then
+		-- вместо значка — сам предмет, как он будет стоять на мойке
+		ic.Size = UDim2.fromOffset(88, 84)
+		ic.Position = UDim2.new(0.5, -44, 0, 4)
+		Art.item(ic, item, UDim2.fromScale(1, 1), nil)
+	else
+		UI.text(ic, icon, UDim2.new(1, -12, 1, -12), UDim2.fromOffset(6, 6), C.white)
+	end
+	local y = item and 20 or 0
+	UI.text(f, name, UDim2.new(1, -12, 0, 20), UDim2.fromOffset(6, 70 + y), C.deep)
+	local d = UI.text(f, desc, UDim2.new(1, -16, 0, 40 - y / 2), UDim2.fromOffset(8, 92 + y), Color3.fromRGB(70, 95, 130), UI.FONT2)
 	d.TextWrapped = true
 	if locked then
 		local l = UI.text(f, locked, UDim2.new(1, -16, 0, 40), UDim2.new(0, 8, 1, -48), C.grey)
@@ -189,8 +215,19 @@ Pages.shop = function()
 			local locked = lvl() < (it.Level or 1) and ("🔒 Уровень %d"):format(it.Level) or nil
 			local f = card(s, ICONS[id] or "📦", it.Name, it.Desc, UI.money(it.Price), locked, "Купить", nil, function()
 				shop("item", id)
-			end)
+			end, id)
 			f.LayoutOrder = i
+			-- нужное сейчас — в золотой рамке и с рукой-указателем
+			if Tablet.focus == id or table.find(Hints.wanted, id) then
+				local st = f:FindFirstChildOfClass("UIStroke")
+				if st then
+					st.Color = C.gold
+					st.Thickness = 5
+				end
+				if Tablet.focus == id or Hints.wanted[1] == id then
+					Art.hand(f, UDim2.new(1, -62, 1, -52))
+				end
+			end
 		end
 	end
 end
@@ -242,13 +279,15 @@ Pages.bays = function()
 	end
 	local aTip = UI.text(s, "Автомойка сама моет машины в боксе — оборудование не нужно.", UDim2.new(1, -10, 0, 22), nil, Color3.fromRGB(70, 95, 130), UI.FONT2)
 	aTip.LayoutOrder = 1
-	header(s, "🧱 Стены между боксами", 2)
+	if bays > 1 then
+		header(s, "🧱 Стены между боксами", 2)
+	end
 	local walls = json("Walls", {})
-	for sIdx = 1, bays + 1 do
+	for sIdx = 2, bays do
 		local r = UI.frame(s, UDim2.new(1, -10, 0, 50), nil, C.white, 0.1)
 		r.LayoutOrder = 2 + sIdx
 		UI.corner(r, 12)
-		local name = sIdx == 1 and "Слева от бокса 1" or sIdx == bays + 1 and ("Справа от бокса %d"):format(bays) or ("Между боксами %d и %d"):format(sIdx - 1, sIdx)
+		local name = ("Между боксами %d и %d"):format(sIdx - 1, sIdx)
 		local have = walls[tostring(sIdx)]
 		local t = UI.text(r, name, UDim2.new(0, 200, 1, -14), UDim2.fromOffset(10, 7), C.ink)
 		t.TextXAlignment = Enum.TextXAlignment.Left
@@ -537,6 +576,10 @@ function Tablet.open()
 	busy = true
 	Tablet.isOpen = true
 	fitScale()
+	-- открываем сразу там, где лежит нужное
+	if #Hints.wanted > 0 then
+		current, shopCat = "shop", Config.Items[Hints.wanted[1]].Cat
+	end
 	Tablet.show(current)
 	dim.Visible = true
 	dim.BackgroundTransparency = 1
@@ -566,8 +609,24 @@ function Tablet.close()
 		dim.Visible = false
 		blur.Enabled = false
 		Tablet.isOpen = false
+		Tablet.focus = nil
 		busy = false
 	end)
+end
+
+-- открыть магазин на нужном предмете (например, кондиционер после замера)
+function Tablet.openItem(id: string)
+	local it = Config.Items[id]
+	if not it then
+		return
+	end
+	Tablet.focus = id
+	current, shopCat = "shop", it.Cat
+	if Tablet.isOpen then
+		Tablet.show("shop")
+	else
+		Tablet.open()
+	end
 end
 
 function Tablet.toggle()
@@ -607,6 +666,9 @@ end)
 
 function Tablet.start()
 	Hud.onTablet = Tablet.toggle
+	Hints.onTablet = function()
+		return Tablet.isOpen
+	end
 end
 
 return Tablet

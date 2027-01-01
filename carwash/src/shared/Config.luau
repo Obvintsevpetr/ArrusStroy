@@ -8,7 +8,7 @@ Config.VERSION = 1
 Config.PLOTS = 8
 Config.PLOT_SPACING = 190
 Config.PLOT_W = 160 -- ширина участка (X от -80 до 80)
-Config.PLOT_D = 112 -- глубина участка (Z от 0 до 112)
+Config.PLOT_D = 84 -- глубина участка (Z от 0 до 84)
 Config.ROAD_HALF = 16 -- полдороги
 Config.SIDEWALK = 6
 Config.GROUND_Y = 0
@@ -56,44 +56,56 @@ end
 
 -- ---------------- разметка участка ----------------
 Config.LANE_Z = -(Config.SIDEWALK + Config.ROAD_HALF / 2) -- полоса дороги у участка (машины едут по +X)
-Config.ENTRY_X = -66 -- въезд и очередь
-Config.QUEUE = { Vector3.new(-66, 0, 31), Vector3.new(-66, 0, 15.5), Vector3.new(-66, 0, 0) }
-Config.FRONT_Z = 38 -- полоса перед боксами
-Config.BAY_Z0, Config.BAY_Z1 = 44, 68 -- боксы по глубине
-Config.BAY_STOP_Z = 56 -- где стоит машина в боксе
-Config.BACK_Z = 76 -- полоса за боксами
-Config.EXIT_X = 72 -- выезд на дорогу
+-- Слева въезд и выезд, дальше гараж со стойкой, за ним боксы: здание растёт вправо.
+Config.EXIT_X = -72 -- выезд на дорогу
+Config.ENTRY_X = -58 -- въезд и очередь
+Config.QUEUE = { Vector3.new(-58, 0, 19), Vector3.new(-58, 0, 1) }
+Config.FRONT_Z = 30 -- полоса перед боксами
+Config.BAY_Z0, Config.BAY_Z1 = 38, 64 -- боксы по глубине
+Config.BAY_STOP_Z = 51 -- где стоит машина в боксе
+Config.BACK_Z = 73 -- полоса за боксами
 Config.BAY_W = 18
 Config.BAYS = 6
 function Config.bayX(k: number): number
-	return -44 + (k - 1) * Config.BAY_W
+	return -21 + (k - 1) * Config.BAY_W
+end
+-- правый край здания, когда куплено bays боксов: дальше земля ещё не твоя
+function Config.rightX(bays: number): number
+	return Config.bayX(math.max(1, bays)) + Config.BAY_W / 2
 end
 Config.CAR_HALF_W = 4.6 -- полуширина полосы, где ездит машина
-Config.LINK_X = 62 -- объезд справа от боксов (для тех, кто уезжает из очереди)
 
--- здания и площадки на участке (локальные прямоугольники {x0, z0, x1, z1})
-Config.OFFICE = { 26, 4, 50, 22 } -- касса и офис
-Config.REGISTER = Vector3.new(30, 0, 13) -- касса (клиент стоит перед ней с -X стороны)
-Config.PAY_SPOT = Vector3.new(22.5, 0, 13)
-Config.WAIT_SPOT = Vector3.new(4, 0, 16) -- зона ожидания клиентов
-Config.DELIVERY = Vector3.new(-48, 0, 10) -- сюда привозят коробки
-Config.SPAWN = Vector3.new(-30, 0, 8) -- где появляется хозяин
+-- гараж со стойкой (локальный прямоугольник {x0, z0, x1, z1}); перед ним крыльцо и доставка
+Config.LOBBY = { -48, 46, -30, 64 }
+Config.LOBBY_DOOR = -35 -- середина ворот гаража по X
+Config.INNER_DOOR_Z = 52 -- дверь из гаража в бокс 1
+Config.REGISTER = Vector3.new(-40, 0, 57) -- касса на стойке (клиент стоит перед ней со стороны -Z)
+Config.PAY_SPOT = Vector3.new(-40, 0, 53.4)
+Config.WAIT_SPOT = Vector3.new(-39, 0, 49.5) -- зона ожидания клиентов
+Config.DELIVERY = Vector3.new(-43.4, 0, 40.8) -- сюда привозят коробки: у самого входа
+Config.SPAWN = Vector3.new(-35, 0, 49) -- где появляется хозяин: в гараже, лицом к стойке
 
--- зоны, где нельзя ставить предметы (полосы машин)
+-- зоны, где нельзя ставить предметы (полосы машин, стены и стойка гаража)
 function Config.driveZones(bays: number): { { number } }
 	local hw = Config.CAR_HALF_W
+	local last = Config.bayX(math.max(1, bays)) + hw
+	local L = Config.LOBBY
 	local z = {
-		{ Config.ENTRY_X - 6, -1, Config.ENTRY_X + 6, Config.FRONT_Z + 4 }, -- въезд и очередь
-		{ Config.ENTRY_X - 6, Config.FRONT_Z - 4, Config.LINK_X + 6, Config.FRONT_Z + 4 }, -- перед боксами
-		{ Config.LINK_X - 6, Config.FRONT_Z - 4, Config.LINK_X + 6, Config.BACK_Z + 4 }, -- объезд боксов
-		{ Config.bayX(1) - 6, Config.BACK_Z - 4, Config.EXIT_X + 6, Config.BACK_Z + 4 }, -- за боксами
-		{ Config.EXIT_X - 6, -1, Config.EXIT_X + 6, Config.BACK_Z + 4 }, -- выезд
+		{ Config.ENTRY_X - 5.5, -1, Config.ENTRY_X + 5.5, Config.BACK_Z + 4.5 }, -- въезд, очередь и объезд
+		{ Config.EXIT_X - 5.5, -1, Config.EXIT_X + 5.5, Config.BACK_Z + 4.5 }, -- выезд
+		{ Config.ENTRY_X - 5.5, Config.FRONT_Z - 4.5, last, Config.FRONT_Z + 4.5 }, -- перед боксами
+		{ Config.EXIT_X - 5.5, Config.BACK_Z - 4.5, last, Config.BACK_Z + 4.5 }, -- за боксами
+		{ L[1] - 0.6, L[2] - 0.6, L[1] + 0.8, L[4] + 0.6 }, -- стены гаража
+		{ L[1], L[4] - 0.8, L[3], L[4] + 0.6 },
+		{ L[1], L[2] - 0.6, Config.LOBBY_DOOR - 4, L[2] + 0.8 },
+		{ Config.LOBBY_DOOR - 4, L[2] - 3, L[3], L[2] + 3 }, -- ворота гаража
+		{ L[1], 55.5, -34, 58.6 }, -- стойка
+		{ L[3] - 3, Config.INNER_DOOR_Z - 2.2, L[3] + 3, Config.INNER_DOOR_Z + 2.2 }, -- дверь в бокс
 	}
-	for k = 1, Config.BAYS do
+	for k = 1, math.max(1, bays) do
 		local x = Config.bayX(k)
 		table.insert(z, { x - hw, Config.FRONT_Z, x + hw, Config.BACK_Z })
 	end
-	table.insert(z, Config.OFFICE)
 	return z
 end
 

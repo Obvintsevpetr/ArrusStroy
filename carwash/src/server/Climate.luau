@@ -73,6 +73,11 @@ function Climate.comfortable(t: number): boolean
 	return t >= Config.TEMP_MIN_OK and t <= Config.TEMP_MAX_OK
 end
 
+-- место машины: бокс или очередь
+local function carPos(plot: any, bay: number): Vector3
+	return bay > 0 and Plots.toWorld(plot, Config.bayX(bay), Config.BAY_STOP_Z, Plots.FLOOR) or Plots.toWorld(plot, Config.ENTRY_X, 20, Plots.FLOOR)
+end
+
 -- для машин: место машины — бокс или очередь
 function Climate.carOk(plot: any, bay: number): boolean
 	local owner = plot.owner
@@ -80,8 +85,7 @@ function Climate.carOk(plot: any, bay: number): boolean
 	if not owner or (owner:GetAttribute("Level") or 1) < 2 then
 		return true
 	end
-	local pos = bay > 0 and Plots.toWorld(plot, Config.bayX(bay), Config.BAY_STOP_Z, Plots.FLOOR) or Plots.toWorld(plot, Config.ENTRY_X, 20, Plots.FLOOR)
-	return Climate.comfortable(Climate.at(plot, pos))
+	return Climate.comfortable(Climate.at(plot, carPos(plot, bay)))
 end
 
 -- кнопка «Настроить» на кондиционере
@@ -167,13 +171,23 @@ function Climate.start()
 				local own = Plots.byOwner[p]
 				if own and (p:GetAttribute("Level") or 1) >= 2 and own.bayCount > 0 then
 					local t = Climate.at(own, Plots.toWorld(own, Config.bayX(1), Config.BAY_STOP_Z, Plots.FLOOR))
-					if not Climate.comfortable(t) and os.clock() - (warned[p] or -999) > 90 then
-						warned[p] = os.clock()
-						if t > Config.TEMP_MAX_OK then
-							Notify.send(p, ("🥵 В боксах жарко (%d°C)! Клиенты уезжают быстрее — поставь кондиционер"):format(math.floor(t)), "bad")
-						else
-							Notify.send(p, ("🥶 В боксах холодно (%d°C)! Клиенты уезжают быстрее — включи обогрев кондиционером"):format(math.floor(t)), "bad")
+					local feel = not Climate.comfortable(t) and (t > Config.TEMP_MAX_OK and "hot" or "cold") or nil
+					p:SetAttribute("ClimateBad", feel)
+					-- лица клиентов показывают, что им жарко или холодно; градусы — только прибором
+					for _, c in ipairs(own.cars:GetChildren()) do
+						local st = c:GetAttribute("State")
+						local f: string? = nil
+						if st == "queue" or st == "bay" or st == "wash" then
+							local ct = Climate.at(own, carPos(own, c:GetAttribute("Bay") or 0))
+							f = not Climate.comfortable(ct) and (ct > Config.TEMP_MAX_OK and "hot" or "cold") or nil
 						end
+						if c:GetAttribute("Feel") ~= f then
+							c:SetAttribute("Feel", f)
+						end
+					end
+					if feel and os.clock() - (warned[p] or -999) > 90 then
+						warned[p] = os.clock()
+						Notify.send(p, feel == "hot" and "🥵 Клиентам жарко! Измерь температуру 🌡️" or "🥶 Клиентам холодно! Измерь температуру 🌡️", "bad")
 					end
 				end
 			end

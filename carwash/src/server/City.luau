@@ -31,6 +31,25 @@ local function model(parent: Instance, name: string): Model
 	return m
 end
 
+-- машины-декорации: кузова вырезаются пару секунд, поэтому ставим их позже.
+-- marker помнит место: улица после сборки сдвигается вместе со всеми деталями.
+local waiting: { { any } } = {}
+local function later(class: string, color: Color3, cf: CFrame, parent: Instance, simple: boolean?)
+	local marker = P(parent, Vector3.one, cf, color, nil, { Transparency = 1, CanCollide = false, CanQuery = false, Name = "CarSpot" })
+	table.insert(waiting, { class, color, marker, simple })
+end
+
+function City.placeCars()
+	for _, w in ipairs(waiting) do
+		local marker = w[3] :: Part
+		local car = CarModels.build(w[1], w[2], 0, w[4])
+		car:PivotTo(marker.CFrame)
+		car.Parent = marker.Parent
+		marker:Destroy()
+	end
+	table.clear(waiting)
+end
+
 local function sign(part: BasePart, text: string, color: Color3?, bg: Color3?)
 	Parts.text(part, Enum.NormalId.Front, text, color, bg)
 end
@@ -303,9 +322,7 @@ local function gasStation(parent: Instance, cf: CFrame)
 	local st = Parts.plate(m, Vector3.new(4.6, 5.4, 0.7), cf * CFrame.new(31, 10.5, 4), Color3.fromRGB(230, 50, 50), M.SmoothPlastic, 0.7)
 	sign(st, "⛽\nАИ-95  $2\nАИ-98  $3", WHITE)
 	-- машина у колонки
-	local car = CarModels.build("hatch", Color3.fromRGB(80, 160, 230), 0)
-	car:PivotTo(cf * CFrame.new(-4.5, 0.5, 19))
-	car.Parent = m
+	later("hatch", Color3.fromRGB(80, 160, 230), cf * CFrame.new(-4.5, 0.5, 19), m)
 end
 
 -- Автосалон: стеклянная коробка, машины на подиумах
@@ -329,9 +346,7 @@ local function showroom(parent: Instance, cf: CFrame)
 	local cars = { { "sport", Color3.fromRGB(230, 40, 50), -18 }, { "suv", Color3.fromRGB(30, 30, 34), 0 }, { "limo", Color3.fromRGB(250, 250, 250), 18 } }
 	for _, c in ipairs(cars) do
 		Parts.cylY(m, 0.8, 18, body * CFrame.new(c[3], 1.3, -2), Color3.fromRGB(220, 225, 232), M.Marble)
-		local car = CarModels.build(c[1], c[2], 0)
-		car:PivotTo(body * CFrame.new(c[3], 1.7, -2) * CFrame.Angles(0, math.rad(35), 0))
-		car.Parent = m
+		later(c[1], c[2], body * CFrame.new(c[3], 1.7, -2) * CFrame.Angles(0, math.rad(35), 0), m)
 		local tag = P(m, Vector3.new(4, 1.6, 0.2), body * CFrame.new(c[3], 1.6, -11.2), WHITE, M.SmoothPlastic)
 		sign(tag, c[1] == "limo" and "$90 000" or c[1] == "sport" and "$55 000" or "$32 000", DARK)
 	end
@@ -455,9 +470,7 @@ local function parked(f: Instance, xc: number, seed: number)
 			local z = Config.ROAD_HALF + Config.SIDEWALK + 24
 			while z < 112 do
 				if rng:NextNumber() < 0.5 then
-					local car = CarModels.build(classes[rng:NextInteger(1, 4)], CarModels.COLORS[rng:NextInteger(1, #CarModels.COLORS)], 0, true)
-					car:PivotTo(CFrame.new(xc + sx * (City.CROSS_HALF - 4.2), 0.25, sz * z) * CFrame.Angles(0, sz > 0 and 0 or math.pi, 0))
-					car.Parent = f
+					later(classes[rng:NextInteger(1, 4)], CarModels.COLORS[rng:NextInteger(1, #CarModels.COLORS)], CFrame.new(xc + sx * (City.CROSS_HALF - 4.2), 0.25, sz * z) * CFrame.Angles(0, sz > 0 and 0 or math.pi, 0), f, true)
 				end
 				z += 22
 			end

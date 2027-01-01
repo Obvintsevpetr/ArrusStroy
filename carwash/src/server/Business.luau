@@ -89,21 +89,21 @@ local function spawnWorker(plot: any, id: string, idx: number): Worker
 	end
 	local pos: Vector3
 	if id == "cashier" then
-		pos = Plots.toWorld(plot, Config.REGISTER.X + 2.6, Config.REGISTER.Z, FLOOR)
+		pos = Plots.toWorld(plot, Config.REGISTER.X, Config.REGISTER.Z + 3, FLOOR)
 	elseif id == "washer" then
 		w.bay = idx
 		pos = Plots.toWorld(plot, Config.bayX(idx) - 6.5, Config.BAY_Z0 + 2, FLOOR)
 	elseif id == "guard" then
-		pos = Plots.toWorld(plot, Config.EXIT_X - 8, 6, FLOOR)
+		pos = Plots.toWorld(plot, Config.ENTRY_X + 8, 6, FLOOR)
 	elseif id == "manager" then
-		pos = Plots.toWorld(plot, 40, 40, FLOOR)
+		pos = Plots.toWorld(plot, -33, 60, FLOOR)
 		for _, it in ipairs(plot.items:GetChildren()) do
 			if it:GetAttribute("Id") == "manager_desk" then
 				pos = (it:GetPivot() * CFrame.new(0, 0, 2.2)).Position
 			end
 		end
 	else
-		pos = Plots.toWorld(plot, 0 + idx * 4, 20, FLOOR)
+		pos = Plots.toWorld(plot, -36 + idx * 4, 20, FLOOR)
 	end
 	Npc.place(npc, CFrame.new(pos), plot.npcs)
 	return w
@@ -237,8 +237,8 @@ local function buildWall(plot: any, s: number, typ: string)
 	m.Name = "W" .. s
 	m:SetAttribute("Type", typ)
 	local x = wallX(s)
-	local z0, z1 = Config.BAY_Z0 + 1, Config.BAY_Z1 - 1
-	local h = 12.5
+	local z0, z1 = Config.BAY_Z0 + 0.7, Config.BAY_Z1 - 0.7
+	local h = 12
 	local white = Color3.fromRGB(240, 242, 246)
 	local function seg(za: number, zb: number, y0: number, hh: number, color: Color3, mat: Enum.Material, extra: any?)
 		Parts.P(m, Vector3.new(0.5, hh, zb - za), Plots.cfAt(plot, x, (za + zb) / 2, 0, FLOOR + y0 + hh / 2), color, mat, extra)
@@ -271,7 +271,7 @@ function Business.restoreWalls(plot: any)
 	plot.walls:ClearAllChildren()
 	for k, typ in pairs(d.walls) do
 		local s = tonumber(k)
-		if s and s <= plot.bayCount + 1 then
+		if s and s >= 2 and s <= plot.bayCount then
 			buildWall(plot, s, typ)
 		end
 	end
@@ -470,7 +470,7 @@ local function act(player: Player, action: string, a: any, b: any): (boolean, st
 		return true, "📣 Реклама запущена! Клиентов станет больше"
 	elseif action == "wall" then
 		local s = tonumber(a)
-		if not s or s < 1 or s > plot.bayCount + 1 then
+		if not s or s < 2 or s > plot.bayCount then
 			return false, nil
 		end
 		if b == "" then

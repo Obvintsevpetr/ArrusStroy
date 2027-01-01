@@ -12,14 +12,14 @@ local Carry = {}
 local player = Players.LocalPlayer
 local carryEvent = Remotes.event("Carry")
 
-local dropBtn = UI.button(UI.gui, "📦 Положить [G]", UDim2.fromOffset(240, 56), UDim2.new(0.5, 70, 1, -104), C.gold, C.orange, function()
+local dropBtn = UI.button(UI.gui, "📦⬇️ [G]", UDim2.fromOffset(240, 56), UDim2.new(0.5, 70, 1, -104), C.gold, C.orange, function()
 	carryEvent:FireServer("drop")
 end)
 dropBtn.Parent.Visible = false
 
 local function updButton()
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	dropBtn.Text = touch and "📦 Положить" or "📦 Положить [G]"
+	dropBtn.Text = touch and "📦⬇️" or "📦⬇️ [G]"
 	dropBtn.Parent.Visible = player:GetAttribute("Carrying") ~= nil
 end
 

@@ -358,7 +358,7 @@ function Progress.updateTarget(player: Player)
 		local best, bd = nil, math.huge
 		for _, p in ipairs(Plots.list) do
 			if not p.owner then
-				local pos = Plots.toWorld(p, -30, 1.5, Plots.FLOOR + 4)
+				local pos = Plots.toWorld(p, -35, 1.5, Plots.FLOOR + 4)
 				local dist = root and (root.Position - pos).Magnitude or 0
 				if dist < bd then
 					best, bd = pos, dist

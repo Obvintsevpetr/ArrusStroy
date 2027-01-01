@@ -258,12 +258,25 @@ fxOff()
 
 -- ---------------- интерфейс мойки ----------------
 local gui = UI.gui
-local stagePanel = UI.panel(gui, UDim2.new(0, 470, 0, 92), UDim2.new(0.5, -235, 1, -230))
+-- этапы картинками: пройденные зелёные, текущий крупный; полоска — сколько готово
+local stagePanel = UI.panel(gui, UDim2.fromOffset(480, 112), UDim2.new(0.5, -240, 1, -242))
 stagePanel.Visible = false
-local stageTitle = UI.text(stagePanel, "", UDim2.new(1, -24, 0, 30), UDim2.fromOffset(12, 10), C.deep)
-local stageHint = UI.text(stagePanel, "", UDim2.new(1, -24, 0, 22), UDim2.fromOffset(12, 40), Color3.fromRGB(60, 90, 130), UI.FONT2)
-local dots = UI.frame(stagePanel, UDim2.new(1, -24, 0, 14), UDim2.fromOffset(12, 68), C.white, 1)
-UI.list(dots, 6, true, Enum.HorizontalAlignment.Center)
+local dots = UI.frame(stagePanel, UDim2.new(1, -24, 0, 66), UDim2.fromOffset(12, 14), C.white, 1)
+UI.list(dots, 10, true, Enum.HorizontalAlignment.Center).VerticalAlignment = Enum.VerticalAlignment.Center
+local track = UI.frame(stagePanel, UDim2.new(1, -40, 0, 16), UDim2.fromOffset(20, 86), Color3.fromRGB(190, 215, 235))
+UI.corner(track, 8)
+local trackFill = UI.frame(track, UDim2.fromScale(0, 1), nil, C.white)
+UI.corner(trackFill, 8)
+UI.grad(trackFill, C.aqua, C.green, 0)
+-- «зажми кнопку мыши»: мышка с мигающей левой кнопкой
+local mouse = UI.frame(gui, UDim2.fromOffset(46, 64), UDim2.new(0.5, 44, 0.5, 20), C.white)
+mouse.Visible = false
+UI.corner(mouse, 22)
+UI.stroke(mouse, C.deep, 3, 0)
+local lmb = UI.frame(mouse, UDim2.fromOffset(20, 26), UDim2.fromOffset(2, 2), C.red)
+UI.corner(lmb, 12)
+UI.frame(mouse, UDim2.fromOffset(3, 26), UDim2.fromOffset(22, 2), C.deep)
+UI.corner(UI.frame(mouse, UDim2.fromOffset(7, 13), UDim2.fromOffset(20, 9), C.deep), 4)
 
 -- прицел с кольцом прогресса
 local cross = UI.frame(gui, UDim2.fromOffset(46, 46), UDim2.new(0.5, -23, 0.5, -23), C.white, 1)
@@ -396,8 +409,7 @@ local function updatePanel(car: Model, stage: number, list: { any }, left: numbe
 	if not s then
 		return
 	end
-	stageTitle.Text = ("Этап %d/%d · %s %s"):format(stage, #list, STAGE_ICON[s.Id] or "", s.Name)
-	stageHint.Text = ("%s · готово %d%%"):format(s.Hint, left)
+	UI.tween(trackFill, 0.15, { Size = UDim2.fromScale(math.clamp(left / 100, 0.02, 1), 1) })
 	local n = 0
 	for _, d in ipairs(dots:GetChildren()) do
 		if d:IsA("Frame") then
@@ -411,16 +423,24 @@ local function updatePanel(car: Model, stage: number, list: { any }, left: numbe
 			end
 		end
 		for i = 1, #list do
-			local f = UI.frame(dots, UDim2.fromOffset(52, 14), nil, C.grey)
+			local f = UI.frame(dots, UDim2.fromOffset(48, 48), nil, C.grey)
 			f.LayoutOrder = i
 			f.Name = tostring(i)
-			UI.corner(f, 7)
+			UI.corner(f, 33)
+			UI.stroke(f, C.white, 3, 0)
+			local ic = UI.text(f, STAGE_ICON[list[i].Id] or "", UDim2.fromScale(0.7, 0.7), UDim2.fromScale(0.15, 0.15), C.white)
+			local lim = ic:FindFirstChildOfClass("UITextSizeConstraint")
+			if lim then
+				lim.MaxTextSize = 46
+			end
 		end
 	end
 	for _, d in ipairs(dots:GetChildren()) do
 		if d:IsA("Frame") then
 			local i = tonumber(d.Name) or 0
-			d.BackgroundColor3 = i < stage and C.green or i == stage and C.sky or Color3.fromRGB(200, 215, 230)
+			d.BackgroundColor3 = i < stage and C.green or i == stage and C.gold or Color3.fromRGB(200, 215, 230)
+			local size = i == stage and 66 or 46
+			d.Size = UDim2.fromOffset(size, size)
 		end
 	end
 	local _ = car
@@ -485,13 +505,22 @@ local function step(dt: number)
 			seeThrough(nil)
 		end
 		stagePanel.Visible = false
+		mouse.Visible = false
+		if player:GetAttribute("Washing") then
+			player:SetAttribute("Washing", nil)
+		end
 		cross.Visible = false
 		holdBtn.Parent.Visible = false
 		setFirstPerson(false)
 		return
 	end
 	setFirstPerson(true)
+	if not player:GetAttribute("Washing") then
+		player:SetAttribute("Washing", true)
+	end
 	stagePanel.Visible = true
+	mouse.Visible = not holding and not UI.mobile
+	lmb.BackgroundTransparency = math.sin(t * 6) > 0 and 0 or 0.75
 	cross.Visible = true
 	holdBtn.Parent.Visible = UI.mobile
 	local list = stagesFor(car)

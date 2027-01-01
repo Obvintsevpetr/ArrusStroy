@@ -157,6 +157,127 @@ local function building(parent: Instance, cf: CFrame, w: number, d: number, h: n
 	m.Parent = parent
 end
 
+-- Частный домик: стены, двускатная крыша, крыльцо, окна со ставнями, труба, дворик с забором. Фасад смотрит в -Z.
+local ROOFS = { Color3.fromRGB(196, 84, 62), Color3.fromRGB(70, 104, 150), Color3.fromRGB(92, 130, 88), Color3.fromRGB(124, 84, 66), Color3.fromRGB(88, 92, 108) }
+local function cottage(parent: Instance, cf: CFrame, color: Color3, seed: number)
+	local rng = Random.new(seed)
+	local m = Instance.new("Model")
+	m.Name = "Cottage"
+	local soft = { CanCollide = false, CastShadow = false, CanQuery = false }
+	local w, d = rng:NextInteger(17, 20), 13
+	local h = seed % 3 == 0 and 14 or 8.5 -- каждый третий — двухэтажный
+	local roofC = ROOFS[seed % #ROOFS + 1]
+	local dark = Color3.fromRGB(96, 68, 50)
+	Parts.rbox(m, Vector3.new(w, h, d), cf * CFrame.new(0, h / 2, 0), color, M.SmoothPlastic, 0.5, nil, "vert")
+	Parts.rbox(m, Vector3.new(w + 0.5, 1.2, d + 0.5), cf * CFrame.new(0, 0.6, 0), Color3.fromRGB(150, 146, 142), M.Cobblestone, 0.6, table.clone(soft), "vert")
+	-- крыша: два ската с карнизом и конёк, фронтоны из клиньев
+	local rise, run = 5.2, d / 2 + 1.4
+	local ang, len = math.atan2(rise, run), math.sqrt(rise * rise + run * run)
+	for side = -1, 1, 2 do
+		local slope = cf * CFrame.new(0, h + rise / 2, side * run / 2) * CFrame.Angles(side * ang, 0, 0)
+		P(m, Vector3.new(w + 2.4, 0.6, len + 0.3), slope, roofC, M.SmoothPlastic)
+		for k = 0, 3 do
+			P(m, Vector3.new(w + 2.5, 0.14, 0.22), slope * CFrame.new(0, 0.34, -len / 2 + 1 + k * len / 4), roofC:Lerp(Color3.new(0, 0, 0), 0.22), M.SmoothPlastic, table.clone(soft))
+		end
+		for sx = -1, 1, 2 do
+			Parts.wedge(m, Vector3.new(0.5, rise - 0.9, d / 2), cf * CFrame.new(sx * (w / 2 - 0.25), h + (rise - 0.9) / 2, side * d / 4) * CFrame.Angles(0, side > 0 and math.pi or 0, 0), color, M.SmoothPlastic)
+		end
+	end
+	Parts.cylX(m, w + 2.5, 0.8, cf * CFrame.new(0, h + rise + 0.25, 0), roofC:Lerp(Color3.new(0, 0, 0), 0.15), M.SmoothPlastic, table.clone(soft))
+	-- круглое чердачное окошко на торцах
+	for sx = -1, 1, 2 do
+		Parts.cylX(m, 0.7, 2, cf * CFrame.new(sx * (w / 2 - 0.05), h + 1.9, 0), WHITE, nil, table.clone(soft))
+		Parts.cylX(m, 0.8, 1.5, cf * CFrame.new(sx * (w / 2 - 0.05), h + 1.9, 0), Color3.fromRGB(96, 146, 194), M.Glass, table.clone(soft))
+	end
+	-- труба с дымоходом
+	P(m, Vector3.new(1.8, 5, 1.8), cf * CFrame.new(w * 0.28, h + 4.2, 2.6), Color3.fromRGB(168, 92, 74), M.Brick)
+	P(m, Vector3.new(2.2, 0.5, 2.2), cf * CFrame.new(w * 0.28, h + 6.8, 2.6), Color3.fromRGB(215, 212, 206), M.Concrete, table.clone(soft))
+	-- окна со ставнями и ящиком цветов
+	local doorX = seed % 2 == 0 and -w * 0.24 or w * 0.24
+	local function win(x: number, y: number, flowers: boolean)
+		local at = cf * CFrame.new(x, y, -d / 2)
+		P(m, Vector3.new(3.6, 3.4, 0.3), at, WHITE, nil, table.clone(soft))
+		local lit = rng:NextNumber() < 0.5
+		local g = P(m, Vector3.new(3, 2.8, 0.36), at, Color3.fromRGB(96, 146, 194), M.Glass, { Name = lit and "NightWindow" or "Window", CanCollide = false, CastShadow = false })
+		if lit then
+			g:SetAttribute("Night", true)
+		end
+		P(m, Vector3.new(0.16, 2.8, 0.44), at, WHITE, nil, table.clone(soft))
+		P(m, Vector3.new(3, 0.16, 0.44), at, WHITE, nil, table.clone(soft))
+		for sx = -1, 1, 2 do
+			P(m, Vector3.new(0.9, 3.3, 0.24), at * CFrame.new(sx * 2.3, 0, -0.05), roofC, M.WoodPlanks, table.clone(soft))
+		end
+		if flowers then
+			P(m, Vector3.new(3.4, 0.6, 0.8), at * CFrame.new(0, -2.1, -0.45), dark, M.Wood, table.clone(soft))
+			for k = -1, 1 do
+				Parts.egg(m, Vector3.new(1.1, 0.8, 0.8), at * CFrame.new(k, -1.6, -0.5), k == 0 and Color3.fromRGB(255, 110, 150) or Color3.fromRGB(86, 180, 90), M.Grass, table.clone(soft))
+			end
+		end
+	end
+	win(-doorX, 4.6, true)
+	if h > 10 then
+		win(-w * 0.24, 10.8, false)
+		win(w * 0.24, 10.8, false)
+	end
+	-- крыльцо: ступенька, дверь, навес на столбиках, фонарик
+	local e = cf * CFrame.new(doorX, 0, -d / 2)
+	Parts.rbox(m, Vector3.new(6, 0.7, 3.6), e * CFrame.new(0, 0.35, -1.8), Color3.fromRGB(206, 200, 190), M.WoodPlanks, 0.3, nil, "vert")
+	P(m, Vector3.new(3.6, 6.4, 0.3), e * CFrame.new(0, 3.7, -0.05), WHITE, nil, table.clone(soft))
+	P(m, Vector3.new(3, 6, 0.4), e * CFrame.new(0, 3.6, -0.08), ROOFS[(seed + 2) % #ROOFS + 1], M.Wood, table.clone(soft))
+	Parts.ball(m, 0.34, e * CFrame.new(1, 3.4, -0.4), Color3.fromRGB(240, 200, 90), M.Metal, table.clone(soft))
+	for sx = -1, 1, 2 do
+		Parts.cylY(m, 7, 0.45, e * CFrame.new(sx * 2.6, 4, -3.2), WHITE, nil)
+	end
+	P(m, Vector3.new(6.8, 0.4, 4.4), e * CFrame.new(0, 7.6, -1.9) * CFrame.Angles(math.rad(-10), 0, 0), roofC, M.SmoothPlastic)
+	Parts.ball(m, 0.6, e * CFrame.new(0, 6.8, -0.9), Color3.fromRGB(255, 240, 200), M.Neon, { Name = "NightGlow", CanCollide = false, CastShadow = false })
+	-- дворик: дорожка, штакетник, почтовый ящик, кусты
+	P(m, Vector3.new(2.6, 0.12, 5), e * CFrame.new(0, 0.06, -5.6), Color3.fromRGB(214, 204, 186), M.Slate, table.clone(soft))
+	local fz = -d / 2 - 8
+	for sx = -1, 1, 2 do
+		local a, b = sx * (w / 2 + 3), doorX + sx * 1.9
+		local mid, flen = (a + b) / 2, math.abs(a - b)
+		for _, y in ipairs({ 0.8, 1.8 }) do
+			P(m, Vector3.new(flen, 0.28, 0.16), cf * CFrame.new(mid, y, fz), WHITE, M.Wood, table.clone(soft))
+		end
+		for k = 0, math.floor(flen / 2.2) do
+			P(m, Vector3.new(0.7, 2.5, 0.2), cf * CFrame.new(b + sx * k * 2.2, 1.25, fz), WHITE, M.Wood, { CastShadow = false })
+		end
+		Parts.egg(m, Vector3.new(3, 2.2, 2.4), cf * CFrame.new(sx * (w / 2 - 0.5), 0.9, -d / 2 - 1.6), Color3.fromRGB(70, 160, 80), M.Grass, { CanCollide = false })
+	end
+	P(m, Vector3.new(0.3, 2.6, 0.3), cf * CFrame.new(doorX + 3.2, 1.3, fz - 0.7), dark, M.Wood, table.clone(soft))
+	Parts.cylZ(m, 1.5, 0.9, cf * CFrame.new(doorX + 3.2, 2.8, fz - 0.7), Color3.fromRGB(215, 60, 60), M.Metal, table.clone(soft))
+	m.Parent = parent
+end
+
+-- Улочка посёлка вдоль X: узкая дорога, домики по сторонам, фонари
+local function lane(f: Instance, z: number, x0: number, x1: number, sides: { number }, step: number, seed: number, colors: { Color3 })
+	local len, mid = x1 - x0, (x0 + x1) / 2
+	P(f, Vector3.new(len, 0.3, 10), CFrame.new(mid, 0.1, z), Color3.fromRGB(92, 94, 100), M.Asphalt, { Name = "Road" })
+	for side = -1, 1, 2 do
+		P(f, Vector3.new(len, 0.5, 0.5), CFrame.new(mid, 0.12, z + side * 5.1), Color3.fromRGB(235, 235, 230), M.Concrete, { CanCollide = false, CastShadow = false })
+	end
+	for x = x0 + 8, x1 - 8, 12 do
+		P(f, Vector3.new(5, 0.05, 0.3), CFrame.new(x, 0.27, z), LINE, nil, { CanCollide = false, CastShadow = false, CanQuery = false })
+	end
+	local n = math.floor((len - 10) / step)
+	for i = 0, n - 1 do
+		local x = mid + (i - (n - 1) / 2) * step
+		for _, side in ipairs(sides) do
+			local k = seed + i * 2 + (side > 0 and 1 or 0)
+			cottage(f, CFrame.new(x, 0, z + side * 20.6) * CFrame.Angles(0, side > 0 and 0 or math.pi, 0), colors[k % #colors + 1], k)
+			if i < n - 1 then
+				City.tree(f, Vector3.new(x + step / 2, 0, z + side * 22), 0.75 + (k % 3) * 0.12)
+			end
+		end
+		if i % 3 == 1 then
+			local lamp = ItemModels.build("lamp")
+			lamp:PivotTo(CFrame.new(x + step / 2, 0.2, z + 6.4))
+			lamp:ScaleTo(1.1)
+			lamp.Parent = f
+		end
+	end
+end
+
 -- Туннель в холме на краю острова: из него выезжают и в него уезжают машины. cf — въезд, дорога уходит в -Z
 local function tunnel(parent: Instance, cf: CFrame, rh: number)
 	local m = Instance.new("Model")
@@ -312,12 +433,20 @@ local function build(): Folder
 			end
 		end
 	end
+	-- частные домики: посёлок посередине острова и улочки за участками
+	local soft = {
+		Color3.fromRGB(255, 236, 205), Color3.fromRGB(214, 234, 250), Color3.fromRGB(255, 218, 206),
+		Color3.fromRGB(222, 242, 214), Color3.fromRGB(250, 246, 236), Color3.fromRGB(240, 226, 250),
+	}
+	lane(f, 0, -184, 184, { -1, 1 }, 36, 3, soft)
+	lane(f, 292, -184, 184, { -1 }, 40, 40, soft)
+	lane(f, -292, -184, 184, { 1 }, 40, 61, soft)
 	-- деревья, кусты и камни на свободных газонах
 	local rng = Random.new(5)
 	local function free(x: number, z: number): boolean
 		local ax, az = math.abs(x), math.abs(z)
 		if ax < 182 then
-			return az > 334 or az < 4 and ax < 176
+			return az > 334
 		end
 		if math.abs(ax - cx) < 30 then
 			return false
@@ -475,6 +604,7 @@ function World.start()
 	setupLighting()
 	World.folder = build()
 	City.start()
+	task.spawn(City.placeCars)
 	task.spawn(dayCycle)
 end
 

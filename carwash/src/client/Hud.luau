@@ -2,7 +2,6 @@
 -- сообщения, обучение со стрелкой, квесты, настройки, отчёт за день.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
 local Shared = ReplicatedStorage.Shared
@@ -130,8 +129,6 @@ end
 
 local moneyText = chip("💵", 200, Color3.fromRGB(90, 220, 120), Color3.fromRGB(30, 160, 90))
 local dayText = chip("☀️", 190, C.sky, C.blue)
-local tempText = chip("🌡️", 130, Color3.fromRGB(255, 190, 80), C.orange)
-Hud.tempLabel = tempText
 
 -- уровень и опыт под верхней панелью
 local lvl = UI.frame(gui, UDim2.new(0, 300, 0, 22), UDim2.new(0.5, -150, 0, 74), C.deep, 0.25)
@@ -149,7 +146,31 @@ local function updMoney()
 	local old = shownMoney
 	shownMoney = m
 	moneyText.Text = UI.money(m)
-	if m > old and old > 0 then
+	if m < old then
+		-- деньги ушли: табличка краснеет, вниз улетает «−$»
+		local box = moneyText.Parent :: Frame
+		local g = box:FindFirstChildOfClass("UIGradient")
+		if g then
+			g.Color = ColorSequence.new(Color3.fromRGB(255, 130, 120), Color3.fromRGB(215, 50, 65))
+			task.delay(0.7, function()
+				g.Color = ColorSequence.new(Color3.fromRGB(90, 220, 120), Color3.fromRGB(30, 160, 90))
+			end)
+		end
+		local minus = UI.text(box, "−" .. UI.money(old - m), UDim2.fromOffset(150, 34), UDim2.new(0.5, -60, 1, -6), C.red)
+		minus.ZIndex = 6
+		local st = Instance.new("UIStroke")
+		st.Thickness = 3
+		st.Color = C.white
+		st.Parent = minus
+		UI.tween(minus, 1.5, { Position = UDim2.new(0.5, -60, 1, 46) })
+		task.delay(0.9, function()
+			UI.tween(minus, 0.6, { TextTransparency = 1 })
+			UI.tween(st, 0.6, { Transparency = 1 })
+			task.wait(0.65)
+			minus:Destroy()
+		end)
+	end
+	if m ~= old and old > 0 then
 		local sc = moneyText.Parent:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
 		sc.Parent = moneyText.Parent
 		sc.Scale = 1.12
@@ -184,14 +205,6 @@ end
 workspace:GetAttributeChangedSignal("Clock"):Connect(updDay)
 updDay()
 
-local function updTemp()
-	local t = player:GetAttribute("Temp") or workspace:GetAttribute("Temp") or 24
-	tempText.Text = ("%d°C"):format(math.floor(t + 0.5))
-end
-player:GetAttributeChangedSignal("Temp"):Connect(updTemp)
-workspace:GetAttributeChangedSignal("Temp"):Connect(updTemp)
-updTemp()
-
 -- ---------------- кнопки ----------------
 local left = UI.frame(gui, UDim2.new(0, 90, 0, 380), UDim2.new(0, 14, 0.5, -282), C.white, 1)
 UI.list(left, 8)
@@ -218,6 +231,14 @@ player:GetAttributeChangedSignal("Plot"):Connect(function()
 	buildHolder.Visible = player:GetAttribute("Plot") ~= nil
 end)
 buildHolder.Visible = player:GetAttribute("Plot") ~= nil
+-- прибор: температуру видно, только когда её измеришь
+Hud.onMeasure = nil :: (() -> ())?
+local thermoBtn = UI.round(left, "🌡️", "Измерить [V]", 66, UDim2.new(), Color3.fromRGB(255, 205, 110), C.orange, function()
+	if Hud.onMeasure then
+		Hud.onMeasure()
+	end
+end)
+Hud.thermoBadge = UI.badge(thermoBtn)
 UI.round(left, "⚙️", "Настройки", 66, UDim2.new(), Color3.fromRGB(190, 205, 225), Color3.fromRGB(110, 130, 160), function()
 	questPanel.Visible = false
 	settingsPanel.Visible = not settingsPanel.Visible
@@ -352,95 +373,10 @@ toggle("Вид от первого лица при мойке", "autoFP")
 toggle("Звуки", "sound")
 toggle("Подсказки обучения", "hints")
 
--- ---------------- обучение ----------------
-local tutPanel = UI.panel(gui, UDim2.new(0, 520, 0, 78), UDim2.new(0.5, -260, 0, 104))
-local tutNum = UI.text(tutPanel, "1", UDim2.fromOffset(46, 46), UDim2.new(0, 12, 0.5, -23), C.white)
-tutNum.BackgroundTransparency = 0
-tutNum.BackgroundColor3 = C.blue
-UI.corner(tutNum, 23)
-local tutText = UI.text(tutPanel, "", UDim2.new(1, -80, 1, -16), UDim2.fromOffset(68, 8), C.ink)
-tutText.TextXAlignment = Enum.TextXAlignment.Left
-tutText.TextWrapped = true
-tutPanel.Visible = false
-
--- стрелка в мире над целью и луч от игрока
-local arrowPart = Instance.new("Part")
-arrowPart.Anchored = true
-arrowPart.CanCollide = false
-arrowPart.CanQuery = false
-arrowPart.Transparency = 1
-arrowPart.Size = Vector3.one
-arrowPart.Parent = workspace
-local arrowGui = Instance.new("BillboardGui")
-arrowGui.Size = UDim2.fromOffset(90, 90)
-arrowGui.AlwaysOnTop = true
-arrowGui.Parent = arrowPart
-local arrowText = UI.text(arrowGui, "⬇", UDim2.fromScale(1, 1), nil, C.gold)
-local arrowStroke = Instance.new("UIStroke")
-arrowStroke.Thickness = 4
-arrowStroke.Color = C.deep
-arrowStroke.Parent = arrowText
-local att0 = Instance.new("Attachment")
-local att1 = Instance.new("Attachment")
-att1.Parent = arrowPart
-local beam = Instance.new("Beam")
-beam.Attachment0 = att0
-beam.Attachment1 = att1
-beam.Width0 = 0.6
-beam.Width1 = 0.6
-beam.FaceCamera = true
-beam.Color = ColorSequence.new(C.gold)
-beam.LightEmission = 0.6
-beam.Transparency = NumberSequence.new(0.35)
-beam.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-beam.TextureMode = Enum.TextureMode.Static
-beam.TextureLength = 2
-beam.TextureSpeed = 2
-beam.Parent = arrowPart
-
-local function updTut()
-	local tut = player:GetAttribute("Tut") or 0
-	local hasPlot = player:GetAttribute("Plot") ~= nil
-	local text = player:GetAttribute("TutText")
-	local show = Hud.settings.hints and hasPlot and tut < Config.TUT_STEPS and text ~= nil and not player:GetAttribute("Building")
-	tutPanel.Visible = show
-	-- сообщения показываем под подсказкой обучения, а не за ней
-	toastHolder.Position = UDim2.new(0.5, -210, 0, show and 194 or 92)
-	if show then
-		tutNum.Text = tostring(tut)
-		tutText.Text = text
-	end
+-- сообщения показываем под картинками-подсказками, а не за ними
+function Hud.toastTop(hints: boolean)
+	toastHolder.Position = UDim2.new(0.5, -210, 0, hints and 222 or 104)
 end
-player:GetAttributeChangedSignal("Tut"):Connect(function()
-	updTut()
-	local sc = tutPanel:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
-	sc.Parent = tutPanel
-	sc.Scale = 1.15
-	UI.tween(sc, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
-end)
-player:GetAttributeChangedSignal("TutText"):Connect(updTut)
-player:GetAttributeChangedSignal("Building"):Connect(updTut)
-player:GetAttributeChangedSignal("Plot"):Connect(updTut)
-updTut()
-
-RunService.RenderStepped:Connect(function()
-	local target = player:GetAttribute("TutTarget")
-	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local show = tutPanel.Visible and typeof(target) == "Vector3"
-	arrowGui.Enabled = show
-	beam.Enabled = show and root ~= nil
-	if show then
-		local bob = math.sin(os.clock() * 4) * 0.8
-		arrowPart.CFrame = CFrame.new(target + Vector3.new(0, 5 + bob, 0))
-		if root and att0.Parent ~= root then
-			att0.Parent = root
-		end
-		-- луч не нужен, если уже рядом
-		if root then
-			beam.Enabled = (root.Position - target).Magnitude > 12
-		end
-	end
-end)
 
 -- ---------------- окно (отчёт, офлайн, запрос помощи) ----------------
 function Hud.popup(title: string, lines: { string }, buttons: { { string } }?, cb: ((number) -> ())?)

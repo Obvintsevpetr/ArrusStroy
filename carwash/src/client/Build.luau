@@ -91,28 +91,33 @@ local function buildGrid()
 		return p
 	end
 	local y = FLOOR + 0.16
-	part(Vector3.new(w, 0.02, d), CFrame.new(0, y - 0.03, d / 2), 0.82).Color = Color3.fromRGB(110, 210, 255)
+	-- сетка только на своей земле
+	local right = Config.rightX(bays())
+	local wide, mid = right + w / 2, (right - w / 2) / 2
+	part(Vector3.new(wide, 0.02, d), CFrame.new(mid, y - 0.03, d / 2), 0.82).Color = Color3.fromRGB(110, 210, 255)
 	-- каждая вторая линия ярче, чтобы сетка читалась издалека
-	for x = -w / 2, w / 2 do
+	for x = -w / 2, right do
 		part(Vector3.new(0.05, 0.02, d), CFrame.new(x, y, d / 2), x % 2 == 0 and 0.45 or 0.75)
 	end
 	for z = 0, d do
-		part(Vector3.new(w, 0.02, 0.05), CFrame.new(0, y, z), z % 2 == 0 and 0.45 or 0.75)
+		part(Vector3.new(wide, 0.02, 0.05), CFrame.new(mid, y, z), z % 2 == 0 and 0.45 or 0.75)
 	end
 	f.Parent = workspace
 	gridFolder = f
 end
 
--- навесы боксов прозрачные, чтобы видеть, что под ними
+-- крыша и стены здания прозрачные, чтобы видеть, что под ними
 local function fadeRoofs()
-	local b = plotFolder and plotFolder:FindFirstChild("Bays")
-	if not b then
-		return
-	end
-	for _, p in ipairs(b:GetDescendants()) do
-		if p:IsA("BasePart") and plotCF:PointToObjectSpace(p.Position).Y > 9 then
-			p.LocalTransparencyModifier = 0.9
-			table.insert(faded, p)
+	for _, name in ipairs({ "Bays", "Base" }) do
+		local b = plotFolder and plotFolder:FindFirstChild(name)
+		if name == "Base" then
+			b = b and b:FindFirstChild("Lobby")
+		end
+		for _, p in ipairs(b and b:GetDescendants() or {}) do
+			if p:IsA("BasePart") and (p.Name == "Wall" or p.Name == "Window" or plotCF:PointToObjectSpace(p.Position).Y > 9) then
+				p.LocalTransparencyModifier = p.Name == "Wall" and 0.7 or 0.9
+				table.insert(faded, p)
+			end
 		end
 	end
 end

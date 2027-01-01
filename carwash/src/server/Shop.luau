@@ -6,6 +6,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local ItemModels = require(Shared.ItemModels)
 local Remotes = require(Shared.Remotes)
+local Parts = require(Shared.Parts)
 local Lang = require(Shared.Lang)
 local Placement = require(Shared.Placement)
 local Plots = require(script.Parent.Plots)
@@ -93,7 +94,7 @@ end
 
 local deliveryCount: { [any]: number } = {}
 
-function Shop.createBox(plot: any, id: string): Model
+function Shop.createBox(plot: any, id: string, drop: boolean?): Model
 	local it = Config.Items[id]
 	local owner = plot.owner
 	local box = ItemModels.box(Lang.t(it and it.Name or id, owner), it and it.Supply ~= nil)
@@ -103,21 +104,55 @@ function Shop.createBox(plot: any, id: string): Model
 	local n = (deliveryCount[plot] or 0) % 9
 	deliveryCount[plot] = n + 1
 	local dv = Config.DELIVERY
-	local x = dv.X - 3.4 + (n % 3) * 3.4
-	local z = dv.Z - 3.4 + math.floor(n / 3) * 3.4
-	box:PivotTo(Plots.cfAt(plot, x, z, 0, FLOOR + BOX_Y + 6))
+	local x = dv.X - 2.7 + (n % 3) * 2.7
+	local z = dv.Z - 2.7 + math.floor(n / 3) * 2.7
 	box.Parent = plot.boxes
-	-- коробка мягко «падает» на площадку
-	task.spawn(function()
-		for k = 1, 12 do
-			box:PivotTo(Plots.cfAt(plot, x, z, 0, FLOOR + BOX_Y + 6 * (1 - k / 12) ^ 2))
-			task.wait(0.03)
-		end
-	end)
+	if drop then
+		-- покупку сбрасывают на парашюте: видно, куда она приехала
+		box:SetAttribute("Falling", true)
+		box:PivotTo(Plots.cfAt(plot, x, z, 0, FLOOR + BOX_Y + 34))
+		task.spawn(function()
+			local chute = Instance.new("Model")
+			chute.Name = "Chute"
+			local top = box:GetPivot() * CFrame.new(0, 7, 0)
+			for i = 0, 5 do
+				local a = i / 6 * math.pi * 2
+				Parts.egg(chute, Vector3.new(3.4, 2.6, 3.4), top * CFrame.new(math.cos(a) * 1.9, 0, math.sin(a) * 1.9), i % 2 == 0 and Color3.fromRGB(255, 95, 95) or Color3.fromRGB(255, 255, 255), nil, { CanCollide = false, CanQuery = false })
+				Parts.rod(chute, (top * CFrame.new(math.cos(a) * 3, -0.6, math.sin(a) * 3)).Position, (box:GetPivot() * CFrame.new(0, 1.2, 0)).Position, 0.07, Color3.fromRGB(240, 240, 240), nil, { CanCollide = false, CanQuery = false, CastShadow = false })
+			end
+			Parts.egg(chute, Vector3.new(4.6, 3.2, 4.6), top * CFrame.new(0, 0.5, 0), Color3.fromRGB(255, 205, 60), nil, { CanCollide = false, CanQuery = false })
+			chute.WorldPivot = box:GetPivot()
+			chute.Parent = plot.boxes
+			local t0 = os.clock()
+			while box.Parent and os.clock() - t0 < 2.6 do
+				local k = (os.clock() - t0) / 2.6
+				local cf = Plots.cfAt(plot, x, z, 0, FLOOR + BOX_Y + 34 * (1 - k)) * CFrame.Angles(0, 0, math.sin(k * 9) * 0.12 * (1 - k))
+				box:PivotTo(cf)
+				chute:PivotTo(cf)
+				task.wait()
+			end
+			chute:Destroy()
+			if box.Parent then
+				box:PivotTo(Plots.cfAt(plot, x, z, 0, FLOOR + BOX_Y))
+				box:SetAttribute("Falling", nil)
+				setBoxPhysics(box, false)
+			end
+		end)
+	end
 	local root = box.PrimaryPart :: BasePart
 	prompt(root, "Take", Lang.t("Взять коробку", owner), Lang.t(it and it.Name or id, owner), 0.2, Enum.KeyCode.E)
 	prompt(root, "Unpack", Lang.t("Распаковать", owner), Lang.t(it and it.Name or id, owner), 0.6, Enum.KeyCode.F)
 	setBoxPhysics(box, false)
+	if drop then
+		for _, prName in ipairs({ "Take", "Unpack" }) do
+			local pr = root:FindFirstChild(prName) :: ProximityPrompt?
+			if pr then
+				pr.Enabled = false
+			end
+		end
+	else
+		box:PivotTo(Plots.cfAt(plot, x, z, 0, FLOOR + BOX_Y))
+	end
 	return box
 end
 
@@ -378,7 +413,7 @@ local function buy(player: Player, action: string, a: any, b: any): (boolean, st
 			return false, "Не хватает денег"
 		end
 		table.insert(d.pending, a)
-		Shop.createBox(plot, a)
+		Shop.createBox(plot, a, true)
 		syncStock(player)
 		if Shop.hooks.bought then
 			Shop.hooks.bought(player, a)
@@ -431,6 +466,17 @@ local function buy(player: Player, action: string, a: any, b: any): (boolean, st
 end
 
 function Shop.start()
+	-- знак «+1 бокс» у границы участка
+	Plots.onBuyBay = function(player, k)
+		local ok, msg = buy(player, "bay", k, nil)
+		if msg then
+			Notify.send(player, msg, ok and "good" or "bad")
+		end
+		if ok then
+			Remotes.event("Bought"):FireClient(player, "bay", k, Config.BAY_PRICES[k])
+		end
+	end
+	Remotes.event("Bought")
 	Remotes.func("Shop").OnServerInvoke = function(player, action, a, b)
 		if type(action) ~= "string" then
 			return false, nil
@@ -491,7 +537,7 @@ function Shop.dropToDelivery(player: Player)
 		local id = box:GetAttribute("Item")
 		box:Destroy()
 		if plot and id then
-			Shop.createBox(plot, id)
+			Shop.createBox(plot, id, true)
 		end
 	end
 end
